@@ -26,6 +26,7 @@ from src.commerce.schemas import (
     OrderModify,
     PaymentCreate,
     PaymentModify,
+    PaymentWithOrderCreate,
     PaymentMethod,
     PaymentStatus,
     OrderStatus,
@@ -597,6 +598,31 @@ def _validate_order(
 # Payment CRUDs
 
 
+def calculate_payment_order_totals(
+    gross_total: int,
+    service_discount: int = 0,
+    extra_discount: int = 0,
+    payment_discount_percent: float = 0.0,
+) -> dict:
+    gross = max(0, int(gross_total or 0))
+    base_discount = max(0, int(service_discount or 0))
+    fixed_discount = max(0, int(extra_discount or 0))
+    pct = min(100.0, max(0.0, float(payment_discount_percent or 0.0)))
+
+    after_fixed = max(0, gross - base_discount - fixed_discount)
+    percent_discount_amount = int(round((after_fixed * pct) / 100.0))
+    final_payable = max(0, after_fixed - percent_discount_amount)
+    total_discount_amount = gross - final_payable
+
+    return {
+        "gross_total": gross,
+        "after_fixed": after_fixed,
+        "percent_discount_amount": percent_discount_amount,
+        "total_discount_amount": total_discount_amount,
+        "final_payable": final_payable,
+    }
+
+
 def create_payment(
     db: Session,
     db_user: User,
@@ -607,7 +633,7 @@ def create_payment(
     db_payment = Payment(
         user_id=db_user.id,
         order_id=None if db_order is None else db_order.id,
-        payment_account_id=db_payment_account.id,
+        payment_account_id=None if db_payment_account is None else db_payment_account.id,
         paid_at=payment.paid_at,
         verify=payment.verify,
         status=payment.status,
@@ -629,6 +655,157 @@ def create_payment(
             raise IntegrityError
 
     return db_payment
+
+
+def create_payment_with_order(
+    db: Session,
+    db_user: User,
+    payload: PaymentWithOrderCreate,
+    db_payment_account: Optional[PaymentAccount] = None,
+    db_account: Optional[Account] = None,
+    db_service: Optional[Service] = None,
+) -> Tuple[Payment, Order]:
+    if db_service:
+        gross_total = db_service.price
+        base_discount = db_service.discount
+        duration = db_service.duration
+        data_limit = db_service.data_limit
+        ip_limit = db_service.ip_limit
+        service_id = db_service.id
+    else:
+        gross_total = payload.total or 0
+        base_discount = payload.total_discount_amount or 0
+        duration = payload.duration
+        data_limit = payload.data_limit
+        ip_limit = payload.ip_limit
+        service_id = None
+
+    totals = calculate_payment_order_totals(
+        gross_total=gross_total,
+        service_discount=base_discount,
+        extra_discount=payload.extra_discount,
+        payment_discount_percent=payload.discount_percent,
+    )
+
+    db_order = Order(
+        user_id=db_user.id,
+        account_id=None if db_account is None else db_account.id,
+        service_id=service_id,
+        status=payload.order_status,
+        duration=duration,
+        data_limit=data_limit,
+        ip_limit=ip_limit,
+        total=totals["gross_total"],
+        total_discount_amount=totals["total_discount_amount"],
+    )
+
+    payment_tx_desc = None
+    order_tx_desc = None
+    sub_total = db_order.total - db_order.total_discount_amount
+
+    try:
+        original_balance = db_user.balance if db_user.balance else 0
+        payment_credit = (
+            totals["final_payable"] if payload.status == PaymentStatus.paid else 0
+        )
+        if payment_credit > 0:
+            db_user.balance = original_balance + payment_credit
+
+        _validate_order(
+            db=db,
+            db_user=db_user,
+            db_order=db_order,
+            allow_debt=payload.is_debt,
+        )
+
+        db.add(db_order)
+        db.flush()
+
+        db_payment = Payment(
+            user_id=db_user.id,
+            order_id=db_order.id,
+            payment_account_id=(
+                None if db_payment_account is None else db_payment_account.id
+            ),
+            paid_at=payload.paid_at or datetime.datetime.utcnow(),
+            verify=payload.verify,
+            status=payload.status,
+            method=payload.method,
+            total=totals["final_payable"],
+        )
+        db.add(db_payment)
+        db.flush()
+
+        if db_payment.status == PaymentStatus.paid and db_payment.total > 0:
+            payment_tx_desc = messages.PAYMENT_PAID_DESCRIPTION.format(
+                method=PAYMENT_METHODS[db_payment.method.value], id=db_payment.id
+            )
+            db.add(
+                Transaction(
+                    user_id=db_user.id,
+                    payment_id=db_payment.id,
+                    payment_account_id=db_payment.payment_account_id,
+                    description=payment_tx_desc,
+                    amount=db_payment.total,
+                    type=TransactionType.payment,
+                )
+            )
+
+        if db_order.status == OrderStatus.paid and sub_total > 0:
+            order_tx_desc = messages.ORDER_PAID_DESCRIPTION.format(id=db_order.id)
+            db_user.balance = (db_user.balance or 0) - sub_total
+            db.add(
+                Transaction(
+                    user_id=db_user.id,
+                    order_id=db_order.id,
+                    description=order_tx_desc,
+                    amount=-sub_total,
+                    type=TransactionType.order,
+                )
+            )
+
+        db.commit()
+        db.refresh(db_order)
+        db.refresh(db_payment)
+        db.refresh(db_user)
+    except Exception:
+        db.rollback()
+        raise
+
+    if payment_tx_desc:
+        _send_notification(
+            db=db,
+            db_user=db_user,
+            type_=NotificationType.transaction,
+            message=messages.TRANSACTION_DEPOSIT_NOTIFICATION.format(
+                amount=f"{db_payment.total:,}", description=payment_tx_desc
+            )
+            + messages.USER_BALANCE.format(balance=db_user.balance_readable),
+            send_to_admin=True,
+        )
+
+    if order_tx_desc:
+        _send_notification(
+            db=db,
+            db_user=db_user,
+            type_=NotificationType.transaction,
+            message=messages.TRANSACTION_WITHDRAW_NOTIFICATION.format(
+                amount=f"{-sub_total:,}", description=order_tx_desc
+            )
+            + messages.USER_BALANCE.format(balance=db_user.balance_readable),
+            send_to_admin=True,
+        )
+        _send_notification(
+            db=db,
+            db_user=db_user,
+            type_=NotificationType.order,
+            message=messages.ORDER_PAID_NOTIFICATION.format(
+                title=db_service.name if db_service else "", id=db_order.id
+            ),
+            send_to_admin=True,
+        )
+
+    return db_payment, db_order
 
 
 def update_payment(db: Session, db_payment: Payment, modify: PaymentModify):
@@ -658,6 +835,13 @@ def update_payment(db: Session, db_payment: Payment, modify: PaymentModify):
     return db_payment
 
 
+def set_payment_verify(db: Session, db_payment: Payment, verify: bool) -> Payment:
+    db_payment.verify = bool(verify)
+    db.commit()
+    db.refresh(db_payment)
+    return db_payment
+
+
 def remove_payment(db: Session, db_payment: Payment):
     db.delete(db_payment)
     db.commit()
@@ -675,6 +859,10 @@ def get_payments(
     user_id: int = 0,
     method: PaymentMethod = None,
     status: PaymentStatus = None,
+    verify: Optional[bool] = None,
+    payment_account_id: int = 0,
+    start_date: Optional[datetime.datetime] = None,
+    end_date: Optional[datetime.datetime] = None,
     q: str = None,
 ) -> Tuple[List[Payment], int]:
     query = db.query(Payment)
@@ -685,11 +873,23 @@ def get_payments(
     if order_id > 0:
         query = query.filter(Payment.order_id == order_id)
 
+    if payment_account_id > 0:
+        query = query.filter(Payment.payment_account_id == payment_account_id)
+
     if method:
         query = query.filter(Payment.method == method)
 
     if status:
         query = query.filter(Payment.status == status)
+
+    if verify is not None:
+        query = query.filter(Payment.verify == verify)
+
+    if start_date:
+        query = query.filter(Payment.paid_at >= start_date)
+
+    if end_date:
+        query = query.filter(Payment.paid_at <= end_date)
 
     if q:
         query = query.filter(

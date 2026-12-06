@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum
 from typing import List, Optional
 
-from pydantic import BaseModel, constr
+from pydantic import BaseModel, Field, constr
 
 from src.accounts.schemas import AccountResponse
 from src.hosts.schemas import HostZoneResponse
@@ -180,6 +180,7 @@ class PaymentResponse(PaymentBase):
     id: int
     user: Optional[UserResponse]
     order: Optional[OrderResponse]
+    payment_account: Optional["PaymentAccountResponse"] = None
     created_at: datetime
     modified_at: datetime
 
@@ -243,6 +244,41 @@ class PaymentAccountsResponse(BaseModel):
     total: int
 
 
+class PaymentVerifyUpdate(BaseModel):
+    verify: bool
+
+
+class PaymentWithOrderCreate(BaseModel):
+    user_id: int
+    payment_account_id: Optional[int] = None
+    paid_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    verify: bool = True
+    method: PaymentMethod = PaymentMethod.money_order
+    status: PaymentStatus = PaymentStatus.paid
+    discount_percent: float = Field(default=0, ge=0, le=100)
+
+    # Order fields
+    account_id: Optional[int] = None
+    service_id: Optional[int] = None
+    duration: Optional[int] = 1
+    data_limit: Optional[int] = 0
+    ip_limit: Optional[int] = 0
+    total: Optional[int] = 0
+    total_discount_amount: Optional[int] = 0
+    extra_discount: int = Field(default=0, ge=0)
+    order_status: OrderStatus = OrderStatus.paid
+    is_debt: bool = False
+
+
+class PaymentWithOrderResponse(BaseModel):
+    payment: PaymentResponse
+    order: OrderResponse
+
+    class Config:
+        orm_mode = True
+
+
 TransactionResponse.update_forward_refs()
 PaymentResponse.update_forward_refs()
 OrdersResponse.update_forward_refs()
+PaymentWithOrderResponse.update_forward_refs()
