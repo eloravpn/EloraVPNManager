@@ -84,6 +84,10 @@ SUDOERS = {
 SUBSCRIPTION_BASE_URL = get_setting(
     "SUBSCRIPTION_BASE_URL", default="https://localhost:8000/api/sub"
 )
+SUBSCRIPTION_PROFILE_UPDATE_INTERVAL = get_setting(
+    "SUBSCRIPTION_PROFILE_UPDATE_INTERVAL", cast=int, default=12
+)
+SUBSCRIPTION_SUPPORT_URL = get_setting("SUBSCRIPTION_SUPPORT_URL", default="")
 
 AVAILABLE_SERVICES = config("AVAILABLE_SERVICES", default="").split(",")
 
