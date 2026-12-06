@@ -27,11 +27,11 @@ def test_host_connection(
         raise HTTPException(status_code=404, detail="Host not found")
 
     try:
-        xui = XUI(host=HostResponse.from_orm(db_host))
-        return {
-            "result": "OK",
-            "message": f"Successfully connected to host '{db_host.name}'",
-        }
+        with XUI(host=HostResponse.from_orm(db_host)) as xui:
+            return {
+                "result": "OK",
+                "message": f"Successfully connected to host '{db_host.name}'",
+            }
     except Exception as error:
         # Extract specific error information
         error_type = type(error).__name__
@@ -54,18 +54,30 @@ def test_host_connection(
 @middleware_router.post(
     "/middleware/inbounds/{inbound_id}/delete-all-clients", tags=["Middleware"]
 )
-def test_host_connection(
+def delete_all_inbound_clients(
     inbound_id: int,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_current),
 ):
+    db_inbound = inbounds_service.get_inbound(db, inbound_id)
+    if not db_inbound:
+        raise HTTPException(status_code=404, detail="Inbound not found")
+
+    db_host = service.get_host(db, db_inbound.host_id)
+    if not db_host:
+        raise HTTPException(status_code=404, detail="Host not found")
+
     try:
-        db_inbound = inbounds_service.get_inbound(db, inbound_id)
-        db_host = service.get_host(db, db_inbound.host_id)
-
-        xui = XUI(host=HostResponse.from_orm(db_host))
-
-        xui.api.remove_inbound_clients(db_inbound.key)
+        with XUI(host=HostResponse.from_orm(db_host)) as xui:
+            deleted = xui.api.remove_inbound_clients(db_inbound.key)
+        if not deleted:
+            return {
+                "result": "ERROR",
+                "error_type": "XUIDeleteError",
+                "message": "Failed to delete all clients in this inbound",
+                "host_name": db_host.name,
+                "inbound_id": inbound_id,
+            }
 
         return {
             "result": "SUCCESS",
@@ -75,13 +87,11 @@ def test_host_connection(
         }
 
     except Exception as error:
-
         error_type = type(error).__name__
         error_message = str(error)
 
-        # Log the full error for debugging
         logger.error(
-            f"Failed to connect to host '{db_host.name}' (Inbound ID: {inbound_id}): {error_type}: {error_message}"
+            f"Failed to delete clients on host '{db_host.name}' (Inbound ID: {inbound_id}): {error_type}: {error_message}"
         )
 
         return {

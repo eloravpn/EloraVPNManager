@@ -92,6 +92,7 @@ SUBSCRIPTION_SUPPORT_URL = get_setting("SUBSCRIPTION_SUPPORT_URL", default="")
 AVAILABLE_SERVICES = config("AVAILABLE_SERVICES", default="").split(",")
 
 X_UI_REQUEST_TIMEOUT = config("X_UI_REQUEST_TIMEOUT", cast=int, default=20)
+X_UI_VERIFY_SSL = config("X_UI_VERIFY_SSL", cast=bool, default=False)
 
 XUI_DB_PATH = config("XUI_DB_URL", default="./x-ui.db")
 OLD_BOT_DB_PATH = config("OLD_BOT_DB_PATH", default="./v2raybot.sqlite3")
