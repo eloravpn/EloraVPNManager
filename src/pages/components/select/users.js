@@ -1,7 +1,12 @@
-import { Close, MonetizationOn, Person, PhoneAndroid, Telegram } from '@mui/icons-material';
+import Close from '@mui/icons-material/Close';
+import MonetizationOn from '@mui/icons-material/MonetizationOn';
+import Person from '@mui/icons-material/Person';
+import PhoneAndroid from '@mui/icons-material/PhoneAndroid';
+import Telegram from '@mui/icons-material/Telegram';
 import {
   Box,
   Divider,
+  FormHelperText,
   Grid,
   IconButton,
   List,
@@ -12,23 +17,31 @@ import {
 } from '@mui/material';
 import Avatar from 'components/avatar';
 import Drawer from 'components/drawer_v2';
-import { useFormikContext } from 'formik';
+import { useField, useFormikContext } from 'formik';
 import useUsers from 'hooks/useUsers';
 import { debounce } from 'lodash';
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { separateNum, stringAvatar } from 'utils';
 
-const UserSelect = ({ name, onBlur, onChange }) => {
+const UserSelect = ({ name, label = 'Select User', onBlur, onChange }) => {
   const { getUsers, users, isLoading, setUsers } = useUsers();
 
   const drawerRef = useRef();
   const [user, setUser] = useState(null);
+  const [field, meta] = useField(name);
   const { setFieldValue } = useFormikContext();
+  const hasError = Boolean(meta && meta.touched && meta.error);
 
   // Add useEffect to load initial users
   useEffect(() => {
     getUsers('', { limit: 100 }); // Add initial load with limit parameter
   }, []); // Empty dependency array means this runs once on mount
+
+  useEffect(() => {
+    if (!field.value) {
+      setUser(null);
+    }
+  }, [field.value]);
 
   const handleChange = useCallback((e) => {
     if (e.target.value !== '') getUsers(e.target.value.replace('@', ''));
@@ -44,13 +57,17 @@ const UserSelect = ({ name, onBlur, onChange }) => {
   }, [debouncedResults]);
 
   const handleSelect = (USER) => {
-    const { username, first_name } = USER;
+    const { username, first_name, last_name } = USER;
     setFieldValue(name, USER.id);
     drawerRef.current.onChange();
-    setUser({ username, first_name });
+    setUser({ username, first_name, last_name });
     onBlur && onBlur(USER);
     onChange && onChange(USER);
   };
+
+  const selectedLabel = user
+    ? [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username
+    : label;
 
   return (
     <>
@@ -60,21 +77,36 @@ const UserSelect = ({ name, onBlur, onChange }) => {
         alignItems={'center'}
         justifyContent={'space-between'}
         onClick={() => drawerRef.current.onChange()}
+        sx={
+          hasError
+            ? {
+                border: '1px solid',
+                borderColor: 'error.main'
+              }
+            : undefined
+        }
       >
         <Box display={'flex'} alignItems={'center'}>
-          <Person sx={{ marginRight: 1, fontSize: 25 }} color="primary" />
-          {user ? user.first_name || user.username : 'Select User'}
+          <Person sx={{ marginRight: 1, fontSize: 25 }} color={hasError ? 'error' : 'primary'} />
+          {selectedLabel}
         </Box>
         <IconButton
-          size="sm"
-          onClick={() => {
+          size="small"
+          onClick={(e) => {
+            e.stopPropagation();
             setFieldValue(name, null);
             setUser(null);
+            onChange && onChange(null);
           }}
         >
-          <Close color="secondary" fontSize="sm" />
+          <Close color="secondary" fontSize="small" />
         </IconButton>
       </Box>
+      {hasError && (
+        <FormHelperText error sx={{ mx: 1.5 }}>
+          {meta.error}
+        </FormHelperText>
+      )}
       <Drawer ref={drawerRef} anchor="bottom">
         <Box
           display={'flex'}
@@ -91,7 +123,7 @@ const UserSelect = ({ name, onBlur, onChange }) => {
               mb={1}
               mx={2}
             >
-              <Typography variant="h6">Select User</Typography>
+              <Typography variant="h6">{label}</Typography>
               <IconButton onClick={() => drawerRef.current.onChange()}>
                 <Close />
               </IconButton>
