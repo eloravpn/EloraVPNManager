@@ -1,4 +1,6 @@
+from datetime import datetime
 import logging
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
@@ -22,6 +24,9 @@ from src.commerce.schemas import (
     PaymentResponse,
     PaymentCreate,
     PaymentModify,
+    PaymentVerifyUpdate,
+    PaymentWithOrderCreate,
+    PaymentWithOrderResponse,
     PaymentsResponse,
     PaymentStatus,
     PaymentMethod,
@@ -285,13 +290,13 @@ def add_payment(
     db_order: Order = None
     db_payment_account: PaymentAccount = None
 
-    if payment.order_id > 0:
+    if payment.order_id and payment.order_id > 0:
         db_order = commerce_service.get_order(db=db, order_id=payment.order_id)
 
         if not db_order:
             raise HTTPException(status_code=404, detail="Order not found")
 
-    if payment.payment_account_id > 0:
+    if payment.payment_account_id and payment.payment_account_id > 0:
         db_payment_account = commerce_service.get_payment_account(
             db, payment.payment_account_id
         )
@@ -311,6 +316,58 @@ def add_payment(
         raise HTTPException(status_code=409, detail="Payment already exists")
 
     return db_payment
+
+
+@payment_router.post(
+    "/payments/with-order",
+    tags=["Payment"],
+    response_model=PaymentWithOrderResponse,
+)
+def add_payment_with_order(
+    payload: PaymentWithOrderCreate,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    db_user = user_service.get_user(db, payload.user_id)
+    if not db_user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    db_payment_account: PaymentAccount = None
+    if payload.payment_account_id and payload.payment_account_id > 0:
+        db_payment_account = commerce_service.get_payment_account(
+            db, payload.payment_account_id
+        )
+        if not db_payment_account:
+            raise HTTPException(status_code=404, detail="Payment account not found")
+
+    db_account = None
+    if payload.account_id and payload.account_id > 0:
+        db_account = account_service.get_account(db=db, account_id=payload.account_id)
+        if not db_account:
+            raise HTTPException(status_code=404, detail="Account not found")
+
+    db_service = None
+    if payload.service_id and payload.service_id > 0:
+        db_service = commerce_service.get_service(db=db, service_id=payload.service_id)
+        if not db_service:
+            raise HTTPException(status_code=404, detail="Service not found")
+
+    try:
+        db_payment, db_order = commerce_service.create_payment_with_order(
+            db=db,
+            db_user=db_user,
+            payload=payload,
+            db_payment_account=db_payment_account,
+            db_account=db_account,
+            db_service=db_service,
+        )
+    except IntegrityError as error:
+        logger.error(error)
+        raise HTTPException(status_code=409, detail="Payment or order conflict")
+    except EloraApplicationError as error:
+        raise HTTPException(status_code=409, detail=error.message())
+
+    return {"payment": db_payment, "order": db_order}
 
 
 @payment_router.put(
@@ -336,6 +393,24 @@ def modify_payment(
         raise HTTPException(status_code=409, detail="Error on update payment")
 
     return db_payment
+
+
+@payment_router.patch(
+    "/payments/{payment_id}/verify", tags=["Payment"], response_model=PaymentResponse
+)
+def verify_payment(
+    payment_id: int,
+    payload: PaymentVerifyUpdate,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    db_payment = commerce_service.get_payment(db, payment_id=payment_id)
+    if not db_payment:
+        raise HTTPException(status_code=404, detail="Payment not found")
+
+    return commerce_service.set_payment_verify(
+        db=db, db_payment=db_payment, verify=payload.verify
+    )
 
 
 @payment_router.get(
@@ -374,6 +449,10 @@ def get_payments(
     sort: str = None,
     status: PaymentStatus = None,
     method: PaymentMethod = None,
+    verify: Optional[bool] = None,
+    payment_account_id: int = 0,
+    start_date: Optional[datetime] = None,
+    end_date: Optional[datetime] = None,
     user_id: int = 0,
     q: str = None,
     db: Session = Depends(get_db),
@@ -397,6 +476,10 @@ def get_payments(
         sort=sort,
         status=status,
         method=method,
+        verify=verify,
+        payment_account_id=payment_account_id,
+        start_date=start_date,
+        end_date=end_date,
         user_id=user_id,
         q=q,
     )
