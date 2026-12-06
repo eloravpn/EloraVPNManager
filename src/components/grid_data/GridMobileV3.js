@@ -189,8 +189,18 @@ const GridMobile = forwardRef((props, ref) => {
   }, []);
 
   const getComplexField = useCallback(({ row }, field) => {
-    const myArray = field.split('.');
-    return row[myArray[0]] && row[myArray[0]][myArray[1]];
+    if (!field) return '';
+    return field.split('.').reduce((acc, key) => (acc != null ? acc[key] : undefined), row);
+  }, []);
+  const getLinkedOrder = useCallback(({ row }) => {
+    if (row?.order) {
+      const serviceName = row.order?.service?.name;
+      return serviceName ? `#${row.order.id} — ${serviceName}` : `#${row.order.id} — Custom`;
+    }
+    if (row?.order_id) {
+      return `#${row.order_id}`;
+    }
+    return '';
   }, []);
 
   function getTransactionStatus({ row }, field) {
@@ -270,6 +280,8 @@ const GridMobile = forwardRef((props, ref) => {
           return handlePrice({ row }, filed);
         case 'complexField':
           return getComplexField({ row }, filed);
+        case 'linkedOrder':
+          return getLinkedOrder({ row }, filed);
         case 'transactionStatus':
           return getTransactionStatus({ row }, filed);
         case 'typeIcon':

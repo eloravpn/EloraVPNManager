@@ -2,31 +2,38 @@ import * as React from 'react';
 import { useField, useFormikContext } from 'formik';
 import { MobileDatePicker } from '@mui/x-date-pickers/MobileDatePicker';
 import dayjs from 'dayjs';
-export default function Date({ name, options, label, ...otherProps }) {
+
+export default function Date({ name, options, label, slotProps, ...otherProps }) {
   const [field, mata] = useField(name);
   const { setFieldValue } = useFormikContext();
 
   const handleChange = (value) => {
-    setFieldValue(name, value);
+    setFieldValue(name, value && dayjs(value).isValid() ? value : null);
   };
 
-  const configDate = {
-    ...field,
-    ...otherProps,
-    onChange: handleChange
-  };
-
-  if (mata && mata.touched && mata.error) {
-    configDate.error = true;
-    configDate.helperText = mata.error;
-  }
+  const hasError = Boolean(mata && mata.touched && mata.error);
+  const rawValue = field.value;
+  const parsedValue =
+    rawValue === null || rawValue === undefined || rawValue === '' ? null : dayjs(rawValue);
+  const safeValue = parsedValue && parsedValue.isValid() ? parsedValue : null;
 
   return (
     <MobileDatePicker
-      fullWidth={true}
-      {...configDate}
-      mask="____/__/__"
-      value={dayjs(field.value)}
+      {...otherProps}
+      label={label}
+      value={safeValue}
+      onChange={handleChange}
+      slotProps={{
+        ...slotProps,
+        textField: {
+          fullWidth: true,
+          name,
+          onBlur: field.onBlur,
+          error: hasError,
+          helperText: hasError ? mata.error : undefined,
+          ...(slotProps?.textField || {})
+        }
+      }}
     />
   );
 }

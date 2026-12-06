@@ -6,7 +6,7 @@ const AddEditForm = ({ refrence, pageName, ...props }) => {
     <Modal
       ref={refrence}
       onBackClose={false}
-      maxWidth="sm"
+      maxWidth="md"
       icon="manage_accounts"
       title={`${props?.initial?.id ? 'Edit' : 'Create'} ${pageName}`}
     >

@@ -77,16 +77,15 @@ const CustomGrid = forwardRef(
 
     useImperativeHandle(ref, () => ({
       editRow(row) {
-        const newData = rows.map((item) => (item.id === row.id ? row : item));
-        setRows(newData);
+        setRows((prev) => prev.map((item) => (item.id === row.id ? row : item)));
       },
       deleteRow(row) {
-        const newData = rows.filter((i) => i.id !== row.id);
-        setRows(newData);
+        setRows((prev) => prev.filter((i) => i.id !== row.id));
+        setRowsState((prev) => Math.max(0, (Number(prev) || 0) - 1));
       },
       createRow(row) {
-        const newData = [row, ...rows];
-        setRows(newData);
+        setRows((prev) => [row, ...prev]);
+        setRowsState((prev) => (Number(prev) || 0) + 1);
       },
       changeStatus(newData) {
         setRows(newData);
@@ -208,8 +207,18 @@ const CustomGrid = forwardRef(
     }, []);
 
     const getComplexField = useCallback(({ row }, field) => {
-      const myArray = field.split('.');
-      return row[myArray[0]] && row[myArray[0]][myArray[1]];
+      if (!field) return '';
+      return field.split('.').reduce((acc, key) => (acc != null ? acc[key] : undefined), row);
+    }, []);
+    const getLinkedOrder = useCallback(({ row }) => {
+      if (row?.order) {
+        const serviceName = row.order?.service?.name;
+        return serviceName ? `#${row.order.id} — ${serviceName}` : `#${row.order.id} — Custom`;
+      }
+      if (row?.order_id) {
+        return `#${row.order_id}`;
+      }
+      return '';
     }, []);
     const getArrayField = useCallback(({ row }, field) => {
       return row[field].map((i) => <Chip size="small" label={i.name} variant="sucess" />);
@@ -293,6 +302,8 @@ const CustomGrid = forwardRef(
             return handlePrice({ row }, filed);
           case 'complexField':
             return getComplexField({ row }, filed);
+          case 'linkedOrder':
+            return getLinkedOrder({ row }, filed);
           case 'transactionStatus':
             return getTransactionStatus({ row }, filed);
           case 'typeIcon':

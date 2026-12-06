@@ -2,6 +2,7 @@ import { Box, Skeleton, Typography } from '@mui/material';
 import Avatar from 'components/avatar';
 import Grid from 'components/grid';
 import { stringAvatar } from 'utils';
+import { isAccountActive } from './customerStats';
 
 const UserInfo = ({ user, isLoading, children, secondaryCard = false, showAccount = true }) => {
   const {
@@ -42,15 +43,18 @@ const UserInfo = ({ user, isLoading, children, secondaryCard = false, showAccoun
             {telegram_username && (
               <Typography variant="h6">
                 {' '}
-                <a href={`https://t.me/${telegram_username}`} target="_blank">
+                <a href={`https://t.me/${telegram_username}`} target="_blank" rel="noreferrer">
                   Telegram: @{telegram_username}
                 </a>
               </Typography>
             )}
             {telegram_chat_id && <Typography variant="h6">ChatID: {telegram_chat_id} </Typography>}
             {phone_number && <Typography variant="h6">Phone Number: {phone_number} </Typography>}
-            {accounts && showAccount && (
-              <Typography variant="h6">Total Account: {accounts?.length} </Typography>
+            {Array.isArray(accounts) && showAccount && (
+              <Typography variant="h6">
+                Active Accounts: {accounts.filter((acc) => isAccountActive(acc)).length} /{' '}
+                {accounts.length}
+              </Typography>
             )}
             {children}
           </Grid>

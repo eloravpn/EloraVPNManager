@@ -50,16 +50,15 @@ function useFetch(url, search, pageNum, paginateServ, name, filters) {
   }, [get]);
 
   const editRow = (row) => {
-    const newData = data.map((item) => (+item.id === +row.id ? row : item));
-    setData(newData);
+    setData((prev) => prev.map((item) => (+item.id === +row.id ? row : item)));
   };
   const deleteRow = (row) => {
-    const newData = data.filter((i) => +i?.id !== +row?.id);
-    setData(newData);
+    setData((prev) => prev.filter((i) => +i?.id !== +row?.id));
+    setTotal((prev) => Math.max(0, (Number(prev) || 0) - 1));
   };
   const createRow = (row) => {
-    const newData = [row, ...data];
-    setData(newData);
+    setData((prev) => [row, ...prev]);
+    setTotal((prev) => (Number(prev) || 0) + 1);
   };
 
   return {
