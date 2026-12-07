@@ -25,3 +25,6 @@ yarn-debug.log*
 yarn-error.log*
 .history
 node_modules
+/.agents/
+/.agent/
+.impeccable/config.local.json
