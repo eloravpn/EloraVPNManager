@@ -1,6 +1,11 @@
 /.idea/
+/*.code-workspace
 /.env
+/.venv/
 /db.sqlite3
 /src/db.sqlite3
 **/__pycache__
 /pyqrcode/*.png
+/.agents/
+/.claude/settings.local.json
+/.claude/*.local.*
