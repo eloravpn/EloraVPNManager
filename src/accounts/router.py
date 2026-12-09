@@ -203,10 +203,12 @@ def get_account_report_used_traffic(
     start_date: datetime.datetime = None,
     end_date: datetime.datetime = None,
     trunc: AccountUedTrafficTrunc = AccountUedTrafficTrunc.HOUR,
+    host_zone_id: int = 0,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_current),
 ):
     return service.get_account_used_traffic_report(
+        host_zone_id=host_zone_id,
         db=db,
         trunc=trunc,
         start_date=start_date,
