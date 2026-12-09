@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import hashlib
 
+from telebot import types
+
 from src import config
+from src.logger import logger
 from src.database import GetDB
 from src.telegram import bot, payment_bot, utils
 from src.telegram.topup.messenger import TelebotMessenger
@@ -150,6 +153,29 @@ def topup_admin_cancel(message):
     accounts.cancel(message.chat.id)
 
 
+def topup_admin_start(message):
+    accounts.start(message.from_user.id, message.chat.id)
+
+
+def topup_admin_help(message):
+    accounts.help(message.from_user.id, message.chat.id)
+
+
+def register_payment_bot_commands():
+    """Fill the Telegram command menu: full list for admins, start/help for everyone else."""
+    def to_commands(pairs):
+        return [types.BotCommand(name, description) for name, description in pairs]
+
+    try:
+        payment_bot.set_my_commands(to_commands(messages.PUBLIC_COMMANDS),
+                                    scope=types.BotCommandScopeDefault())
+        for admin_id in ADMIN_IDS:
+            payment_bot.set_my_commands(to_commands(messages.ADMIN_COMMANDS),
+                                        scope=types.BotCommandScopeChat(admin_id))
+    except Exception:
+        logger.exception("could not set payment bot command menu")
+
+
 def topup_account_callback(call):
     if call.data == "ta:pend":
         admin.list_pending(call.from_user.id, call.message.chat.id)
@@ -169,9 +195,12 @@ def topup_admin_adjust_text(message):
 if payment_bot is not None and admin is not None:
     payment_bot.callback_query_handler(func=lambda c: c.data.startswith("tu:"))(topup_admin_callback)
     payment_bot.message_handler(func=lambda m: _admin_step(m.chat.id) == "ADJUST_AMOUNT" and not (m.text or "").startswith("/"))(topup_admin_adjust_text)
+    payment_bot.message_handler(commands=["start"])(topup_admin_start)
+    payment_bot.message_handler(commands=["help"])(topup_admin_help)
     payment_bot.message_handler(commands=["pending"])(topup_admin_pending)
     payment_bot.message_handler(commands=["admin"])(topup_admin_menu)
     payment_bot.message_handler(commands=["cancel"])(topup_admin_cancel)
     payment_bot.callback_query_handler(func=lambda c: c.data.startswith("ta:"))(topup_account_callback)
     payment_bot.message_handler(func=lambda m: _admin_step(m.chat.id) in topup_accounts.EDIT_STEPS
                                 and (m.text or "")[:1] != "/")(topup_account_text)
+    register_payment_bot_commands()

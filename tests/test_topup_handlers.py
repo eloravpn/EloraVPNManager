@@ -37,15 +37,18 @@ class TestReceiptRef(unittest.TestCase):
 class FakeMessenger:
     def __init__(self):
         self.sent = []
+        self.photos = []
+        self.downloaded = []
 
     def send_text(self, chat_id, text, buttons=None):
         self.sent.append((chat_id, text, buttons))
 
     def send_photo(self, chat_id, photo_ref, caption, buttons=None):
-        self.sent.append((chat_id, caption, buttons))
+        self.photos.append((chat_id, photo_ref, caption))
 
     def download_receipt(self, photo_ref):
-        return b""
+        self.downloaded.append(photo_ref)
+        return b"receipt-bytes"
 
 
 class TestAdminFlow(unittest.TestCase):
@@ -118,6 +121,24 @@ class TestAdminFlow(unittest.TestCase):
         self.assertEqual(chat_id, 999)
         self.assertEqual(len(buttons[0]), 3)
         self.assertNotIn("رسید تکراری", text)
+
+    def test_card_includes_receipt_reuploaded_from_customer_bot(self):
+        # Telegram file_ids are per-bot: the admin bot must get the bytes, not the customer bot's file_id.
+        self.admin.post_card(self.payment.id)
+        self.assertEqual(self.customer.downloaded, ["f"])
+        self.assertEqual(len(self.admin_msg.photos), 1)
+        chat_id, photo_ref, caption = self.admin_msg.photos[0]
+        self.assertEqual(chat_id, 999)
+        self.assertEqual(photo_ref, b"receipt-bytes")
+        self.assertIn(f"#{self.payment.id}", caption)
+
+    def test_card_is_still_sent_when_receipt_download_fails(self):
+        def boom(_ref):
+            raise RuntimeError("telegram down")
+        self.customer.download_receipt = boom
+        self.admin.post_card(self.payment.id)
+        self.assertEqual(self.admin_msg.photos, [])
+        self.assertEqual(len(self.admin_msg.sent), 1)
 
     def test_duplicate_receipt_is_flagged_on_card(self):
         self.admin.reject(999, self.payment.id)

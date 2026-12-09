@@ -62,6 +62,7 @@ def account_details(account) -> str:
 # ---- admin: request card ----------------------------------------------------
 ADMIN_CARD = ("🧾 درخواست شارژ #{id}\n👤 کاربر: {user}\n🏦 مقصد: {destination}\n"
               "💰 مبلغ اعلامی: {amount} تومان\n🎁 بونس روی مبلغ اعلامی: {bonus} تومان")
+RECEIPT_CAPTION = "🧾 رسید درخواست #{id}"
 DUPLICATE_RECEIPT = "⚠️ این رسید قبلاً در درخواست #{other_id} ثبت شده است."
 ADJUST_PROMPT = "مبلغ نهایی تأیید را به تومان وارد کنید:"
 PREVIEW = "مبلغ نهایی: {amount} تومان\nبونس: {bonus} تومان\nمبلغ قابل افزایش موجودی: {credited} تومان"
@@ -82,6 +83,18 @@ def status_label(status: str) -> str:
 
 # ---- admin: payment accounts ------------------------------------------------
 MENU_TITLE = "پنل مدیریت شارژ"
+MENU_HELP = "📖 راهنمای دستورات"
+START_WELCOME = "👋 به ربات مدیریت پرداخت خوش آمدید.\nدرخواست‌های شارژ جدید همراه با رسید در اینجا ارسال می‌شوند."
+# (command, description) for the payment bot's Telegram command menu and /help.
+ADMIN_COMMANDS = [
+    ("start", "شروع و نمایش منو"),
+    ("admin", "پنل مدیریت شارژ"),
+    ("pending", "درخواست‌های در انتظار"),
+    ("help", "راهنمای دستورات"),
+    ("cancel", "لغو عملیات جاری"),
+]
+PUBLIC_COMMANDS = [("start", "شروع"), ("help", "راهنما")]
+HELP_TITLE = "📖 دستورات ربات پرداخت:"
 MENU_PENDING = "درخواست‌های در انتظار ({count})"
 MENU_ACCOUNTS = "حساب‌های پرداخت"
 ACCOUNTS_TITLE = "حساب‌های پرداخت:"

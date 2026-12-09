@@ -45,6 +45,30 @@ class TestAccountAdmin(unittest.TestCase):
         self.assertIn("ta:accts", tokens)
         self.assertIn("ta:pend", tokens)
 
+    def test_start_welcomes_admin_then_shows_menu(self):
+        self.accounts.start(999, 999)
+        self.assertEqual(self.msg.sent[-2][1], topup_messages.START_WELCOME)
+        self.assertEqual(self.msg.sent[-1][1], topup_messages.MENU_TITLE)
+
+    def test_start_refuses_non_admin(self):
+        self.accounts.start(777, 777)
+        self.assertEqual(len(self.msg.sent), 1)
+        self.assertEqual(self.last_text(), topup_messages.NOT_ADMIN)
+
+    def test_help_lists_admin_commands_for_admin(self):
+        self.accounts.help(999, 999)
+        for name, _ in topup_messages.ADMIN_COMMANDS:
+            self.assertIn(f"/{name}", self.last_text())
+
+    def test_help_hides_admin_commands_from_others(self):
+        self.accounts.help(777, 777)
+        self.assertIn("/start", self.last_text())
+        self.assertNotIn("/pending", self.last_text())
+
+    def test_menu_help_button_shows_help(self):
+        self.accounts.handle_callback(user_id=999, chat_id=999, data="ta:help")
+        self.assertIn("/pending", self.last_text())
+
     def test_menu_refuses_non_admin(self):
         self.accounts.menu(777, 777)
         self.assertEqual(self.last_text(), topup_messages.NOT_ADMIN)

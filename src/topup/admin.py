@@ -188,8 +188,24 @@ class TopupAdmin:
         with self._session() as db:
             payment = db.get(Payment, payment_id)
             text = self._card_text(db, payment)
+            receipt_ref = payment.receipt_file_id
+        receipt = self._fetch_receipt(receipt_ref)
+        caption = messages.RECEIPT_CAPTION.format(id=payment_id)
         for admin_id in self._admins:
+            if receipt is not None:
+                _best_effort(self._admin.send_photo, admin_id, receipt, caption)
             self._admin.send_text(admin_id, text, self._card_buttons(payment_id))
+
+    def _fetch_receipt(self, receipt_ref: Optional[str]) -> Optional[bytes]:
+        """Receipt bytes from the customer bot. Telegram file_ids are per-bot, so the
+        admin bot cannot send the customer bot's file_id: it must re-upload the bytes."""
+        if not receipt_ref:
+            return None
+        try:
+            return self._customer.download_receipt(receipt_ref)
+        except Exception:
+            logger.exception("could not download top-up receipt %s", receipt_ref)
+            return None
 
     def _settle_card(self, chat_id: Optional[int], message_id: Optional[int],
                      payment_id: int, outcome: str) -> None:
