@@ -79,7 +79,7 @@ def topup_pick(call):
         flow.set_step(db, call.message.chat.id, "customer", "ENTER_AMOUNT", {"account_id": account_id})
     bot.answer_callback_query(call.id)
     account = utils.get_payment_account(account_id)
-    messenger.send_text(call.message.chat.id, messages.account_details(account))
+    messenger.send_html(call.message.chat.id, messages.account_details(account))
     messenger.send_text(call.message.chat.id, messages.ASK_AMOUNT)
 
 

@@ -1,10 +1,13 @@
+import html
+
 # Persian copy for the top-up bot. Customer and admin wording reviewed for native-level Persian.
 
 # ---- customer ---------------------------------------------------------------
 CHOOSE_DEST = "لطفاً حساب مقصد را برای واریز انتخاب کنید:"
 NO_DESTINATION = "در حال حاضر حساب مقصدی برای واریز فعال نیست. لطفاً کمی بعد دوباره تلاش کنید."
 ALREADY_OPEN = "شما یک درخواست شارژ در انتظار بررسی دارید. پس از بررسی، نتیجه برای شما ارسال می‌شود."
-ACCOUNT_INFO_TITLE = "اطلاعات حساب مقصد:"
+ACCOUNT_INFO_TITLE = "اطلاعات حساب مقصد"
+ACCOUNT_COPY_HINT = "برای کپی هر شماره، روی آن ضربه بزنید."
 ASK_AMOUNT = "مبلغ واریزی را به تومان وارد کنید (فقط عدد، مثال: 500000):"
 BAD_AMOUNT = "مبلغ واردشده معتبر نیست. لطفاً عددی صحیح و بزرگ‌تر از صفر به تومان وارد کنید."
 ASK_RECEIPT = "لطفاً تصویر رسید پرداخت را ارسال کنید."
@@ -27,18 +30,22 @@ def destination_label(account) -> str:
 
 
 def account_details(account) -> str:
-    """Full destination details, shown after the customer picks an account. Empty fields are skipped."""
+    """Destination details as Telegram HTML. Numbers are <code> so a tap copies them."""
     owner = " ".join(part for part in (account.owner_name, account.owner_family) if part)
-    rows = [
-        ("", account.payment_notice),
-        ("بانک", account.bank_name),
-        ("به نام", owner),
-        ("شماره کارت", account.card_number),
-        ("شماره حساب", account.account_number),
-        ("شماره شبا", account.shaba),
-    ]
-    lines = [ACCOUNT_INFO_TITLE]
-    lines += [f"{label}: {value}" if label else value for label, value in rows if value]
+    lines = [f"<b>{ACCOUNT_INFO_TITLE}</b>"]
+    if account.payment_notice:
+        lines.append(html.escape(account.payment_notice))
+    if account.bank_name:
+        lines.append(f"🏦 بانک: <b>{html.escape(account.bank_name)}</b>")
+    if owner:
+        lines.append(f"👤 به نام: {html.escape(owner)}")
+    if account.card_number:
+        lines.append(f"💳 شماره کارت: <code>{html.escape(account.card_number)}</code>")
+    if account.account_number:
+        lines.append(f"🔢 شماره حساب: <code>{html.escape(account.account_number)}</code>")
+    if account.shaba:
+        lines.append(f"🔗 شماره شبا: <code>{html.escape(account.shaba)}</code>")
+    lines += ["", ACCOUNT_COPY_HINT]
     return "\n".join(lines)
 
 
