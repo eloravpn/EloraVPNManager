@@ -13,6 +13,7 @@ from sqlalchemy import (
     Table,
 )
 
+from sqlalchemy import Index, text
 from sqlalchemy.orm import relationship
 
 from src.commerce.schemas import (
@@ -26,6 +27,13 @@ from src.database import Base
 
 class Transaction(Base):
     __tablename__ = "transaction"
+    __table_args__ = (
+        Index(
+            "ux_transaction_payment_type", "payment_id", "type", unique=True,
+            sqlite_where=text("payment_id IS NOT NULL"),
+            postgresql_where=text("payment_id IS NOT NULL"),
+        ),
+    )
     id = Column(Integer, primary_key=True, index=True)
 
     # Relations
@@ -58,6 +66,13 @@ class Transaction(Base):
 
 class Payment(Base):
     __tablename__ = "payment"
+    __table_args__ = (
+        Index(
+            "ux_payment_one_open_bot_topup", "user_id", unique=True,
+            sqlite_where=text("status = 'pending' AND source = 'BOT_TOPUP'"),
+            postgresql_where=text("status = 'pending' AND source = 'BOT_TOPUP'"),
+        ),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
 
