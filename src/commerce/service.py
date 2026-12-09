@@ -954,6 +954,8 @@ def create_payment_account(db: Session, account: PaymentAccountCreate, db_user: 
         min_payment_amount=account.min_payment_amount,
         max_daily_amount=account.max_daily_amount,
         payment_notice=account.payment_notice,
+        bonus_threshold=account.bonus_threshold,
+        bonus_percent=account.bonus_percent,
     )
 
     db.add(db_account)

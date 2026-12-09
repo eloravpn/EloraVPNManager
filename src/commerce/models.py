@@ -13,6 +13,7 @@ from sqlalchemy import (
     Table,
 )
 
+from sqlalchemy import Index, text
 from sqlalchemy.orm import relationship
 
 from src.commerce.schemas import (
@@ -26,6 +27,13 @@ from src.database import Base
 
 class Transaction(Base):
     __tablename__ = "transaction"
+    __table_args__ = (
+        Index(
+            "ux_transaction_payment_type", "payment_id", "type", unique=True,
+            sqlite_where=text("payment_id IS NOT NULL"),
+            postgresql_where=text("payment_id IS NOT NULL"),
+        ),
+    )
     id = Column(Integer, primary_key=True, index=True)
 
     # Relations
@@ -58,6 +66,13 @@ class Transaction(Base):
 
 class Payment(Base):
     __tablename__ = "payment"
+    __table_args__ = (
+        Index(
+            "ux_payment_one_open_bot_topup", "user_id", unique=True,
+            sqlite_where=text("status = 'pending' AND source = 'BOT_TOPUP'"),
+            postgresql_where=text("status = 'pending' AND source = 'BOT_TOPUP'"),
+        ),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
 
@@ -85,6 +100,16 @@ class Payment(Base):
     status = Column(Enum(PaymentStatus), nullable=False, default=PaymentStatus.pending)
     verify = Column(Boolean, default=True, nullable=False)
     paid_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    source = Column(String(16), nullable=False, default="ADMIN", server_default="ADMIN")
+    submitted_amount = Column(BigInteger, nullable=True)
+    receipt_file_id = Column(String(255), nullable=True)
+    receipt_fingerprint = Column(String(64), nullable=True, index=True)
+    bonus_amount = Column(BigInteger, nullable=False, default=0, server_default="0")
+    bonus_threshold_applied = Column(BigInteger, nullable=True)
+    bonus_percent_applied = Column(Integer, nullable=True)
+    reviewed_by_admin_id = Column(BigInteger, nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+    reject_reason = Column(String(300), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     modified_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -208,6 +233,8 @@ class PaymentAccount(Base):
     min_payment_amount = Column(BigInteger, default=0)
     max_daily_transactions = Column(Integer, default=100)
     max_daily_amount = Column(BigInteger, default=1000000000)  # 1B default limit
+    bonus_threshold = Column(BigInteger, nullable=True)
+    bonus_percent = Column(Integer, nullable=True)
 
     # Timestamps
     created_at = Column(DateTime, default=datetime.utcnow)

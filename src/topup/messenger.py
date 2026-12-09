@@ -1,0 +1,21 @@
+from __future__ import annotations
+
+from typing import List, NamedTuple, Optional, Protocol
+
+
+class Button(NamedTuple):
+    label: str  # Persian label
+    token: str  # platform-neutral action, e.g. "tu:a:123" (under 64 bytes)
+
+
+class Messenger(Protocol):
+    def send_text(
+        self, chat_id: int, text: str, buttons: Optional[List[List[Button]]] = None
+    ) -> None: ...
+
+    def send_photo(
+        self, chat_id: int, photo_ref: str, caption: str,
+        buttons: Optional[List[List[Button]]] = None,
+    ) -> None: ...
+
+    def download_receipt(self, photo_ref: str) -> bytes: ...

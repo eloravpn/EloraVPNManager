@@ -1,0 +1,35 @@
+from __future__ import annotations
+
+from typing import List, Optional
+
+from telebot import types
+
+from src.topup.messenger import Button
+
+
+def _markup(buttons: Optional[List[List[Button]]]):
+    if not buttons:
+        return None
+    return types.InlineKeyboardMarkup(
+        keyboard=[
+            [types.InlineKeyboardButton(text=b.label, callback_data=b.token) for b in row]
+            for row in buttons
+        ]
+    )
+
+
+class TelebotMessenger:
+    """Implements src.topup.messenger.Messenger on top of a telebot.TeleBot."""
+
+    def __init__(self, bot):
+        self._bot = bot
+
+    def send_text(self, chat_id, text, buttons=None):
+        self._bot.send_message(chat_id, text, reply_markup=_markup(buttons))
+
+    def send_photo(self, chat_id, photo_ref, caption, buttons=None):
+        self._bot.send_photo(chat_id, photo_ref, caption=caption, reply_markup=_markup(buttons))
+
+    def download_receipt(self, photo_ref):
+        file_info = self._bot.get_file(photo_ref)
+        return self._bot.download_file(file_info.file_path)
