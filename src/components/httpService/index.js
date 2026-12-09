@@ -21,7 +21,7 @@ const HttpService = () => {
     (error) => {
       // Network failures have no `response`; reading `.status` off it used to throw a TypeError
       // here, so the network toast below never showed.
-      if (error.response?.status === 401) {
+      if (error?.response?.status === 401) {
         localStorage.clear();
         window.location.reload();
       }
