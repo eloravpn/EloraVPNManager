@@ -64,6 +64,12 @@ const GridMobile = forwardRef((props, ref) => {
     },
     filters(filters) {
       setFilters(filters);
+    },
+    mergeFilters(partial) {
+      setFilters((prev) => ({ ...(prev || {}), ...partial }));
+    },
+    refresh() {
+      refresh();
     }
   }));
   const [pageNum, setPageNum] = useState(0);
@@ -76,6 +82,16 @@ const GridMobile = forwardRef((props, ref) => {
     name,
     filters
   );
+
+  // A new filter/tab restarts the infinite list from the top.
+  const isFirstRender = useRef(true);
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+    setPageNum(0);
+  }, [filters]);
 
   const observer = useRef();
   const menuRef = useRef();
@@ -152,6 +168,55 @@ const GridMobile = forwardRef((props, ref) => {
         )}/${convertByteToInt(row[value[2]]).toFixed(0)} GB (${row[value[1]].toFixed(0)}%)`}
         value={row[value[1]]}
       />
+    );
+  }, []);
+
+  const handleBalance = useCallback(({ row }, field) => {
+    const value = Number(row[field]) || 0;
+    return (
+      <Typography
+        component={'span'}
+        sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: value < 0 ? 600 : 400 }}
+        color={value < 0 ? 'error.main' : value > 0 ? 'text.primary' : 'text.disabled'}
+      >
+        {separateNum(value)}
+      </Typography>
+    );
+  }, []);
+
+  const handleAmount = useCallback(({ row }, field) => {
+    const value = Number(row[field]) || 0;
+    return (
+      <Typography
+        component={'span'}
+        sx={{ fontVariantNumeric: 'tabular-nums' }}
+        color={value ? 'text.primary' : 'text.disabled'}
+      >
+        {value ? separateNum(value) : '0'}
+      </Typography>
+    );
+  }, []);
+
+  const handleAccounts = useCallback(({ row }) => {
+    const total = Number(row.total_accounts ?? row.accounts?.length ?? 0);
+    const active = Number(row.active_accounts ?? 0);
+    if (!total)
+      return (
+        <Typography component={'span'} color="text.disabled">
+          None
+        </Typography>
+      );
+    return (
+      <Typography component={'span'} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+        <Typography
+          component={'span'}
+          fontWeight={600}
+          color={active ? 'success.main' : 'text.secondary'}
+        >
+          {active}
+        </Typography>
+        {` / ${total} active`}
+      </Typography>
     );
   }, []);
 
@@ -292,6 +357,12 @@ const GridMobile = forwardRef((props, ref) => {
           return totalPrice({ row }, filed);
         case 'datalimit':
           return handleDataLimit({ row }, filed);
+        case 'balance':
+          return handleBalance({ row }, filed);
+        case 'amount':
+          return handleAmount({ row }, filed);
+        case 'accounts':
+          return handleAccounts({ row }, filed);
         default:
           return null;
       }
@@ -309,22 +380,24 @@ const GridMobile = forwardRef((props, ref) => {
 
   const list = (item) => (
     <Card sx={{ p: 0.5, my: 0.5 }} onClick={(e) => handleClick(e, item)}>
-      {columns.map((col, idx) => (
-        <Grid container key={idx} spacing={1} sx={{ mb: 0.5 }} alignItems="center">
-          <Grid item xs={4}>
-            <Typography variant="body1" component={'div'}>
-              {col.headerName}:{'  '}
-            </Typography>
+      {columns
+        .filter((col) => !col.hideOnMobile)
+        .map((col, idx) => (
+          <Grid container key={idx} spacing={1} sx={{ mb: 0.5 }} alignItems="center">
+            <Grid item xs={4}>
+              <Typography variant="body1" component={'div'}>
+                {col.headerName}:{'  '}
+              </Typography>
+            </Grid>
+            <Grid item xs={8}>
+              <Typography variant="body1" component={'div'} noWrap>
+                {col.renderCell
+                  ? handleFunc({ row: item }, col.renderCell, col.field)
+                  : item[col.field]}{' '}
+              </Typography>
+            </Grid>
           </Grid>
-          <Grid item xs={8}>
-            <Typography variant="body1" component={'div'} noWrap>
-              {col.renderCell
-                ? handleFunc({ row: item }, col.renderCell, col.field)
-                : item[col.field]}{' '}
-            </Typography>
-          </Grid>
-        </Grid>
-      ))}
+        ))}
     </Card>
   );
 

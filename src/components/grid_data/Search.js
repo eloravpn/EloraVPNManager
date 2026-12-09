@@ -63,8 +63,10 @@ const Search = (props) => {
     };
   }, [debouncedResults]);
 
+  // Key by tabsName, not e.target.name: a tab label with markup (e.g. a count)
+  // makes the click target an inner span that has no name attribute.
   const handleChangeTabs = (e, value) => {
-    setFilters((res) => ({ ...res, [e.target.name]: value }));
+    setFilters((res) => ({ ...res, [tabsName]: value }));
   };
 
   return (
@@ -76,7 +78,7 @@ const Search = (props) => {
               name={tabsName}
               tabs={tabs}
               onChange={handleChangeTabs}
-              value={filters[tabsName]}
+              value={filters?.[tabsName] ?? null}
             />
             <Divider />
           </>

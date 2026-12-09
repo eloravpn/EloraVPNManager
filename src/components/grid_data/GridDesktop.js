@@ -31,7 +31,8 @@ import Chip from 'components/chip';
 import Progress from 'components/progress';
 import dayjs from 'dayjs';
 import Tooltip from 'components/tooltip';
-import { Typography } from '@mui/material';
+import { Link, Typography } from '@mui/material';
+import { Link as RouterLink } from 'react-router-dom';
 
 const style = {
   boxShadow:
@@ -92,8 +93,17 @@ const CustomGrid = forwardRef(
       },
       filters(filters) {
         setFilters(filters);
+      },
+      // Merge instead of replace, so a drawer submit keeps the active tab.
+      mergeFilters(partial) {
+        setFilters((prev) => ({ ...(prev || {}), ...partial }));
+      },
+      refresh() {
+        getDataRef.current?.();
       }
     }));
+    const getDataRef = useRef();
+    const requestIdRef = useRef(0);
 
     const menuRef = useRef();
 
@@ -160,6 +170,72 @@ const CustomGrid = forwardRef(
           )}/${convertByteToInt(row[value[2]]).toFixed(0)} GB (${row[value[1]].toFixed(0)}%)`}
           value={row[value[1]]}
         />
+      );
+    }, []);
+
+    // Signed money: red for debt, muted for zero.
+    const handleBalance = useCallback(({ row }, field) => {
+      const value = Number(row[field]) || 0;
+      return (
+        <Typography
+          component={'span'}
+          variant="body2"
+          sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: value < 0 ? 600 : 400 }}
+          color={value < 0 ? 'error.main' : value > 0 ? 'text.primary' : 'text.disabled'}
+        >
+          {separateNum(value)}
+        </Typography>
+      );
+    }, []);
+
+    // Non-negative amount or count; zero shown muted so real values stand out.
+    const handleAmount = useCallback(({ row }, field) => {
+      const value = Number(row[field]) || 0;
+      return (
+        <Typography
+          component={'span'}
+          variant="body2"
+          sx={{ fontVariantNumeric: 'tabular-nums' }}
+          color={value ? 'text.primary' : 'text.disabled'}
+        >
+          {value ? separateNum(value) : '0'}
+        </Typography>
+      );
+    }, []);
+
+    // "active / total" accounts, linking to the user's accounts list.
+    const handleAccounts = useCallback(({ row }) => {
+      const total = Number(row.total_accounts ?? row.accounts?.length ?? 0);
+      const active = Number(row.active_accounts ?? 0);
+      if (!total) {
+        return (
+          <Typography component={'span'} variant="body2" color="text.disabled">
+            None
+          </Typography>
+        );
+      }
+      return (
+        <Tooltip title={`${active} active of ${total} accounts`}>
+          <Link
+            component={RouterLink}
+            to={`/accounts?userId=${row.id}`}
+            underline="hover"
+            onClick={(e) => e.stopPropagation()}
+            sx={{ fontVariantNumeric: 'tabular-nums' }}
+          >
+            <Typography
+              component={'span'}
+              variant="body2"
+              fontWeight={600}
+              color={active ? 'success.main' : 'text.secondary'}
+            >
+              {active}
+            </Typography>
+            <Typography component={'span'} variant="body2" color="text.secondary">
+              {` / ${total}`}
+            </Typography>
+          </Link>
+        </Tooltip>
       );
     }, []);
 
@@ -316,6 +392,12 @@ const CustomGrid = forwardRef(
             return handleDataLimit({ row }, filed);
           case 'array':
             return getArrayField({ row }, filed);
+          case 'balance':
+            return handleBalance({ row }, filed);
+          case 'amount':
+            return handleAmount({ row }, filed);
+          case 'accounts':
+            return handleAccounts({ row }, filed);
           default:
             return null;
         }
@@ -333,14 +415,12 @@ const CustomGrid = forwardRef(
 
     const getData = useCallback(() => {
       setLoading(true);
+      // Ignore responses from superseded requests (fast tab/filter switching).
+      const requestId = ++requestIdRef.current;
       HttpService()
         .get(url, {
           params: {
-            offset: paginateServ
-              ? paginationModel.offset === 0
-                ? 0
-                : paginationModel.offset
-              : null,
+            offset: paginateServ ? paginationModel.page * paginationModel.pageSize : null,
             limit: paginateServ ? paginationModel.pageSize : null,
             q: search?.q,
             sort: `${search.ASC ? '' : '-'}${search?.sort}`,
@@ -348,22 +428,30 @@ const CustomGrid = forwardRef(
           }
         })
         .then((res) => {
+          if (requestId !== requestIdRef.current) return;
           if (name) setRows(res.data[name]);
           setRowsState(res?.data?.total);
         })
         .catch((err) => {
+          if (requestId !== requestIdRef.current) return;
           Http.error(err);
         })
-        .finally(() => setLoading(false));
-    }, [
-      url,
-      paginateServ,
-      paginationModel.offset,
-      paginationModel.pageSize,
-      search,
-      filters,
-      name
-    ]);
+        .finally(() => {
+          if (requestId === requestIdRef.current) setLoading(false);
+        });
+    }, [url, paginateServ, paginationModel.page, paginationModel.pageSize, search, filters, name]);
+
+    getDataRef.current = getData;
+
+    // A new search/filter/tab starts from the first page.
+    const isFirstRender = useRef(true);
+    useEffect(() => {
+      if (isFirstRender.current) {
+        isFirstRender.current = false;
+        return;
+      }
+      setPaginationModel((prev) => (prev.page === 0 ? prev : { ...prev, page: 0, offset: 0 }));
+    }, [filters, search]);
 
     useEffect(() => {
       let active = true;
@@ -386,10 +474,7 @@ const CustomGrid = forwardRef(
       paginationModel: paginationModel,
       paginationMode: 'server',
       onPaginationModelChange: (e) => {
-        setPaginationModel((prev) => ({
-          ...e,
-          offset: e.page === 0 ? 0 : prev.offset + e.pageSize
-        }));
+        setPaginationModel({ ...e, offset: e.page * e.pageSize });
       }
     };
 
@@ -446,7 +531,7 @@ const CustomGrid = forwardRef(
               {
                 field: 'id',
                 headerName: 'ID',
-                width: 20,
+                width: 64,
                 headerClassName: 'super-app-theme--header',
                 align: 'left'
               },
