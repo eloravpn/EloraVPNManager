@@ -142,5 +142,5 @@ def topup_admin_adjust_text(message):
 
 if payment_bot is not None and admin is not None:
     payment_bot.callback_query_handler(func=lambda c: c.data.startswith("tu:"))(topup_admin_callback)
-    payment_bot.message_handler(func=lambda m: _admin_step(m.chat.id) == "ADJUST_AMOUNT")(topup_admin_adjust_text)
+    payment_bot.message_handler(func=lambda m: _admin_step(m.chat.id) == "ADJUST_AMOUNT" and not (m.text or "").startswith("/"))(topup_admin_adjust_text)
     payment_bot.message_handler(commands=["pending"])(topup_admin_pending)

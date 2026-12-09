@@ -195,10 +195,9 @@ def get_payment_receipt(call: types.CallbackQuery):
     bot.answer_callback_query(callback_query_id=call.id)
 
 
-@bot.message_handler(regexp=captions.PAYMENT, is_subscribed_user=True)
+@bot.message_handler(regexp=captions.PAYMENT, is_subscribed_user=True,
+                     func=lambda m: not config.TOPUP_V2_ENABLED)
 def payment(message):
-    if config.TOPUP_V2_ENABLED:
-        return
     telegram_user = message.from_user
     user = utils.add_or_get_user(telegram_user=telegram_user)
 
@@ -616,10 +615,9 @@ def buy_service(call: types.CallbackQuery):
     bot.answer_callback_query(callback_query_id=call.id)
 
 
-@bot.message_handler(content_types=["document", "photo"])
+@bot.message_handler(content_types=["document", "photo"],
+                     func=lambda m: not config.TOPUP_V2_ENABLED)
 def handle_payment_receipt_docs(message: types.Message):
-    if config.TOPUP_V2_ENABLED:
-        return
     try:
 
         caption = messages.PAYMENT_RECEIPT_DETAIL.format(
