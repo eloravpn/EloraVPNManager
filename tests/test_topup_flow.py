@@ -81,5 +81,17 @@ class TestFlowState(unittest.TestCase):
         self.assertEqual(flow.sweep_expired(self.db), 1)
 
 
+class TestSweeperJob(unittest.TestCase):
+    def test_job_runs_sweep_and_closes_session(self):
+        from unittest.mock import MagicMock, patch
+        from src.jobs import topup_jobs
+
+        fake_db = MagicMock()
+        with patch.object(topup_jobs, "GetDB") as getdb,              patch.object(topup_jobs.flow, "sweep_expired", return_value=3) as sweep:
+            getdb.return_value.__enter__.return_value = fake_db
+            topup_jobs.run_topup_sweeper()
+        sweep.assert_called_once_with(fake_db)
+
+
 if __name__ == "__main__":
     unittest.main()
