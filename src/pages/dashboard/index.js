@@ -107,7 +107,11 @@ const Dashboard = () => {
     if (!range) return;
     setIsLoadingGetReport(true);
     try {
-      const { data } = await getReportAccount({ ...range, account_id: 0 });
+      const { data } = await getReportAccount({
+        ...range,
+        account_id: 0,
+        host_zone_id: values.zone_id || 0
+      });
       setReportHosts(data);
       setLabelReportHost(
         data.map((i) =>
