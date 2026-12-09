@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import HttpService from '../httpService';
 import Http from '../httpService/Http';
 
@@ -6,6 +6,7 @@ function useFetch(url, search, pageNum, paginateServ, name, filters) {
   const [isLoading, setIsLoading] = useState(true);
   const [data, setData] = useState([]);
   const [total, setTotal] = useState(0);
+  const requestIdRef = useRef(0);
   const refresh = () => {
     setData([]);
     get();
@@ -14,6 +15,8 @@ function useFetch(url, search, pageNum, paginateServ, name, filters) {
   const get = useCallback(() => {
     setIsLoading(true);
     +pageNum === 1 && setData([]);
+    // Drop responses from superseded requests (filter changed mid-flight).
+    const requestId = ++requestIdRef.current;
     HttpService()
       .get(url, {
         params: {
@@ -25,6 +28,7 @@ function useFetch(url, search, pageNum, paginateServ, name, filters) {
         }
       })
       .then((res) => {
+        if (requestId !== requestIdRef.current) return;
         if (!paginateServ) {
           if (name) setData(res.data[name]);
           else setData(res.data.data || res.data);
@@ -39,10 +43,13 @@ function useFetch(url, search, pageNum, paginateServ, name, filters) {
         }
       })
       .catch((err) => {
+        if (requestId !== requestIdRef.current) return;
         setData([]);
         Http.error(err);
       })
-      .finally(() => setIsLoading(false));
+      .finally(() => {
+        if (requestId === requestIdRef.current) setIsLoading(false);
+      });
   }, [filters, name, pageNum, paginateServ, search, url]);
 
   useEffect(() => {
