@@ -4,7 +4,10 @@ import unittest
 from sqlalchemy import inspect
 from sqlalchemy.orm import sessionmaker
 
+from datetime import datetime, timedelta
+
 from tests.topup_db import make_engine
+from src.topup import flow
 from src.commerce.models import Payment, PaymentAccount  # noqa: F401 (registers tables)
 from src.topup.flow import FlowState  # noqa: F401
 from src.topup.audit import BonusAuditLog  # noqa: F401
@@ -46,6 +49,36 @@ class TestSchema(unittest.TestCase):
         raw = session.execute(text("SELECT status FROM payment")).scalar()
         self.assertEqual(raw, "pending")
         session.close()
+
+
+class TestFlowState(unittest.TestCase):
+    def setUp(self):
+        self.engine = make_engine()
+        self.db = sessionmaker(bind=self.engine)()
+
+    def test_set_then_get_keeps_payload_across_steps(self):
+        flow.set_step(self.db, 1, "customer", "ENTER_AMOUNT", {"account_id": 7})
+        flow.set_step(self.db, 1, "customer", "UPLOAD_RECEIPT", {"amount": 500_000})
+        row = flow.get_step(self.db, 1, "customer")
+        self.assertEqual(row.step, "UPLOAD_RECEIPT")
+        self.assertEqual(row.payload, {"account_id": 7, "amount": 500_000})
+
+    def test_expired_state_is_not_returned(self):
+        flow.set_step(self.db, 2, "customer", "ENTER_AMOUNT")
+        row = self.db.get(flow.FlowState, (2, "customer"))
+        row.expires_at = datetime.utcnow() - timedelta(seconds=1)
+        self.db.commit()
+        self.assertIsNone(flow.get_step(self.db, 2, "customer"))
+
+    def test_clear_and_sweep(self):
+        flow.set_step(self.db, 3, "customer", "ENTER_AMOUNT")
+        flow.clear(self.db, 3, "customer")
+        self.assertIsNone(flow.get_step(self.db, 3, "customer"))
+
+        flow.set_step(self.db, 4, "admin", "ADJUST_AMOUNT", {"payment_id": 9})
+        self.db.get(flow.FlowState, (4, "admin")).expires_at = datetime.utcnow() - timedelta(minutes=1)
+        self.db.commit()
+        self.assertEqual(flow.sweep_expired(self.db), 1)
 
 
 if __name__ == "__main__":

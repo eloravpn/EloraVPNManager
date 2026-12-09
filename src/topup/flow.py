@@ -1,6 +1,10 @@
 from __future__ import annotations
 
-from sqlalchemy import JSON, BigInteger, Column, DateTime, String
+from datetime import datetime, timedelta
+from typing import Optional
+
+from sqlalchemy import JSON, BigInteger, Column, DateTime, String, delete
+from sqlalchemy.orm import Session
 
 from src.database import Base
 
@@ -14,3 +18,36 @@ class FlowState(Base):
     step = Column(String(32), nullable=False)
     payload = Column(JSON, nullable=False, default=dict)
     expires_at = Column(DateTime, nullable=False)
+
+
+TTL = timedelta(minutes=15)
+
+
+def set_step(
+    db: Session, chat_id: int, role: str, step: str, payload: Optional[dict] = None
+) -> None:
+    row = db.get(FlowState, (chat_id, role)) or FlowState(chat_id=chat_id, role=role)
+    row.step = step
+    row.payload = {**(row.payload or {}), **(payload or {})}
+    row.expires_at = datetime.utcnow() + TTL
+    db.merge(row)
+    db.commit()
+
+
+def get_step(db: Session, chat_id: int, role: str) -> Optional[FlowState]:
+    row = db.get(FlowState, (chat_id, role))
+    if row is None or row.expires_at < datetime.utcnow():
+        return None
+    return row
+
+
+def clear(db: Session, chat_id: int, role: str) -> None:
+    db.execute(delete(FlowState).where(FlowState.chat_id == chat_id, FlowState.role == role))
+    db.commit()
+
+
+def sweep_expired(db: Session) -> int:
+    """Run from APScheduler every 5 minutes (already a project dependency)."""
+    n = db.execute(delete(FlowState).where(FlowState.expires_at < datetime.utcnow())).rowcount
+    db.commit()
+    return n
