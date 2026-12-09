@@ -7,6 +7,7 @@ from src.database import GetDB
 from src.telegram import bot, payment_bot, utils
 from src.telegram.topup.messenger import TelebotMessenger
 from src.telegram.user import captions
+from src.topup import accounts as topup_accounts
 from src.topup import admin as topup_admin
 from src.topup import flow, messages, service
 from src.topup.bonus import parse_toman_amount
@@ -34,6 +35,10 @@ def _fmt(amount):
 
 admin = (
     topup_admin.TopupAdmin(GetDB, ADMIN_IDS, messenger, admin_messenger)
+    if admin_messenger is not None else None
+)
+accounts = (
+    topup_accounts.AccountAdmin(GetDB, ADMIN_IDS, admin_messenger)
     if admin_messenger is not None else None
 )
 
@@ -136,6 +141,26 @@ def topup_admin_pending(message):
     admin.list_pending(message.from_user.id, message.chat.id)
 
 
+def topup_admin_menu(message):
+    accounts.menu(message.from_user.id, message.chat.id)
+
+
+def topup_admin_cancel(message):
+    accounts.cancel(message.chat.id)
+
+
+def topup_account_callback(call):
+    if call.data == "ta:pend":
+        admin.list_pending(call.from_user.id, call.message.chat.id)
+    else:
+        accounts.handle_callback(user_id=call.from_user.id, chat_id=call.message.chat.id, data=call.data)
+    payment_bot.answer_callback_query(call.id)
+
+
+def topup_account_text(message):
+    accounts.handle_edit_input(message.chat.id, message.text)
+
+
 def topup_admin_adjust_text(message):
     admin.handle_adjust_input(message.chat.id, message.text)
 
@@ -144,3 +169,8 @@ if payment_bot is not None and admin is not None:
     payment_bot.callback_query_handler(func=lambda c: c.data.startswith("tu:"))(topup_admin_callback)
     payment_bot.message_handler(func=lambda m: _admin_step(m.chat.id) == "ADJUST_AMOUNT" and not (m.text or "").startswith("/"))(topup_admin_adjust_text)
     payment_bot.message_handler(commands=["pending"])(topup_admin_pending)
+    payment_bot.message_handler(commands=["admin"])(topup_admin_menu)
+    payment_bot.message_handler(commands=["cancel"])(topup_admin_cancel)
+    payment_bot.callback_query_handler(func=lambda c: c.data.startswith("ta:"))(topup_account_callback)
+    payment_bot.message_handler(func=lambda m: _admin_step(m.chat.id) in topup_accounts.EDIT_STEPS
+                                and (m.text or "")[:1] != "/")(topup_account_text)

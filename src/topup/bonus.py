@@ -37,3 +37,17 @@ def parse_toman_amount(text: str) -> Optional[int]:
         return None
     value = int(cleaned)
     return value if value > 0 else None
+
+
+def parse_whole_number(text: str) -> Optional[int]:
+    """Like parse_toman_amount, but 0 is valid. None = invalid."""
+    cleaned = (
+        text.translate(_DIGITS)
+        .replace(",", "")
+        .replace("٬", "")
+        .replace(" ", "")
+        .strip()
+    )
+    if not cleaned.isdigit() or len(cleaned) > 12:
+        return None
+    return int(cleaned)
