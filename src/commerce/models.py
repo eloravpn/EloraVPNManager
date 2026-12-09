@@ -38,7 +38,7 @@ class Transaction(Base):
 
     # Relations
 
-    user_id = Column(Integer, ForeignKey("user.id"))
+    user_id = Column(Integer, ForeignKey("user.id"), index=True)
     user = relationship("User", back_populates="transactions")
 
     payment_id = Column(Integer, ForeignKey("payment.id"), nullable=True)
@@ -78,7 +78,7 @@ class Payment(Base):
 
     # Relations
 
-    user_id = Column(Integer, ForeignKey("user.id"))
+    user_id = Column(Integer, ForeignKey("user.id"), index=True)
     user = relationship("User", back_populates="payments")
 
     order_id = Column(Integer, ForeignKey("order.id"), nullable=True)
@@ -120,7 +120,7 @@ class Order(Base):
 
     # Relations
 
-    user_id = Column(Integer, ForeignKey("user.id"))
+    user_id = Column(Integer, ForeignKey("user.id"), index=True)
     user = relationship("User", back_populates="orders")
 
     host_zone_id = Column(

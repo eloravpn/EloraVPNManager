@@ -1,15 +1,35 @@
+from datetime import datetime, timedelta
 from enum import Enum
-from typing import List, Tuple, Optional
+from typing import Dict, List, Tuple, Optional
 
-from sqlalchemy import cast, String, or_
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, case, cast, exists, func, or_, select, String
+from sqlalchemy.orm import Session, selectinload
 
 from src import messages, config
 from src.accounts.models import Account
+from src.commerce.models import Order, Payment, Transaction
+from src.commerce.schemas import OrderStatus, PaymentStatus
 from src.commerce.schemas import TransactionCreate, TransactionType
 from src.commerce.service import create_transaction
 from src.users.models import User
 from src.users.schemas import UserCreate, UserModify
+
+# Table alias (not orm.aliased) so importing this module never forces mapper setup.
+_Referred = User.__table__.alias("referred")
+
+# Correlated sub-selects used for sorting the users list by derived metrics.
+_invited_count_sq = (
+    select(func.count(_Referred.c.id))
+    .where(_Referred.c.referral_user_id == User.id)
+    .correlate(User)
+    .scalar_subquery()
+)
+_spent_sq = (
+    select(func.coalesce(func.sum(Order.total - func.coalesce(Order.total_discount_amount, 0)), 0))
+    .where(Order.user_id == User.id, Order.status != OrderStatus.canceled)
+    .correlate(User)
+    .scalar_subquery()
+)
 
 UserSortingOptions = Enum(
     "UserSortingOptions",
@@ -22,10 +42,136 @@ UserSortingOptions = Enum(
         "-first_name": User.first_name.desc(),
         "last_name": User.last_name.asc(),
         "-last_name": User.last_name.desc(),
-        "telegram_username": User.last_name.asc(),
-        "-telegram_username": User.last_name.desc(),
+        "telegram_username": User.telegram_username.asc(),
+        "-telegram_username": User.telegram_username.desc(),
+        "balance": User.balance.asc(),
+        "-balance": User.balance.desc(),
+        "invited": _invited_count_sq.asc(),
+        "-invited": _invited_count_sq.desc(),
+        "spent": _spent_sq.asc(),
+        "-spent": _spent_sq.desc(),
     },
 )
+
+
+class UserSegment(str, Enum):
+    """Quick-filter segments shown as tabs on the panel Users page."""
+
+    all = "all"
+    active = "active"
+    debt = "debt"
+    balance = "balance"
+    referrers = "referrers"
+    no_accounts = "no_accounts"
+    new = "new"
+    disabled = "disabled"
+
+
+NEW_USER_DAYS = 7
+
+
+def active_account_condition(now: datetime):
+    """Same rule as the panel's isAccountActive: enabled, not expired, under quota."""
+    return and_(
+        Account.enable.is_(True),
+        or_(Account.expired_at.is_(None), Account.expired_at > now),
+        or_(
+            Account.data_limit.is_(None),
+            Account.data_limit <= 0,
+            func.coalesce(Account.used_traffic, 0) < Account.data_limit,
+        ),
+    )
+
+
+def _segment_condition(segment: UserSegment, now: datetime):
+    if segment == UserSegment.active:
+        return exists().where(Account.user_id == User.id, active_account_condition(now))
+    if segment == UserSegment.debt:
+        return User.balance < 0
+    if segment == UserSegment.balance:
+        return User.balance > 0
+    if segment == UserSegment.referrers:
+        return exists().where(_Referred.c.referral_user_id == User.id)
+    if segment == UserSegment.no_accounts:
+        return ~exists().where(Account.user_id == User.id)
+    if segment == UserSegment.new:
+        return User.created_at >= now - timedelta(days=NEW_USER_DAYS)
+    if segment == UserSegment.disabled:
+        return or_(User.enable.is_(False), User.banned.is_(True))
+    return None
+
+
+def count_user_segments(db: Session) -> Dict[str, int]:
+    now = datetime.utcnow()
+    counts = {}
+    for segment in UserSegment:
+        query = db.query(func.count(User.id))
+        cond = _segment_condition(segment, now)
+        if cond is not None:
+            query = query.filter(cond)
+        counts[segment.value] = query.scalar() or 0
+    return counts
+
+
+def attach_user_stats(db: Session, users: List[User]) -> List[User]:
+    """Attach per-user aggregates in a fixed number of grouped queries (no N+1)."""
+    ids = [u.id for u in users]
+    if not ids:
+        return users
+    now = datetime.utcnow()
+
+    accounts = {
+        row[0]: (row[1], row[2])
+        for row in db.query(
+            Account.user_id,
+            func.count(Account.id),
+            func.sum(case((active_account_condition(now), 1), else_=0)),
+        )
+        .filter(Account.user_id.in_(ids))
+        .group_by(Account.user_id)
+    }
+    invited = dict(
+        db.query(User.referral_user_id, func.count(User.id))
+        .filter(User.referral_user_id.in_(ids))
+        .group_by(User.referral_user_id)
+        .all()
+    )
+    bonus = dict(
+        db.query(Transaction.user_id, func.sum(Transaction.amount))
+        .filter(Transaction.user_id.in_(ids), Transaction.type == TransactionType.bonus)
+        .group_by(Transaction.user_id)
+        .all()
+    )
+    paid = dict(
+        db.query(Payment.user_id, func.sum(Payment.total))
+        .filter(Payment.user_id.in_(ids), Payment.status == PaymentStatus.paid)
+        .group_by(Payment.user_id)
+        .all()
+    )
+    orders = {
+        row[0]: (row[1], row[2], row[3])
+        for row in db.query(
+            Order.user_id,
+            func.count(Order.id),
+            func.sum(Order.total - func.coalesce(Order.total_discount_amount, 0)),
+            func.max(Order.created_at),
+        )
+        .filter(Order.user_id.in_(ids), Order.status != OrderStatus.canceled)
+        .group_by(Order.user_id)
+    }
+
+    for user in users:
+        total_accounts, active_accounts = accounts.get(user.id, (0, 0))
+        orders_count, spent, last_order_at = orders.get(user.id, (0, 0, None))
+        user.total_accounts = int(total_accounts or 0)
+        user.active_accounts = int(active_accounts or 0)
+        user.invited_count = int(invited.get(user.id) or 0)
+        user.bonus_total = int(bonus.get(user.id) or 0)
+        user.total_paid = int(paid.get(user.id) or 0)
+        user.total_spent = int(spent or 0)
+        user.orders_count = int(orders_count or 0)
+        user.last_order_at = last_order_at
+    return users
 
 
 def create_user(db: Session, user: UserCreate):
@@ -106,31 +252,79 @@ def get_users(
     enable: int = -1,
     is_debt: bool = False,
     return_with_count: bool = True,
+    segment: Optional[UserSegment] = None,
+    banned: int = -1,
+    balance_min: Optional[int] = None,
+    balance_max: Optional[int] = None,
+    created_from: Optional[datetime] = None,
+    created_to: Optional[datetime] = None,
+    referral_user_id: Optional[int] = None,
+    has_referrer: int = -1,
+    with_accounts: bool = False,
 ) -> Tuple[List[User], int]:
     query = db.query(User)
+    if with_accounts:
+        query = query.options(selectinload(User.accounts))
 
-    if sort:
-        query = query.order_by(*(opt.value for opt in sort))
+    if segment:
+        cond = _segment_condition(segment, datetime.utcnow())
+        if cond is not None:
+            query = query.filter(cond)
 
     if enable >= 0:
         query = query.filter(User.enable == (True if enable > 0 else False))
 
+    if banned >= 0:
+        query = query.filter(User.banned == (True if banned > 0 else False))
+
     if is_debt:
         query = query.filter(User.balance < 0)
 
+    if balance_min is not None:
+        query = query.filter(User.balance >= balance_min)
+    if balance_max is not None:
+        query = query.filter(User.balance <= balance_max)
+    if created_from is not None:
+        query = query.filter(User.created_at >= created_from)
+    if created_to is not None:
+        query = query.filter(User.created_at <= created_to)
+    if referral_user_id is not None:
+        query = query.filter(User.referral_user_id == referral_user_id)
+    if has_referrer >= 0:
+        query = query.filter(
+            User.referral_user_id.isnot(None)
+            if has_referrer > 0
+            else User.referral_user_id.is_(None)
+        )
+
     if q:
-        query = query.join(Account, User.id == Account.user_id, isouter=True)
+        # EXISTS instead of a join: a join returned one row per account and
+        # inflated the total. Also lets support search by account email/uuid.
+        account_match = exists().where(
+            Account.user_id == User.id,
+            or_(
+                Account.email.ilike(f"%{q}%"),
+                Account.uuid.ilike(f"%{q}%"),
+                Account.user_title.ilike(f"%{q}%"),
+            ),
+        )
         query = query.filter(
             or_(
                 User.first_name.ilike(f"%{q}%"),
                 User.last_name.ilike(f"%{q}%"),
                 User.username.ilike(f"%{q}%"),
                 User.telegram_username.ilike(f"%{q}%"),
+                User.phone_number.ilike(f"%{q}%"),
                 cast(User.telegram_chat_id, String).ilike(f"%{q}%"),
+                cast(User.id, String) == q,
+                account_match,
             )
         )
 
-    count = query.count()
+    count = query.order_by(None).count()
+
+    if sort:
+        query = query.order_by(*(opt.value for opt in sort), User.id.desc())
 
     if offset:
         query = query.offset(offset)

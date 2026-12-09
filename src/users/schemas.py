@@ -47,7 +47,6 @@ class UserCreate(UserBase):
 
     @validator("password")
     def validate_password(cls, password: str = None):
-        print(password)
         if password is None:
             return cls.generate_password()
         if len(password) < 8:
@@ -67,6 +66,17 @@ class UserResponse(UserBase):
     created_at: datetime
     modified_at: datetime
     full_name: str
+    referral_user_id: Optional[int] = None
+
+    # Aggregates, filled by service.attach_user_stats (None when not computed).
+    total_accounts: Optional[int] = None
+    active_accounts: Optional[int] = None
+    invited_count: Optional[int] = None
+    bonus_total: Optional[int] = None
+    total_paid: Optional[int] = None
+    total_spent: Optional[int] = None
+    orders_count: Optional[int] = None
+    last_order_at: Optional[datetime] = None
 
     def dict(cls, *args, **kwargs):
         return super().dict(*args, **kwargs)
@@ -78,3 +88,14 @@ class UserResponse(UserBase):
 class UsersResponse(BaseModel):
     users: List[UserResponse]
     total: int
+
+
+class UserSegmentsResponse(BaseModel):
+    all: int = 0
+    active: int = 0
+    debt: int = 0
+    balance: int = 0
+    referrers: int = 0
+    no_accounts: int = 0
+    new: int = 0
+    disabled: int = 0

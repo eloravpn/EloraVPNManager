@@ -22,7 +22,7 @@ class Account(Base):
     __tablename__ = "account"
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("user.id"))
+    user_id = Column(Integer, ForeignKey("user.id"), index=True)
     host_zone_id = Column(Integer, ForeignKey("host_zone.id"), nullable=False)
     host_zone = relationship("HostZone", back_populates="accounts")
 
