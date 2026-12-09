@@ -309,7 +309,7 @@ const Dashboard = () => {
                                   fullWidth={false}
                                   isLoading={isLoading}
                                   name={'zone_id'}
-                                  options={hostZones}
+                                  options={[{ id: 0, name: 'All zones' }, ...hostZones]}
                                   input={<SecondarySelect fullWidth={false} />}
                                 />
                               </Typography>
