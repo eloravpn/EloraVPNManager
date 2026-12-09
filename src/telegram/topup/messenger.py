@@ -27,6 +27,9 @@ class TelebotMessenger:
     def send_text(self, chat_id, text, buttons=None):
         self._bot.send_message(chat_id, text, reply_markup=_markup(buttons))
 
+    def edit_text(self, chat_id, message_id, text):
+        self._bot.edit_message_text(text=text, chat_id=chat_id, message_id=message_id, reply_markup=None)
+
     def send_photo(self, chat_id, photo_ref, caption, buttons=None):
         self._bot.send_photo(chat_id, photo_ref, caption=caption, reply_markup=_markup(buttons))
 

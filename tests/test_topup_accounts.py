@@ -6,6 +6,7 @@ from sqlalchemy.orm import sessionmaker
 
 from src.commerce.models import PaymentAccount
 from src.topup import flow
+from src.topup import messages as topup_messages
 from src.topup.audit import BonusAuditLog
 from src.users.models import User
 from tests.topup_db import make_engine
@@ -46,7 +47,7 @@ class TestAccountAdmin(unittest.TestCase):
 
     def test_menu_refuses_non_admin(self):
         self.accounts.menu(777, 777)
-        self.assertEqual(self.last_text(), "دسترسی ندارید.")
+        self.assertEqual(self.last_text(), topup_messages.NOT_ADMIN)
 
     def test_account_list_marks_bonus_and_no_bonus(self):
         self.accounts.list_accounts(999, 999)
@@ -130,7 +131,7 @@ class TestAccountAdmin(unittest.TestCase):
 
     def test_non_admin_cannot_start_edit(self):
         self.accounts.start_edit(777, 777, 5, "thr")
-        self.assertEqual(self.last_text(), "دسترسی ندارید.")
+        self.assertEqual(self.last_text(), topup_messages.NOT_ADMIN)
         self.assertIsNone(flow.get_step(self.db, 777, "admin"))
 
     def test_cancel_clears_edit_step(self):

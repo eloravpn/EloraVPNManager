@@ -67,7 +67,7 @@ def topup_start(message):
         return messenger.send_text(message.chat.id, messages.NO_DESTINATION)
     with GetDB() as db:
         flow.set_step(db, message.chat.id, "customer", "CHOOSE_DEST")
-    buttons = [[Button(label=f"{a.bank_name or 'مقصد'} · {a.card_number}", token=f"tu:dest:{a.id}")]
+    buttons = [[Button(label=messages.destination_label(a), token=f"tu:dest:{a.id}")]
                for a in accounts]
     messenger.send_text(message.chat.id, messages.CHOOSE_DEST, buttons)
 
@@ -78,6 +78,8 @@ def topup_pick(call):
     with GetDB() as db:
         flow.set_step(db, call.message.chat.id, "customer", "ENTER_AMOUNT", {"account_id": account_id})
     bot.answer_callback_query(call.id)
+    account = utils.get_payment_account(account_id)
+    messenger.send_text(call.message.chat.id, messages.account_details(account))
     messenger.send_text(call.message.chat.id, messages.ASK_AMOUNT)
 
 
@@ -133,7 +135,8 @@ def topup_cancel(message):
 
 # Admin cards are posted by the payment bot, so admin callbacks arrive there.
 def topup_admin_callback(call):
-    text = admin.handle_callback(user_id=call.from_user.id, chat_id=call.message.chat.id, data=call.data)
+    text = admin.handle_callback(user_id=call.from_user.id, chat_id=call.message.chat.id, data=call.data,
+                                 message_id=call.message.message_id)
     payment_bot.answer_callback_query(call.id, text=text or None)
 
 
