@@ -1,9 +1,11 @@
 import { Fade, IconButton, ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material';
-import React, { forwardRef, useImperativeHandle } from 'react';
+import React, { forwardRef, useId, useImperativeHandle } from 'react';
 import Icon from '../icon';
 
 const MenuCustom = forwardRef(({ items }, ref) => {
   const [anchorEl, setAnchorEl] = React.useState(null);
+  // Unique per instance: the layout renders two menus, which used to share id="simple-menu".
+  const menuId = useId();
 
   useImperativeHandle(ref, () => ({
     changeStatus(e) {
@@ -22,7 +24,7 @@ const MenuCustom = forwardRef(({ items }, ref) => {
   return (
     <>
       <Menu
-        id="simple-menu"
+        id={menuId}
         anchorEl={anchorEl}
         keepMounted
         open={Boolean(anchorEl)}

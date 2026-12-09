@@ -1,34 +1,28 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { styled } from '@mui/material/styles';
+import { memo, useEffect, useRef, useState } from 'react';
+import { styled, useTheme } from '@mui/material/styles';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import Box from '@mui/material/Box';
 import MuiAppBar from '@mui/material/AppBar';
 import List from '@mui/material/List';
 import IconButton from '@mui/material/IconButton';
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import {
-  Container,
-  CssBaseline,
-  Divider,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  ListSubheader,
-  Toolbar,
-  Drawer
-} from '@mui/material';
+import { Container, CssBaseline, Toolbar, Drawer } from '@mui/material';
 import MuiDrawer from '@mui/material/Drawer';
 import MenuConfig from './MenuConfig';
 import Item from './Item.js';
-import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
 import CustomMenu from '../components/menu';
-import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import CustomAvatar from '../components/avatar';
 import { stringAvatar } from '../utils';
-import { Menu, MoreVert } from '@mui/icons-material';
+import { Menu } from '@mui/icons-material';
+import { useLocalStorage } from 'hooks/useLocalStorage';
+import { tokens } from 'theme/tokens';
 
-let drawerWidth = 200;
-const color = '#7635dc';
+const drawerWidth = 200;
+// Collapsed rail: icon column only.
+const railWidth = 65;
+const color = tokens.primary;
 
 const DrawerHeader = styled('div')(({ theme }) => ({
   display: 'flex',
@@ -39,97 +33,110 @@ const DrawerHeader = styled('div')(({ theme }) => ({
   ...theme.mixins.toolbar
 }));
 
-const openedMixin = (theme) => ({
-  width: drawerWidth,
-  transition: theme.transitions.create('width', {
+const widthTransition = (theme) =>
+  theme.transitions.create('width', {
     easing: theme.transitions.easing.sharp,
     duration: theme.transitions.duration.enteringScreen
-  }),
-  overflowX: 'hidden'
-});
+  });
 
-const closedMixin = (theme) => ({
-  transition: theme.transitions.create('width', {
-    easing: theme.transitions.easing.sharp,
-    duration: theme.transitions.duration.leavingScreen
-  }),
-  overflowX: 'hidden',
-  width: `calc(${theme.spacing(7)} + 1px)`,
-  [theme.breakpoints.up('sm')]: {
-    width: `calc(${theme.spacing(8)} + 1px)`
-  }
-});
-
+// The root's width is what the page lays out against; it follows `pinned` only. The paper's width
+// follows `open`, so a hover peek on a collapsed rail widens the paper over the content instead of
+// reflowing the whole page under the pointer.
 const XsDrawer = styled(MuiDrawer, {
-  shouldForwardProp: (prop) => prop !== 'open'
-})(({ theme, open }) => ({
-  width: drawerWidth,
+  shouldForwardProp: (prop) => prop !== 'open' && prop !== 'pinned'
+})(({ theme, open, pinned }) => ({
+  width: pinned ? drawerWidth : railWidth,
   flexShrink: 0,
   whiteSpace: 'nowrap',
   boxSizing: 'border-box',
-  ...(open && {
-    ...openedMixin(theme),
-    '& .MuiDrawer-paper': openedMixin(theme)
-  }),
-  ...(!open && {
-    ...closedMixin(theme),
-    '& .MuiDrawer-paper': closedMixin(theme)
-  })
+  transition: widthTransition(theme),
+  '& .MuiDrawer-paper': {
+    width: open ? drawerWidth : railWidth,
+    overflowX: 'hidden',
+    transition: widthTransition(theme),
+    ...(open &&
+      !pinned && {
+        boxShadow:
+          'rgba(145, 158, 171, 0.24) 0px 0px 2px 0px, rgba(145, 158, 171, 0.24) 12px 0 24px -4px'
+      })
+  }
 }));
 
-const AppBar = styled(MuiAppBar, {
-  shouldForwardProp: (prop) => prop !== 'open'
-})(({ theme, open }) => ({
+const AppBar = styled(MuiAppBar)(({ theme }) => ({
   zIndex: theme.zIndex.drawer - 1,
-  ...(open && {
-    width: `calc(100% - ${drawerWidth}px)`
-  }),
-  background: '#fff',
+  transition: widthTransition(theme),
+  // Same tone as the page canvas, so the top bar reads as part of the page, not a separate strip.
+  background: tokens.canvas,
   boxShadow: 'none',
-  color: 'black',
+  color: tokens.ink,
   border: 'none'
+}));
+
+// Defined at module level: creating a styled component inside render made React remount the
+// whole nav list on every Sidebar render.
+const FireNav = styled(List, {
+  shouldForwardProp: (prop) => prop !== 'open'
+})(({ open }) => ({
+  '& .MuiListItemButton-root': {
+    margin: 5,
+    width: 'auto',
+    borderRadius: 5,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    color: tokens.inkMuted
+  },
+
+  // Selection = brand colour on a light brand tint, the one place the nav spends purple.
+  '& .MuiListItemButton-root.Mui-selected, & .MuiListItemButton-root.Mui-selected:hover': {
+    color,
+    backgroundColor: tokens.primaryTint
+  },
+  '& .Mui-selected .MuiListItemText-primary': {
+    fontWeight: 600
+  },
+  '& .MuiTouchRipple-root': {
+    color
+  },
+
+  '& .MuiListItemIcon-root': {
+    minWidth: 0,
+    marginRight: 16,
+    color: 'inherit'
+  },
+  '& .MuiListItemText-root': {
+    display: open ? '' : 'none',
+    color: 'inherit'
+  },
+  // The theme gives body1 its own grey, which blocked the selected colour from inheriting.
+  '& .MuiListItemText-primary': {
+    color: 'inherit'
+  }
 }));
 
 const Sidebar = (props) => {
   const { children, window } = props;
   const menuRef = useRef();
-  const mobileMenuRef = useRef();
-  const [open, setOpen] = useState(true);
-  const [fix, setFix] = useState(true);
+  const theme = useTheme();
+  const location = useLocation();
+  // Wide screens start expanded; tablets (sm to md) start on the icon rail to leave room for
+  // content. Once the admin toggles it, their choice wins at every width.
+  const isWide = useMediaQuery(theme.breakpoints.up('md'));
+  const [userPinned, setUserPinned] = useState(null);
+  const pinned = userPinned ?? isWide;
+  const [peek, setPeek] = useState(false);
+  const open = pinned || peek;
   const [openDraweMobile, setOpenDraweMobile] = useState(false);
 
-  const handleDrawerClose = () => {
-    setOpen(true);
-    setFix(!fix);
+  const togglePinned = () => {
+    setPeek(false);
+    setUserPinned(!pinned);
   };
 
-  const FireNav = styled(List)({
-    '& .MuiListItemButton-root': {
-      margin: 5,
-      borderRadius: 5,
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'flex-start',
-      color: 'rgb(99, 115, 129)'
-    },
-
-    '& .Mui-selected': {
-      color
-    },
-    '& .MuiTouchRipple-root': {
-      color
-    },
-
-    '& .MuiListItemIcon-root': {
-      minWidth: 0,
-      marginRight: 16,
-      color: 'inherit'
-    },
-    '& .MuiListItemText-root': {
-      display: `${open ? '' : 'none'}`,
-      color: 'inherit'
-    }
-  });
+  // The phone drawer is temporary: close it once a nav link has taken the admin somewhere.
+  useEffect(() => {
+    setOpenDraweMobile(false);
+  }, [location.pathname]);
 
   const navigate = useNavigate();
 
@@ -138,64 +145,28 @@ const Sidebar = (props) => {
     navigate('/login');
   };
 
-  const [permissions] = useState();
-  // !!localStorage.getItem(`${config.perfix}permissions`)
-  //   ? JSON.parse(localStorage.getItem(`${config.perfix}permissions`))
-  //   : null
-  const [menu, setMenu] = useState([]);
-  const [user] = useState({ name: 'Elora Admin', username: 'Elora' });
-  // !!localStorage.getItem(`${config.perfix}user`)
-  //   ? JSON.parse(localStorage.getItem(`${config.perfix}user`))
-  //   : null
+  const menu = MenuConfig.aside.items;
+  // The signed-in admin, as saved by the login page. -1 reads it even past its expiry stamp,
+  // matching how the login page writes it.
+  const [appData] = useLocalStorage('appData', null, -1);
+  const username = appData?.user?.username || 'Admin';
 
-  const findItemNested = useCallback((arr, per) => {
-    return arr
-      .map((item) => {
-        return { ...item };
-      })
-      .filter((item) => {
-        if ('submenu' in item) {
-          item.submenu = findItemNested(item.submenu, per);
-        }
-        return per?.includes(item?.permission);
-      });
-  }, []);
-
-  useEffect(() => {
-    setMenu(MenuConfig.aside.items);
-  }, [findItemNested, permissions]);
-
-  const drawer = (
+  const renderDrawer = ({ expanded, withToggle }) => (
     <>
-      <DrawerHeader sx={{ display: { xs: 'none', md: 'flex' } }}>
-        <IconButton onClick={handleDrawerClose}>{open && <ChevronRightIcon />}</IconButton>
+      <DrawerHeader>
+        {withToggle && (
+          <IconButton
+            onClick={togglePinned}
+            aria-label={pinned ? 'Collapse sidebar' : 'Expand sidebar'}
+            aria-expanded={pinned}
+          >
+            {pinned ? <ChevronLeftIcon /> : <ChevronRightIcon />}
+          </IconButton>
+        )}
       </DrawerHeader>
-      <FireNav>
-        <ListItemButton selected>
-          <ListItemIcon>
-            <CustomAvatar {...stringAvatar(user?.name)} />
-          </ListItemIcon>
-          <ListItemText primary={user?.name} secondary={user?.username} />
-        </ListItemButton>
-      </FireNav>
-      <FireNav
-        component="nav"
-        subheader={
-          <ListSubheader component="div" id="nested-list-subheader">
-            <Divider />
-          </ListSubheader>
-        }
-      >
+      <FireNav open={expanded} component="nav" aria-label="Main">
         {menu.map(({ page, icon, title, submenu }, idx) => (
-          <Item
-            key={idx}
-            page={page}
-            title={title}
-            icon={icon}
-            openDrawer={open}
-            submenu={submenu}
-            color={color}
-          />
+          <Item key={idx} page={page} title={title} icon={icon} submenu={submenu} color={color} />
         ))}
       </FireNav>
     </>
@@ -212,27 +183,8 @@ const Sidebar = (props) => {
             id: 1,
             name: 'Logout',
             icon: 'logout',
-            color: 'red',
+            color: tokens.error,
             onClick: handleLogout
-          }
-        ]}
-      />
-      <CustomMenu
-        ref={mobileMenuRef}
-        items={[
-          {
-            id: 1,
-            name: 'Notifications',
-            icon: 'notifications',
-            color: 'primary',
-            onClick: () => alert()
-          },
-          {
-            id: 1,
-            name: 'Profile',
-            icon: 'person',
-            color: 'primary',
-            onClick: () => alert()
           }
         ]}
       />
@@ -241,16 +193,17 @@ const Sidebar = (props) => {
         <AppBar
           position="fixed"
           sx={{
-            width: { sm: `calc(100% - ${drawerWidth}px)` }
+            width: { xs: '100%', sm: `calc(100% - ${pinned ? drawerWidth : railWidth}px)` }
           }}
         >
           <Toolbar>
-            <Box sx={{ display: { xs: 'flex', md: 'none' } }}>
+            <Box sx={{ display: { xs: 'flex', sm: 'none' } }}>
               <IconButton
                 color="inherit"
-                aria-label="open drawer"
+                aria-label="Open navigation"
+                aria-expanded={openDraweMobile}
                 edge="start"
-                sx={{ mr: 2, display: { sm: 'none' } }}
+                sx={{ mr: 2 }}
                 size="large"
                 onClick={() => {
                   setOpenDraweMobile(!openDraweMobile);
@@ -260,25 +213,14 @@ const Sidebar = (props) => {
               </IconButton>
             </Box>
             <Box sx={{ flexGrow: 1 }} />
-            <Box sx={{ display: { xs: 'none', md: 'flex' } }}>
-              <IconButton size="large">
-                <PeopleAltIcon color="secondary" />
-              </IconButton>
-              <IconButton size="large">
-                <NotificationsNoneIcon color="secondary" />
-              </IconButton>
-            </Box>
-            <Box sx={{ display: { xs: 'flex', md: 'none' } }}>
-              <IconButton
-                size="large"
-                aria-label="show more"
-                onClick={(e) => mobileMenuRef.current.changeStatus(e)}
-              >
-                <MoreVert color="secondary" />
-              </IconButton>
-            </Box>
-            <IconButton disableRipple onClick={(e) => menuRef.current.changeStatus(e)}>
-              <CustomAvatar {...stringAvatar(user?.name)} />
+            <IconButton
+              disableRipple
+              aria-label={`Account menu, signed in as ${username}`}
+              title={username}
+              aria-haspopup="menu"
+              onClick={(e) => menuRef.current.changeStatus(e)}
+            >
+              <CustomAvatar {...stringAvatar(username)} />
             </IconButton>
           </Toolbar>
         </AppBar>
@@ -286,10 +228,11 @@ const Sidebar = (props) => {
         {/* End Appbar */}
 
         <XsDrawer
-          onMouseOver={() => !fix && setOpen(true)}
-          onMouseLeave={() => !fix && setOpen(false)}
+          // Peek only for a real mouse: a tap on a touch rail would otherwise open and stick.
+          onPointerEnter={(e) => !pinned && e.pointerType === 'mouse' && setPeek(true)}
+          onPointerLeave={() => setPeek(false)}
           open={open}
-          onClose={handleDrawerClose}
+          pinned={pinned}
           variant="permanent"
           sx={{
             display: { xs: 'none', sm: 'block' },
@@ -298,7 +241,7 @@ const Sidebar = (props) => {
             }
           }}
         >
-          {drawer}
+          {renderDrawer({ expanded: open, withToggle: true })}
         </XsDrawer>
 
         <Drawer
@@ -314,7 +257,7 @@ const Sidebar = (props) => {
             }
           }}
         >
-          {drawer}
+          {renderDrawer({ expanded: true, withToggle: false })}
         </Drawer>
 
         <Container
@@ -322,7 +265,10 @@ const Sidebar = (props) => {
           sx={{
             display: 'flex',
             flexDirection: 'column',
-            p: { lg: 5, sm: 0 }
+            // Lets the main column shrink beside the drawer instead of pushing the page wider.
+            flexGrow: 1,
+            minWidth: 0,
+            p: { xs: 2, sm: 3, lg: 5 }
           }}
           maxWidth="fluid"
         >

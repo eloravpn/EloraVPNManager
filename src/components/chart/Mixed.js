@@ -1,9 +1,24 @@
 import Chart from 'react-apexcharts';
+import { tokens } from 'theme/tokens';
 
-const Mixed = ({ data, height, type, max, width, count = false, isLoading = true }) => {
+// Download = brand purple, Upload = its light tint (same family, separated by lightness),
+// Count = amber line. Series also differ by legend label and the count line's width.
+const SERIES_COLORS = [tokens.primary, tokens.primarySoft, tokens.warning];
+
+const Mixed = ({
+  data,
+  height,
+  type,
+  max,
+  width,
+  count = false,
+  isLoading = true,
+  error = false
+}) => {
   const state = {
     series: data.data,
     options: {
+      colors: SERIES_COLORS,
       chart: {
         zoom: {
           enabled: false
@@ -16,13 +31,17 @@ const Mixed = ({ data, height, type, max, width, count = false, isLoading = true
         stacked: false
       },
       noData: {
-        text: isLoading ? 'Loading...' : 'No Data present in the graph!',
+        text: isLoading
+          ? 'Loading...'
+          : error
+            ? 'Traffic report failed to load'
+            : 'No traffic in this range',
         align: 'center',
         verticalAlign: 'middle',
         offsetX: 0,
         offsetY: 0,
         style: {
-          color: '#000000',
+          color: tokens.inkMuted,
           fontSize: '14px',
           fontFamily: 'Helvetica'
         }
@@ -48,17 +67,17 @@ const Mixed = ({ data, height, type, max, width, count = false, isLoading = true
           },
           axisBorder: {
             show: true,
-            color: '#008FFB'
+            color: tokens.inkMuted
           },
           labels: {
             style: {
-              colors: '#008FFB'
+              colors: tokens.inkMuted
             }
           },
           title: {
-            text: 'Donwload / Upload',
+            text: 'Download / Upload',
             style: {
-              color: '#008FFB'
+              color: tokens.inkMuted
             }
           },
           tooltip: {
@@ -90,17 +109,17 @@ const Mixed = ({ data, height, type, max, width, count = false, isLoading = true
                 },
                 axisBorder: {
                   show: true,
-                  color: '#FEB019'
+                  color: tokens.warning
                 },
                 labels: {
                   style: {
-                    colors: '#FEB019'
+                    colors: tokens.warning
                   }
                 },
                 title: {
                   text: 'Count',
                   style: {
-                    color: '#FEB019'
+                    color: tokens.warning
                   }
                 }
               }

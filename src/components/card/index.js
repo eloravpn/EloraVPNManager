@@ -17,16 +17,17 @@ export default function Card({
   onClick,
   title,
   subheader,
+  action,
   ...props
 }) {
   return (
     <Custom
       {...props}
-      sx={{ ...sx, minWidth: 275 }}
+      sx={{ minWidth: 275, ...sx }}
       className={className}
       onClick={onClick && onClick}
     >
-      {!!title && <CardHeader action={props.action} title={title} subheader={subheader} />}
+      {!!title && <CardHeader action={action} title={title} subheader={subheader} />}
       <CardContent sx={{ ...sxContent }}>{children}</CardContent>
     </Custom>
   );

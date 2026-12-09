@@ -1,5 +1,15 @@
 import RefreshIcon from '@mui/icons-material/Refresh';
-import { Box, Fade, Grid, IconButton, Skeleton, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Fade,
+  Grid,
+  IconButton,
+  Skeleton,
+  Stack,
+  Typography
+} from '@mui/material';
 import Card from 'components/card';
 import Mixed from 'components/chart/Mixed';
 import SelectBadge from 'components/formik/badge';
@@ -17,6 +27,7 @@ import { getReportAccount } from 'services/reportService';
 import { getReportAccounts } from 'services/reportsService';
 import { convertByteToInt, getBetweenDate, getDayPersian } from 'utils';
 import { VersionInfo } from '../../components/version';
+import { tokens } from 'theme/tokens';
 
 var utc = require('dayjs/plugin/utc');
 var timezone = require('dayjs/plugin/timezone'); // dependent on utc plugin
@@ -78,16 +89,42 @@ const countOf = async (endpoint, params) => {
   return data.total ?? 0;
 };
 
-const KpiCard = ({ title, value, sub, loading }) => (
-  <Card title={title}>
+// Shown in place of a figure that failed to load, so a failed request never reads as a real 0.
+const NO_VALUE = '—';
+
+// Label small and muted, figure large: the number is what the eye should land on. The title sits
+// in the content (not a CardHeader) so label, figure and note read as one tight group.
+const KpiCard = ({ title, value, sub, loading, failed }) => (
+  <Card sx={{ height: '100%', minWidth: 0 }} sxContent={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
+    <Typography component="h2" variant="subtitle2" color="textSecondary">
+      {title}
+    </Typography>
     {loading ? (
       <Skeleton width={90} height={40} />
     ) : (
-      <Typography variant="body2" fontWeight={800} fontSize={25}>
-        {value}
+      <Typography
+        variant="body2"
+        color="textPrimary"
+        fontWeight={700}
+        fontSize={28}
+        lineHeight={1.3}
+        mt={0.5}
+        sx={{ fontVariantNumeric: 'tabular-nums' }}
+      >
+        {failed ? NO_VALUE : value}
       </Typography>
     )}
-    {sub && <Typography color="textSecondary">{sub}</Typography>}
+    {failed && !loading ? (
+      <Typography variant="caption" component="p" sx={{ color: tokens.errorStrong }}>
+        Not loaded
+      </Typography>
+    ) : (
+      sub && (
+        <Typography variant="caption" component="p" color="textSecondary">
+          {sub}
+        </Typography>
+      )
+    )}
   </Card>
 );
 
@@ -99,6 +136,8 @@ const Dashboard = () => {
   const [lastUpdated, setLastUpdated] = useState(null);
   const [kpis, setKpis] = useState({ active: 0, total: 0, pendingPayments: 0, openOrders: 0 });
   const [isLoadingKpis, setIsLoadingKpis] = useState(false);
+  const [reportError, setReportError] = useState(false);
+  const [kpiError, setKpiError] = useState(false);
   const { hostZones, isLoading, getHostZones } = useHostZones();
 
   // Latest selected range, so the auto-refresh keeps the user's choice instead of resetting to 24 H.
@@ -108,6 +147,7 @@ const Dashboard = () => {
     const range = buildRange(values);
     if (!range) return;
     setIsLoadingGetReport(true);
+    setReportError(false);
     try {
       const { data } = await getReportAccount({
         ...range,
@@ -133,6 +173,9 @@ const Dashboard = () => {
       setLastUpdated(dayjs());
     } catch (e) {
       console.log(e);
+      setReportError(true);
+      setReportHosts([]);
+      setLabelReportHost([]);
     } finally {
       setIsLoadingGetReport(false);
     }
@@ -140,6 +183,7 @@ const Dashboard = () => {
 
   const fetchKpis = useCallback(async () => {
     setIsLoadingKpis(true);
+    setKpiError(false);
     try {
       const [accounts, pendingPayments, openOrders] = await Promise.all([
         getReportAccounts(),
@@ -154,6 +198,7 @@ const Dashboard = () => {
       });
     } catch (e) {
       console.log(e);
+      setKpiError(true);
     } finally {
       setIsLoadingKpis(false);
     }
@@ -181,220 +226,209 @@ const Dashboard = () => {
       <Formik initialValues={{ zone_id: null, date: 24 }}>
         {({ values }) => (
           <Form>
-            <Box>
-              <Grid
-                container
-                display={'flex'}
-                justifyContent={'center'}
-                alignItems={'center'}
-                marginBottom={2}
+            <FormObserver onChange={handleFilterChange} />
+            {/* Page rhythm: 24px between sections, 16px inside a section. */}
+            <Stack spacing={3}>
+              {/* Toolbar: range controls lead on the left; freshness and refresh sit on the right. */}
+              <Box
+                display="flex"
+                flexWrap="wrap"
+                alignItems="center"
+                justifyContent="space-between"
+                gap={1}
               >
-                <FormObserver onChange={handleFilterChange} />
-                <Box
-                  mx={0.5}
-                  display={'flex'}
-                  justifyContent={'center'}
-                  alignItems={'center'}
-                  bgcolor={'#f6f6f6'}
-                  borderRadius={50}
-                  py={'auto'}
-                >
-                  <SelectBadge
-                    mx={0.9}
-                    px={0.9}
-                    py={0.5}
-                    width={'auto'}
-                    borderRadius={50}
-                    options={[
-                      { name: '24 H', id: 24 },
-                      { name: '1 Day', id: 1 },
-                      { name: '1 Week', id: 7 },
-                      { name: '1 Month', id: 30 },
-                      { name: 'Custom', id: 4 }
-                    ]}
-                    name="date"
-                  />
+                <Box display="flex" flexWrap="wrap" alignItems="center" gap={1}>
+                  <Box display="flex" alignItems="center" bgcolor={tokens.subtle} borderRadius={50}>
+                    <SelectBadge
+                      px={{ xs: 0.5, sm: 0.9 }}
+                      py={0.5}
+                      width={'auto'}
+                      borderRadius={50}
+                      options={[
+                        { name: '24 H', id: 24 },
+                        { name: '1 Day', id: 1 },
+                        { name: '1 Week', id: 7 },
+                        { name: '1 Month', id: 30 },
+                        { name: 'Custom', id: 4 }
+                      ]}
+                      name="date"
+                      aria-label="Time range"
+                    />
+                  </Box>
+                  {values.date === 4 && (
+                    <Fade in={values.date === 4}>
+                      <Box display="flex" flexWrap="wrap" gap={1}>
+                        <Date
+                          name="start_date"
+                          label={'Start At'}
+                          slotProps={{
+                            textField: {
+                              size: 'small',
+                              variant: 'filled',
+                              focused: true,
+                              color: 'secondary'
+                            }
+                          }}
+                        />
+                        <Date
+                          name="end_date"
+                          label={'End At'}
+                          slotProps={{
+                            textField: {
+                              size: 'small',
+                              variant: 'filled',
+                              focused: true,
+                              color: 'secondary'
+                            }
+                          }}
+                        />
+                      </Box>
+                    </Fade>
+                  )}
                 </Box>
-                {values.date === 4 && (
-                  <Fade in={values.date === 4}>
-                    <Box>
-                      <Date
-                        name="start_date"
-                        label={'Start At'}
-                        slotProps={{
-                          textField: {
-                            size: 'small',
-                            style: { margin: 2 },
-                            variant: 'filled',
-                            focused: true,
-                            color: 'secondary'
-                          }
-                        }}
-                      />
-                      <Date
-                        name="end_date"
-                        label={'End At'}
-                        slotProps={{
-                          textField: {
-                            size: 'small',
-                            style: { margin: 2 },
-                            variant: 'filled',
-                            focused: true,
-                            color: 'secondary'
-                          }
-                        }}
-                      />
-                    </Box>
-                  </Fade>
-                )}
-                <Box display={'flex'} alignItems={'center'} ml={1}>
-                  <Typography variant="caption" color="textSecondary" mr={0.5}>
-                    {lastUpdated
-                      ? `Updated ${lastUpdated.tz('Asia/Tehran').format('HH:mm')} (Tehran)`
-                      : ''}
-                  </Typography>
-                  <IconButton size="small" aria-label="Refresh dashboard" onClick={refresh}>
+                <Box display="flex" alignItems="center" ml="auto">
+                  {lastUpdated && (
+                    <Typography variant="caption" color="textSecondary" mr={0.5}>
+                      {`Updated ${lastUpdated.tz('Asia/Tehran').format('HH:mm')} (Tehran)`}
+                    </Typography>
+                  )}
+                  <IconButton
+                    aria-label="Refresh dashboard"
+                    onClick={refresh}
+                    sx={{ '@media (pointer: coarse)': { width: 44, height: 44 } }}
+                  >
                     <RefreshIcon fontSize="small" />
                   </IconButton>
                 </Box>
-              </Grid>
-            </Box>
-            <Grid container spacing={2}>
-              {/* Key figures */}
-              <Grid item xs={12} md={6} lg={3}>
-                <KpiCard
-                  title="Active Accounts"
-                  loading={isLoadingKpis}
-                  value={kpis.active}
-                  sub={`of ${kpis.total} total (${kpis.total - kpis.active} disabled)`}
-                />
-              </Grid>
-              <Grid item xs={12} md={6} lg={3}>
-                <KpiCard
-                  title="Pending Payments"
-                  loading={isLoadingKpis}
-                  value={kpis.pendingPayments}
-                  sub="Waiting for verification"
-                />
-              </Grid>
-              <Grid item xs={12} md={6} lg={3}>
-                <KpiCard
-                  title="Open Orders"
-                  loading={isLoadingKpis}
-                  value={kpis.openOrders}
-                  sub="Not yet paid"
-                />
-              </Grid>
-              <Grid item xs={12} md={6} lg={3}>
-                <KpiCard
-                  title="Traffic in Range"
-                  loading={isLoadingGetReport}
-                  value={`${(
-                    convertByteToInt(totalUsage.download) + convertByteToInt(totalUsage.upload)
-                  ).toFixed(2)} GB`}
-                  sub={`Avg ${totalUsage.avg} active users per hour`}
-                />
-              </Grid>
+              </Box>
 
-              {/* Host and Zone Dashboard  */}
-              <Grid item xs={12}>
-                <Grid container spacing={2}>
-                  <Grid item xs={12}>
-                    <Card
-                      title={
-                        <>
-                          <Grid container spacing={2}>
-                            <Grid item xs={12} md={3}>
-                              <Typography variant="h6">
-                                {' '}
-                                <Zone
-                                  fullWidth={false}
-                                  isLoading={isLoading}
-                                  name={'zone_id'}
-                                  options={[{ id: 0, name: 'All zones' }, ...hostZones]}
-                                  input={<SecondarySelect fullWidth={false} />}
-                                />
-                              </Typography>
-                            </Grid>
-                            <Grid item xs={12} md={3}>
-                              <Typography variant="h6">Avg Active User</Typography>
-                              {isLoadingGetReport ? (
-                                <Skeleton width={25} height={15} />
-                              ) : (
-                                <Typography>{totalUsage.avg}</Typography>
-                              )}
-                            </Grid>
-                            <Grid item xs={12} md={3}>
-                              <Typography variant="h6">Total Usage</Typography>
-                              <Typography display={'flex'} alignItems={'center'}>
-                                Download:
-                                {isLoadingGetReport ? (
-                                  <Skeleton width={35} height={15} sx={{ ml: 1 }} />
-                                ) : (
-                                  convertByteToInt(totalUsage.download).toFixed(2) + 'GB'
-                                )}
-                              </Typography>
-                              <Typography display={'flex'} alignItems={'center'}>
-                                Upload:{' '}
-                                {isLoadingGetReport ? (
-                                  <Skeleton width={35} height={15} sx={{ ml: 1 }} />
-                                ) : (
-                                  convertByteToInt(totalUsage.upload).toFixed(2) + 'GB'
-                                )}
-                              </Typography>
-                            </Grid>
-                            <Grid item xs={12} md={3}>
-                              <Typography variant="h6">Panel Information</Typography>
-                              <VersionInfo />
-                            </Grid>
-                          </Grid>
-                        </>
-                      }
-                      sxContent={{
-                        overflowY: 'scroll'
-                      }}
+              {(kpiError || reportError) && (
+                <Alert
+                  severity="error"
+                  action={
+                    <Button
+                      color="inherit"
+                      size="small"
+                      onClick={refresh}
+                      disabled={isLoadingKpis || isLoadingGetReport}
                     >
-                      <Mixed
-                        isLoading={isLoadingGetReport}
-                        count
-                        type={'area'}
-                        data={{
-                          labels: labelReportHost,
-                          data: [
-                            {
-                              type: 'column',
-                              data: reportHosts.map(({ download }) =>
-                                convertByteToInt(download).toFixed(2)
-                              ),
-                              name: 'Download'
-                            },
-                            {
-                              type: 'column',
-                              data: reportHosts.map(({ upload }) =>
-                                convertByteToInt(upload).toFixed(2)
-                              ),
-                              name: 'Upload'
-                            },
-                            {
-                              type: 'line',
-                              data: reportHosts.map(({ count }) => count),
-                              name: 'Count'
-                            }
-                          ]
-                        }}
-                        max={Math.max(
-                          0,
-                          ...reportHosts.map(({ download }) =>
-                            convertByteToInt(download).toFixed(2)
-                          )
-                        )}
-                        height={350}
-                      />
-                    </Card>
+                      Retry
+                    </Button>
+                  }
+                >
+                  {kpiError && reportError
+                    ? 'Dashboard data could not be loaded. Figures marked "Not loaded" are unknown, not zero.'
+                    : kpiError
+                      ? 'Account, payment and order counts could not be loaded. They are unknown, not zero.'
+                      : 'The traffic report could not be loaded for this range and zone.'}
+                </Alert>
+              )}
+
+              {/* Key figures. The Box keeps Stack's child margin reset off the Grid, whose negative
+                  margins create the gutters. */}
+              <Box>
+                <Grid container spacing={2}>
+                  <Grid item xs={12} sm={6} lg={3}>
+                    <KpiCard
+                      title="Active Accounts"
+                      loading={isLoadingKpis}
+                      failed={kpiError}
+                      value={kpis.active}
+                      sub={`of ${kpis.total} total (${kpis.total - kpis.active} disabled)`}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6} lg={3}>
+                    <KpiCard
+                      title="Pending Payments"
+                      loading={isLoadingKpis}
+                      failed={kpiError}
+                      value={kpis.pendingPayments}
+                      sub="Waiting for verification"
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6} lg={3}>
+                    <KpiCard
+                      title="Open Orders"
+                      loading={isLoadingKpis}
+                      failed={kpiError}
+                      value={kpis.openOrders}
+                      sub="Not yet paid"
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6} lg={3}>
+                    <KpiCard
+                      title="Traffic in Range"
+                      loading={isLoadingGetReport}
+                      failed={reportError}
+                      value={`${(
+                        convertByteToInt(totalUsage.download) + convertByteToInt(totalUsage.upload)
+                      ).toFixed(2)} GB`}
+                      sub={`Avg ${totalUsage.avg} active users per hour`}
+                    />
                   </Grid>
                 </Grid>
-              </Grid>
-            </Grid>
+              </Box>
+
+              {/* Traffic: the chart's own header holds only what scopes or summarises the chart. */}
+              <Card
+                title="Traffic"
+                subheader={
+                  isLoadingGetReport ? (
+                    <Skeleton width={180} height={20} />
+                  ) : reportError ? (
+                    `Download ${NO_VALUE} · Upload ${NO_VALUE}`
+                  ) : (
+                    `Download ${convertByteToInt(totalUsage.download).toFixed(2)} GB · Upload ${convertByteToInt(totalUsage.upload).toFixed(2)} GB`
+                  )
+                }
+                action={
+                  <Zone
+                    fullWidth={false}
+                    isLoading={isLoading}
+                    name={'zone_id'}
+                    options={[{ id: 0, name: 'All zones' }, ...hostZones]}
+                    input={<SecondarySelect fullWidth={false} />}
+                  />
+                }
+              >
+                <Mixed
+                  isLoading={isLoadingGetReport}
+                  error={reportError}
+                  count
+                  type={'area'}
+                  data={{
+                    labels: labelReportHost,
+                    data: [
+                      {
+                        type: 'column',
+                        data: reportHosts.map(({ download }) =>
+                          convertByteToInt(download).toFixed(2)
+                        ),
+                        name: 'Download'
+                      },
+                      {
+                        type: 'column',
+                        data: reportHosts.map(({ upload }) => convertByteToInt(upload).toFixed(2)),
+                        name: 'Upload'
+                      },
+                      {
+                        type: 'line',
+                        data: reportHosts.map(({ count }) => count),
+                        name: 'Count'
+                      }
+                    ]
+                  }}
+                  max={Math.max(
+                    0,
+                    ...reportHosts.map(({ download }) => convertByteToInt(download).toFixed(2))
+                  )}
+                  height={350}
+                />
+              </Card>
+
+              {/* Panel version is reference info, not a metric: a quiet footer, not a dashboard column. */}
+              <VersionInfo />
+            </Stack>
           </Form>
         )}
       </Formik>

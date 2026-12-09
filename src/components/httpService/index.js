@@ -1,4 +1,5 @@
 import axios from 'axios';
+import toast from 'react-hot-toast';
 import config from '../../config';
 
 const HttpService = () => {
@@ -18,11 +19,17 @@ const HttpService = () => {
       return response;
     },
     (error) => {
-      if (error.response.status === 401) {
+      // Network failures have no `response`; reading `.status` off it used to throw a TypeError
+      // here, so the network toast below never showed.
+      if (error.response?.status === 401) {
         localStorage.clear();
         window.location.reload();
       }
-      if (error.code === 'ERR_NETWORK') Notification.danger('Pleas check your network');
+      // One shared id so parallel failing requests show a single toast, not one each.
+      if (error.code === 'ERR_NETWORK')
+        toast.error('Cannot reach the server. Check your connection and try again.', {
+          id: 'network-error'
+        });
 
       return Promise.reject(error);
     }

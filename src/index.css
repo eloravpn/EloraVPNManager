@@ -189,7 +189,7 @@ a {
 }
 
 .badge--secondary {
-  color: black;
+  color: var(--elora-ink);
   border-radius: 8px;
   text-align: center;
   padding: 10px 5px;
@@ -197,20 +197,36 @@ a {
   width: 99%;
   border: none;
   margin: 5px 1px;
-  background-color: #f6f6f6;
+  background-color: var(--elora-subtle);
   font-family: public-sans-bold;
   cursor: pointer;
 }
 
+/* Touch screens: pills grow to a 44px target; mouse users keep the compact row. */
+@media (pointer: coarse) {
+  .badge--secondary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+  }
+}
+
+.badge--secondary:focus-visible {
+  outline: 2px solid var(--elora-primary);
+  outline-offset: 2px;
+}
+
 .badge--secondary-active-disabled {
   color: white;
-  background-color: rgb(118, 53, 220);
+  background-color: var(--elora-primary);
   border: none;
 }
 
 .badge--secondary-active {
   color: white;
-  background-color: rgb(118, 53, 220);
+  background-color: var(--elora-primary);
   border: none;
   -webkit-transition: background 300ms;
   -moz-transition: background 300ms;
@@ -218,9 +234,14 @@ a {
   transition: background 300ms;
 }
 
+/* The chart scrolls inside its card on narrow screens. The minimum width sits on the chart, not
+   on this scroll box, so the box can shrink and the page itself never scrolls sideways. */
 #chart {
   overflow-y: hidden;
-  overflow-x: scroll;
+  overflow-x: auto;
+}
+
+#chart > div {
   min-width: 600px;
 }
 

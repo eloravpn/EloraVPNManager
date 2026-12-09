@@ -17,17 +17,21 @@ const Item = ({ title, icon, submenu, color, page }) => {
   return (
     <>
       {page ? (
-        <Link to={page}>
-          <ListItemButton selected={location.pathname === `/${page}`}>
-            <ListItemIcon>
-              <Icon size="30px">{icon}</Icon>
-            </ListItemIcon>
-            <ListItemText primary={title} />
-          </ListItemButton>
-        </Link>
+        // The row itself is the link: one focusable element per item, not a button inside an <a>.
+        <ListItemButton
+          component={Link}
+          to={page}
+          selected={location.pathname === `/${page}`}
+          aria-current={location.pathname === `/${page}` ? 'page' : undefined}
+        >
+          <ListItemIcon>
+            <Icon size="30px">{icon}</Icon>
+          </ListItemIcon>
+          <ListItemText primary={title} />
+        </ListItemButton>
       ) : (
         <>
-          <ListItemButton onClick={handleClick}>
+          <ListItemButton onClick={handleClick} aria-expanded={listMenu}>
             <ListItemIcon>
               <Icon size="30px">{icon}</Icon>
             </ListItemIcon>
