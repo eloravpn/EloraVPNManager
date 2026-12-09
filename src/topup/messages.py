@@ -25,3 +25,4 @@ ADJUST_PROMPT = "مبلغ نهایی تأیید را به تومان وارد ک
 PREVIEW = "مبلغ نهایی: {amount} تومان\nبونس: {bonus} تومان\nاعتبار واریزی: {credited} تومان"
 ALREADY_PROCESSED = "این درخواست قبلاً بررسی شده است ({status})."
 NOT_ADMIN = "دسترسی ندارید."
+NOT_FOUND = "درخواست پیدا نشد."

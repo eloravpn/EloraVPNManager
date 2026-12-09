@@ -7,6 +7,7 @@ from src.database import GetDB
 from src.telegram import bot, payment_bot, utils
 from src.telegram.topup.messenger import TelebotMessenger
 from src.telegram.user import captions
+from src.topup import admin as topup_admin
 from src.topup import flow, messages, service
 from src.topup.bonus import parse_toman_amount
 from src.topup.messenger import Button
@@ -31,12 +32,21 @@ def _fmt(amount):
     return f"{amount:,}"
 
 
+admin = (
+    topup_admin.TopupAdmin(GetDB, ADMIN_IDS, messenger, admin_messenger)
+    if admin_messenger is not None else None
+)
+
+
+def _admin_step(chat_id):
+    with GetDB() as db:
+        row = flow.get_step(db, chat_id, "admin")
+        return row.step if row else None
+
+
 def post_admin_card(payment):
-    """Placeholder until Task 7 replaces it with the full admin card."""
-    if admin_messenger is None:
-        return
-    for admin_id in ADMIN_IDS:
-        admin_messenger.send_text(admin_id, f"درخواست شارژ #{payment.id}: {_fmt(payment.submitted_amount)}")
+    if admin is not None:
+        admin.post_card(payment.id)
 
 
 @bot.message_handler(regexp=captions.PAYMENT, is_subscribed_user=True)
@@ -114,3 +124,18 @@ def topup_cancel(message):
     with GetDB() as db:
         flow.clear(db, message.chat.id, "customer")
     messenger.send_text(message.chat.id, messages.CANCELLED)
+
+
+# Admin cards are posted by the payment bot, so admin callbacks arrive there.
+def topup_admin_callback(call):
+    text = admin.handle_callback(user_id=call.from_user.id, chat_id=call.message.chat.id, data=call.data)
+    payment_bot.answer_callback_query(call.id, text=text or None)
+
+
+def topup_admin_adjust_text(message):
+    admin.handle_adjust_input(message.chat.id, message.text)
+
+
+if payment_bot is not None and admin is not None:
+    payment_bot.callback_query_handler(func=lambda c: c.data.startswith("tu:"))(topup_admin_callback)
+    payment_bot.message_handler(func=lambda m: _admin_step(m.chat.id) == "ADJUST_AMOUNT")(topup_admin_adjust_text)
