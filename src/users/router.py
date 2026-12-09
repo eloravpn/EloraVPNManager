@@ -1,3 +1,6 @@
+from datetime import datetime, timezone
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -5,9 +8,24 @@ from sqlalchemy.orm import Session
 import src.users.service as service
 from src.admins.schemas import Admin
 from src.database import get_db
-from src.users.schemas import UserCreate, UserResponse, UserModify, UsersResponse
+from src.users.schemas import (
+    UserCreate,
+    UserResponse,
+    UserModify,
+    UsersResponse,
+    UserSegmentsResponse,
+)
 
 router = APIRouter()
+
+
+# Declared before /users/{user_id} so "segments" is not parsed as an id.
+@router.get("/users/segments", tags=["User"], response_model=UserSegmentsResponse)
+def get_user_segments(
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    return service.count_user_segments(db)
 
 
 @router.post("/users/", tags=["User"], response_model=UserResponse)
@@ -22,6 +40,7 @@ def add_user(
     except IntegrityError as error:
         raise HTTPException(status_code=409, detail="User already exists")
 
+    service.attach_user_stats(db, [db_user])
     return db_user
 
 
@@ -36,7 +55,9 @@ def modify_user(
     if not db_user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    return service.update_user(db=db, db_user=db_user, modify=user)
+    db_user = service.update_user(db=db, db_user=db_user, modify=user)
+    service.attach_user_stats(db, [db_user])
+    return db_user
 
 
 @router.get("/users/{user_id}", tags=["User"], response_model=UserResponse)
@@ -49,6 +70,7 @@ def get_user(
     if not db_user:
         raise HTTPException(status_code=404, detail="User not found")
 
+    service.attach_user_stats(db, [db_user])
     return db_user
 
 
@@ -74,6 +96,15 @@ def get_users(
     enable: int = -1,
     is_debt: bool = False,
     q: str = None,
+    segment: Optional[service.UserSegment] = None,
+    banned: int = -1,
+    balance_min: Optional[int] = None,
+    balance_max: Optional[int] = None,
+    created_from: Optional[datetime] = None,
+    created_to: Optional[datetime] = None,
+    referral_user_id: Optional[int] = None,
+    has_referrer: int = -1,
+    with_stats: bool = False,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_current),
 ):
@@ -88,6 +119,15 @@ def get_users(
                     status_code=400, detail=f'"{opt}" is not a valid sort option'
                 )
 
+    # created_at is naive UTC; compare against naive UTC, not the session timezone.
+    def _naive_utc(value: Optional[datetime]) -> Optional[datetime]:
+        if value is not None and value.tzinfo is not None:
+            return value.astimezone(timezone.utc).replace(tzinfo=None)
+        return value
+
+    created_from = _naive_utc(created_from)
+    created_to = _naive_utc(created_to)
+
     users, count = service.get_users(
         db=db,
         limit=limit,
@@ -96,6 +136,18 @@ def get_users(
         sort=sort,
         enable=enable,
         is_debt=is_debt,
+        segment=segment,
+        banned=banned,
+        balance_min=balance_min,
+        balance_max=balance_max,
+        created_from=created_from,
+        created_to=created_to,
+        referral_user_id=referral_user_id,
+        has_referrer=has_referrer,
+        with_accounts=True,
     )
+
+    if with_stats:
+        service.attach_user_stats(db, users)
 
     return {"users": users, "total": count}
