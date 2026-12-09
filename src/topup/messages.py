@@ -62,6 +62,7 @@ def account_details(account) -> str:
 # ---- admin: request card ----------------------------------------------------
 ADMIN_CARD = ("🧾 درخواست شارژ #{id}\n👤 کاربر: {user}\n🏦 مقصد: {destination}\n"
               "💰 مبلغ اعلامی: {amount} تومان\n🎁 بونس روی مبلغ اعلامی: {bonus} تومان")
+RECEIPT_CAPTION = "🧾 رسید درخواست #{id}"
 DUPLICATE_RECEIPT = "⚠️ این رسید قبلاً در درخواست #{other_id} ثبت شده است."
 ADJUST_PROMPT = "مبلغ نهایی تأیید را به تومان وارد کنید:"
 PREVIEW = "مبلغ نهایی: {amount} تومان\nبونس: {bonus} تومان\nمبلغ قابل افزایش موجودی: {credited} تومان"
