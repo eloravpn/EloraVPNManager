@@ -1,4 +1,5 @@
-import { useMediaQuery } from '@mui/material';
+import { GlobalStyles } from '@mui/material';
+import { cssVars, tokens } from 'theme/tokens';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
@@ -37,16 +38,22 @@ const theme = createTheme({
     },
     body1: {
       fontWeight: 500,
-      color: 'rgb(99, 115, 129)'
+      color: tokens.inkMuted
     }
   },
   palette: {
     mode: 'light',
-    primary: { main: 'rgb(118, 53, 220,0.9)' },
-    secondary: { main: 'rgb(99, 115, 129,0.9)' },
-    success: { main: 'rgb(17, 141, 87)' },
-    error: { main: '#f7474aE6' },
-    danger: { main: '#f5ae16E6' }
+    // Solid values: the old 0.9 alpha made every primary/secondary surface depend on what sat
+    // behind it, so contrast changed from screen to screen.
+    primary: { main: tokens.primary, dark: tokens.primaryDark },
+    secondary: { main: tokens.inkMuted },
+    success: { main: tokens.success },
+    // #f7474a was 3.2:1 on white, too light for error text and helper messages.
+    error: { main: tokens.error },
+    danger: { main: '#f5ae16E6' },
+    text: { primary: tokens.ink, secondary: tokens.inkMuted },
+    background: { default: tokens.canvas, paper: tokens.surface },
+    divider: tokens.border
   },
   components: {
     MuiChip: {
@@ -121,6 +128,7 @@ const Mui = (props) => {
             duration: 1500
           }}
         />
+        <GlobalStyles styles={{ ':root': cssVars }} />
         {/* RTL CODE HERE */}
         {/* <StylesProvider jss={jss}> */}
         {/* <div dir="rtl"> */}
