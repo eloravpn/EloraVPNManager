@@ -1,5 +1,6 @@
 import axios from 'axios';
 import config from '../../config';
+import Notification from '../toast';
 
 const HttpService = () => {
   var user = localStorage.getItem(`${config.appPrefix}_appData`);
@@ -18,11 +19,11 @@ const HttpService = () => {
       return response;
     },
     (error) => {
-      if (error.response.status === 401) {
+      if (error?.response?.status === 401) {
         localStorage.clear();
         window.location.reload();
       }
-      if (error.code === 'ERR_NETWORK') Notification.danger('Pleas check your network');
+      if (error.code === 'ERR_NETWORK') Notification.danger('Please check your network');
 
       return Promise.reject(error);
     }
