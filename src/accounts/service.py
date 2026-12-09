@@ -290,6 +290,7 @@ def get_account_used_traffic_report(
     start_date: datetime.datetime = None,
     end_date: datetime.datetime = None,
     trunc: AccountUedTrafficTrunc = AccountUedTrafficTrunc.HOUR,
+    host_zone_id: int = 0,
 ) -> List[AccountUsedTrafficReportResponse]:
     query = db.query(
         func.date_trunc(trunc, AccountUsedTraffic.created_at).label("date"),
@@ -297,6 +298,11 @@ def get_account_used_traffic_report(
         func.sum(AccountUsedTraffic.upload).label("total_upload"),
         func.count(distinct(AccountUsedTraffic.account_id)).label("count"),
     ).group_by(func.date_trunc(trunc, AccountUsedTraffic.created_at))
+
+    if host_zone_id > 0:
+        query = query.join(Account, Account.id == AccountUsedTraffic.account_id).filter(
+            Account.host_zone_id == host_zone_id
+        )
 
     if end_date:
         query = query.filter(
