@@ -18,4 +18,7 @@ class Messenger(Protocol):
         buttons: Optional[List[List[Button]]] = None,
     ) -> None: ...
 
+    def edit_text(self, chat_id: int, message_id: int, text: str) -> None:
+        """Replace a sent text message and remove its buttons."""
+
     def download_receipt(self, photo_ref: str) -> bytes: ...

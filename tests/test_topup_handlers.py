@@ -85,7 +85,7 @@ class TestAdminFlow(unittest.TestCase):
     def test_double_approve_reports_already_processed_without_raising(self):
         self.admin.handle_callback(user_id=999, chat_id=999, data=f"tu:a:{self.payment.id}")
         result = self.admin.handle_callback(user_id=999, chat_id=999, data=f"tu:a:{self.payment.id}")
-        self.assertIn("PAID", result)
+        self.assertIn("تأیید شده", result)
         self.assertEqual(self.db.get(User, 1).balance, 690_000)
         self.assertEqual(len(self.customer.sent), 1)
 
@@ -110,7 +110,7 @@ class TestAdminFlow(unittest.TestCase):
         self.assertEqual(chat_id, 111)
         self.assertIn("blurry", text)
         self.assertIn("تأیید نشد", text)
-        self.assertEqual(self.admin.approve(999, self.payment.id), topup_admin.messages.ALREADY_PROCESSED.format(status="CANCELED"))
+        self.assertEqual(self.admin.approve(999, self.payment.id), topup_admin.messages.ALREADY_PROCESSED.format(status="رد شده"))
 
     def test_card_goes_to_each_admin_with_three_buttons(self):
         self.admin.post_card(self.payment.id)
