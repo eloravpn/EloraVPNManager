@@ -26,3 +26,5 @@ PREVIEW = "مبلغ نهایی: {amount} تومان\nبونس: {bonus} توما�
 ALREADY_PROCESSED = "این درخواست قبلاً بررسی شده است ({status})."
 NOT_ADMIN = "دسترسی ندارید."
 NOT_FOUND = "درخواست پیدا نشد."
+PENDING_LIST = "درخواست‌های در انتظار بررسی: {count}"
+NO_PENDING = "درخواست در انتظاری وجود ندارد."

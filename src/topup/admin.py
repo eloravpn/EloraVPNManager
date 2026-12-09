@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Iterable, List, Optional
 
 from src.commerce.models import Payment, PaymentAccount
+from src.commerce.schemas import PaymentStatus
 from src.topup import flow, messages, service
 from src.topup.bonus import BonusRule, calculate_bonus, parse_toman_amount
 from src.topup.messenger import Button, Messenger
@@ -43,9 +44,31 @@ class TopupAdmin:
             return self.start_adjust(chat_id, payment_id)
         if action == "ok":
             return self.confirm_adjust(user_id, chat_id, payment_id)
-        if action == "back":
+        if action in ("back", "card"):
             return self.back_to_card(chat_id, payment_id)
         return ""
+
+    def list_pending(self, user_id: int, chat_id: int) -> None:
+        """Admin view of open bot top-ups (spec section 10, screen B)."""
+        if user_id not in self._admins:
+            self._admin.send_text(chat_id, messages.NOT_ADMIN)
+            return
+        with self._session() as db:
+            rows = (
+                db.query(Payment)
+                .filter(Payment.source == "BOT_TOPUP", Payment.status == PaymentStatus.pending)
+                .order_by(Payment.id.desc())
+                .limit(10)
+                .all()
+            )
+            buttons = [
+                [Button(f"#{p.id} · {_fmt(p.submitted_amount)} تومان", f"tu:card:{p.id}")]
+                for p in rows
+            ]
+        if not buttons:
+            self._admin.send_text(chat_id, messages.NO_PENDING)
+            return
+        self._admin.send_text(chat_id, messages.PENDING_LIST.format(count=len(buttons)), buttons)
 
     def approve(self, admin_id: int, payment_id: int) -> str:
         with self._session() as db:

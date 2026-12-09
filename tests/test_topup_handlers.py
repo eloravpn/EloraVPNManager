@@ -126,5 +126,46 @@ class TestAdminFlow(unittest.TestCase):
         self.assertIn(f"#{self.payment.id}", self.admin_msg.sent[-1][1])
 
 
+class TestPendingList(unittest.TestCase):
+    def setUp(self):
+        self.engine = make_engine()
+        self.db = sessionmaker(bind=self.engine)()
+        self.db.add(User(id=1, telegram_chat_id=111, username="user_one", balance=0))
+        self.db.add(PaymentAccount(id=5, bonus_threshold=500_000, bonus_percent=15))
+        self.db.commit()
+        self.customer = FakeMessenger()
+        self.admin_msg = FakeMessenger()
+        self.admin = topup_admin.TopupAdmin(
+            lambda: contextlib.nullcontext(self.db), [999], self.customer, self.admin_msg
+        )
+        flow.set_step(self.db, 111, "customer", "UPLOAD_RECEIPT", {"account_id": 5, "amount": 600_000})
+        self.payment = service.submit_topup(
+            self.db, chat_id=111, user_id=1, account_id=5,
+            submitted_amount=600_000, receipt_file_id="f", receipt_fingerprint="h1",
+        )
+
+    def test_pending_list_shows_open_requests_with_card_buttons(self):
+        self.admin.list_pending(999, 999)
+        chat_id, text, buttons = self.admin_msg.sent[-1]
+        self.assertEqual(chat_id, 999)
+        self.assertEqual(buttons[0][0].token, f"tu:card:{self.payment.id}")
+        self.assertIn(f"#{self.payment.id}", buttons[0][0].label)
+
+    def test_pending_list_is_empty_after_a_decision(self):
+        self.admin.approve(999, self.payment.id)
+        self.admin.list_pending(999, 999)
+        self.assertEqual(self.admin_msg.sent[-1][1], topup_admin.messages.NO_PENDING)
+
+    def test_pending_list_refuses_non_admin(self):
+        self.admin.list_pending(777, 777)
+        self.assertEqual(self.admin_msg.sent[-1][1], topup_admin.messages.NOT_ADMIN)
+
+    def test_card_button_reopens_the_card(self):
+        self.admin.handle_callback(user_id=999, chat_id=999, data=f"tu:card:{self.payment.id}")
+        chat_id, text, buttons = self.admin_msg.sent[-1]
+        self.assertIn(f"#{self.payment.id}", text)
+        self.assertEqual(len(buttons[0]), 3)
+
+
 if __name__ == "__main__":
     unittest.main()
