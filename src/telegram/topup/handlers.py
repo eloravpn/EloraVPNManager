@@ -56,15 +56,13 @@ def post_admin_card(payment):
 
 @bot.message_handler(regexp=captions.PAYMENT, is_subscribed_user=True)
 def topup_start(message):
-    if not config.TOPUP_V2_ENABLED:
-        return
     user = utils.add_or_get_user(telegram_user=message.from_user)
     with GetDB() as db:
         if service.has_open_topup(db, user.id):
             return messenger.send_text(message.chat.id, messages.ALREADY_OPEN)
     accounts = utils.get_available_payment_accounts(user_id=user.id)
     if not accounts:
-        return messenger.send_text(message.chat.id, messages.NO_DESTINATION)
+        return messenger.send_html(message.chat.id, messages.no_destination(config.TELEGRAM_ADMIN_USER_NAME))
     with GetDB() as db:
         flow.set_step(db, message.chat.id, "customer", "CHOOSE_DEST")
     buttons = [[Button(label=messages.destination_label(a), token=f"tu:dest:{a.id}")]

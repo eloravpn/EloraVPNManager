@@ -2,7 +2,6 @@ import qrcode as qrcode
 from telebot import types, custom_filters
 from telebot.apihelper import ApiTelegramException
 from telebot.custom_filters import IsReplyFilter
-from telebot.formatting import escape_markdown
 from telebot.types import ForceReply
 
 from src import config
@@ -13,7 +12,7 @@ from src.commerce.exc import (
     NoEnoughBalanceError,
 )
 from src.commerce.schemas import OrderStatus
-from src.telegram import bot, utils, payment_bot
+from src.telegram import bot, utils
 from src.telegram.user import captions, messages
 from src.telegram.user.keyboard import BotUserKeyboard
 from src.users.models import User
@@ -172,89 +171,6 @@ def support(message):
             admin_id=config.TELEGRAM_ADMIN_USER_NAME,
         ),
         parse_mode="markdown",
-    )
-
-
-@bot.callback_query_handler(
-    func=lambda call: call.data.startswith("get_payment_receipt:"),
-    is_subscribed_user=True,
-)
-def get_payment_receipt(call: types.CallbackQuery):
-    account_id = call.data.split(":")[1]
-
-    message = bot.send_message(
-        call.from_user.id,
-        messages.GET_PAYMENT_RECEIPT_MESSAGE,
-        reply_markup=ForceReply(),
-    )
-
-    change_account_name_message_ids[f"{message.message_id}:{message.chat.id}"] = (
-        account_id
-    )
-
-    bot.answer_callback_query(callback_query_id=call.id)
-
-
-@bot.message_handler(regexp=captions.PAYMENT, is_subscribed_user=True,
-                     func=lambda m: not config.TOPUP_V2_ENABLED)
-def payment(message):
-    telegram_user = message.from_user
-    user = utils.add_or_get_user(telegram_user=telegram_user)
-
-    payment_accounts = utils.get_available_payment_accounts(user_id=user.id)
-
-    text = messages.NO_BANK_CARD_AVAILABLE.format(
-        admin_id=config.TELEGRAM_ADMIN_USER_NAME,
-    )
-
-    if payment_accounts:
-        text = messages.CARD_PAYMENT_MESSAGE
-
-    bot.reply_to(
-        message,
-        text=text,
-        parse_mode="html",
-        disable_web_page_preview=True,
-        reply_markup=BotUserKeyboard.payment_card_step_0(
-            payment_accounts=payment_accounts
-        ),
-    )
-
-
-@bot.callback_query_handler(
-    func=lambda call: call.data.startswith("payment_card_step_1:"),
-    is_subscribed_user=True,
-)
-def payment_card_step_1(call: types.CallbackQuery):
-    telegram_user = call.from_user
-    user = utils.add_or_get_user(telegram_user=telegram_user)
-
-    payment_account_id = call.data.split(":")[1]
-
-    payment_account = utils.get_payment_account(int(payment_account_id))
-
-    card_description = messages.CARD_DESCRIPTION.format(
-        payment_notice=payment_account.payment_notice,
-        card_number=payment_account.card_number,
-        account_number=payment_account.account_number,
-        shaba_number=payment_account.shaba,
-        bank_name=payment_account.bank_name,
-        card_owner=payment_account.owner_family,
-    )
-
-    text = messages.PAYMENT_MESSAGE.format(
-        telegram_channel_url=config.TELEGRAM_CHANNEL_URL,
-        balance=user.balance_readable,
-        card_description=card_description,
-        admin_id=config.TELEGRAM_ADMIN_USER_NAME,
-    )
-
-    bot.edit_message_text(
-        text=text,
-        chat_id=call.message.chat.id,
-        message_id=call.message.message_id,
-        reply_markup=BotUserKeyboard.payment_card_step_1(account_id=0),
-        parse_mode="html",
     )
 
 
@@ -613,72 +529,6 @@ def buy_service(call: types.CallbackQuery):
         )
 
     bot.answer_callback_query(callback_query_id=call.id)
-
-
-@bot.message_handler(content_types=["document", "photo"],
-                     func=lambda m: not config.TOPUP_V2_ENABLED)
-def handle_payment_receipt_docs(message: types.Message):
-    try:
-
-        caption = messages.PAYMENT_RECEIPT_DETAIL.format(
-            chat_id=message.from_user.id,
-            full_name=escape_markdown(str(message.from_user.full_name)),
-            username=escape_markdown(str(message.from_user.username)),
-            caption=f"{message.caption}",
-        )
-
-        caption = caption + utils.get_user_payment_history(message.from_user.id)
-
-        if message.photo:
-            photo_index = len(message.photo)
-            document_file = bot.get_file(file_id=message.photo[photo_index - 1].file_id)
-            document_byte = bot.download_file(file_path=document_file.file_path)
-            payment_bot.send_photo(
-                chat_id=config.TELEGRAM_ADMIN_ID,
-                photo=document_byte,
-                caption=caption,
-                disable_notification=False,
-                parse_mode="html",
-            )
-        elif message.document:
-            document_file = bot.get_file(file_id=message.document.file_id)
-            document_byte = bot.download_file(file_path=document_file.file_path)
-
-            payment_bot.send_document(
-                chat_id=config.TELEGRAM_ADMIN_ID,
-                document=document_byte,
-                caption=caption,
-                disable_notification=False,
-                parse_mode="html",
-            )
-
-        bot.send_message(
-            message.from_user.id,
-            text=messages.GET_PAYMENT_RECEIPT_SUCCESS,
-            reply_markup=BotUserKeyboard.main_menu(),
-        )
-
-    except Exception as error:
-        logger.error(message)
-        logger.error(error)
-        bot.send_message(
-            chat_id=config.TELEGRAM_ADMIN_ID,
-            text=f"#Error in forward repayment receipt from "
-            + f"{message.from_user.full_name} `{message.from_user.id}`",
-            parse_mode="markdown",
-        )
-
-        bot.send_message(
-            message.from_user.id,
-            text=messages.GET_PAYMENT_RECEIPT_ERROR,
-            reply_markup=BotUserKeyboard.main_menu(),
-        )
-
-        bot.forward_message(
-            chat_id=config.TELEGRAM_ADMIN_ID,
-            from_chat_id=message.chat.id,
-            message_id=message.id,
-        )
 
 
 @bot.message_handler(is_reply=True)
