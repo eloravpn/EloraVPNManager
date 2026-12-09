@@ -19,10 +19,7 @@ def authenticate_sudo(username: str, password: str):
 
 
 def authenticate_admin(db: Session, username: str, password: str):
-    if password == SUDOERS[username]:
-        return True
-    else:
-        return False
+    return password == SUDOERS.get(username)
 
 
 @router.post("/admin/token", tags=["Admin"], response_model=Token)
