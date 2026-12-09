@@ -37,7 +37,6 @@ TELEGRAM_PAYMENT_API_TOKEN = get_setting(
     "TELEGRAM_PAYMENT_API_TOKEN", cast=str, default=None
 )
 TELEGRAM_ADMIN_ID = get_setting("TELEGRAM_ADMIN_ID", cast=int, default=0)
-TOPUP_V2_ENABLED = config("TOPUP_V2_ENABLED", default=False, cast=bool)
 TELEGRAM_ADMIN_USER_NAME = get_setting("TELEGRAM_ADMIN_USER_NAME", default=None)
 BOT_USER_NAME = get_setting("BOT_USER_NAME", default="")
 TELEGRAM_CHANNEL = get_setting("TELEGRAM_CHANNEL", default=None)
@@ -50,16 +49,6 @@ IPHONE_HELP_POST_URL = get_setting("IPHONE_HELP_POST_URL", default="")
 ANDROID_HELP_POST_URL = get_setting("ANDROID_HELP_POST_URL", default="")
 WINDOWS_HELP_POST_URL = get_setting("WINDOWS_HELP_POST_URL", default="")
 MAC_HELP_POST_URL = get_setting("MAC_HELP_POST_URL", default="")
-
-
-MINIMUM_PAYMENT_TO_TRUST_USER = config(
-    "MINIMUM_PAYMENT_TO_TRUST_USER", cast=int, default=200000
-)
-TRUST_CARD_NUMBER = config("TRUST_CARD_NUMBER", default="")
-TRUST_CARD_OWNER = config("TRUST_CARD_OWNER", default="")
-
-CARD_NUMBER = get_setting("CARD_NUMBER", default="")
-CARD_OWNER = get_setting("CARD_OWNER", default="")
 
 TEST_ACCOUNT_EMAIL_PREFIX = config("TEST_ACCOUNT_EMAIL_PREFIX", default="test_")
 TEST_ACCOUNT_LIMIT_INTERVAL_DAYS = config(

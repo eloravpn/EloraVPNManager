@@ -82,52 +82,6 @@ NOT_IMPLEMENTED = """
 
 """
 
-CARD_PAYMENT_MESSAGE = """
-لطفا یکی از کارت/ حساب های زیر را جهت پرداخت انتخاب نمایید.
-
-⚠️ قبل از پرداخت، به محدودیت های حداقل مبلغ پرداختی مربوط به هر کارت/ حساب توجه نمایید.
-
-"""
-
-PAYMENT_MESSAGE = """
-
-موجودی کیف پول شما: {balance}
-
-⚠️ قبل از پرداخت، تعرفه سرویس ها در منوی خرید سرویس را مشاهده نمایید.
-
-1️⃣ لطفا مبلغ مورد نظر خود را به شماره کارت زیر واریز نمایید.
- 
-2️⃣ رسید پرداخت را با استفاده از دکمه ارسال رسید و فقط در قالب تصویر در پایین همین پیام برای ما ارسال نمایید.
-
-3️⃣ پس از افزایش موجودی حساب می توانید از طریق منوی خرید سرویس اقدام نمایید.
-
-{card_description}
-
-<a href="{telegram_channel_url}">📣 کانال تلگرام</a>
-<a href="https://t.me/{admin_id}">💬 ارتباط با پشتیبانی</a>
-
-"""
-
-NO_BANK_CARD_AVAILABLE = """
-در حال حاضر کارت بانکی جهت پرداخت در دسترس نمی باشد، جهت دریافت شماره کارت یا پرداخت به روش های جایگزین به پشتیبانی پیام دهید.
-
-<a href="https://t.me/{admin_id}">💬 ارتباط با پشتیبانی</a>
-
-"""
-
-CARD_DESCRIPTION = """
-{payment_notice} 
-
- شماره کارت: <code>{card_number}</code>
-
-شماره حساب: <code>{account_number}</code>
-شماره شبا: <code>{shaba_number}</code> 
-
-بانک: {bank_name}
-
-به نام: {card_owner}
-"""
-
 BUY_OR_RECHARGE_SERVICE = """
 🛍 اگر مایل به خرید سرویس جدید هستید گزینه خرید سرویس جدید را انتخاب نمایید.
 
@@ -314,23 +268,3 @@ CHANGE_SERVICE_NAME_SUCCESS = """
 """
 
 
-GET_PAYMENT_RECEIPT_MESSAGE = """
-✴️ لطفا فقط تصویر رسید پرداختی را ارسال نمایید
-"""
-
-
-GET_PAYMENT_RECEIPT_SUCCESS = """
-✅ رسید پرداختی شما با موفقیت دریافت شد، پس از بررسی موجودی شما افرایش خواهد یافت.
-"""
-
-GET_PAYMENT_RECEIPT_ERROR = """
-لطفا مجددا رسید را ارسال نمایید.
-"""
-
-PAYMENT_RECEIPT_DETAIL = """
-#RECEIPT
-Chat ID: <code>{chat_id}</code>
-Name: {full_name}
-User Name: {username}
-User Caption: {caption}
-"""

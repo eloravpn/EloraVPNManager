@@ -4,7 +4,9 @@ import html
 
 # ---- customer ---------------------------------------------------------------
 CHOOSE_DEST = "لطفاً حساب مقصد را برای واریز انتخاب کنید:"
-NO_DESTINATION = "در حال حاضر حساب مقصدی برای واریز فعال نیست. لطفاً کمی بعد دوباره تلاش کنید."
+NO_DESTINATION = ("در حال حاضر حساب مقصدی برای واریز فعال نیست. "
+                  "برای دریافت شماره کارت یا پرداخت به روش‌های جایگزین، به پشتیبانی پیام دهید.")
+SUPPORT_LINK = "💬 ارتباط با پشتیبانی"
 ALREADY_OPEN = "شما یک درخواست شارژ در انتظار بررسی دارید. پس از بررسی، نتیجه برای شما ارسال می‌شود."
 ACCOUNT_INFO_TITLE = "اطلاعات حساب مقصد"
 ACCOUNT_COPY_HINT = "برای کپی هر شماره، روی آن ضربه بزنید."
@@ -22,6 +24,14 @@ REJECTED = "❌ درخواست شارژ شما با شماره پیگیری {id}
 REJECT_REASON = "\nدلیل: {reason}"
 CANCELLED = "فرایند شارژ لغو شد. برای شروع دوباره، «💰 افزایش موجودی» را انتخاب کنید."
 EXPIRED = "مهلت این درخواست تمام شده است. لطفاً دوباره از ابتدا شروع کنید."
+
+
+def no_destination(admin_username) -> str:
+    """No active destination: point the customer to a direct message with the admin (Telegram HTML)."""
+    if not admin_username:
+        return html.escape(NO_DESTINATION)
+    username = html.escape(admin_username.lstrip("@"), quote=True)
+    return f'{html.escape(NO_DESTINATION)}\n\n<a href="https://t.me/{username}">{SUPPORT_LINK}</a>'
 
 
 def destination_label(account) -> str:
