@@ -45,8 +45,22 @@ class AccountAdmin:
         buttons = [
             [Button(messages.MENU_PENDING.format(count=pending), "ta:pend")],
             [Button(messages.MENU_ACCOUNTS, "ta:accts")],
+            [Button(messages.MENU_HELP, "ta:help")],
         ]
         self._admin.send_text(chat_id, messages.MENU_TITLE, buttons)
+
+    def start(self, user_id: int, chat_id: int) -> None:
+        """/start: welcome, then the admin menu (non-admins get the refusal)."""
+        if not self._allowed(user_id, chat_id):
+            return
+        self._admin.send_text(chat_id, messages.START_WELCOME)
+        self.menu(user_id, chat_id)
+
+    def help(self, user_id: int, chat_id: int) -> None:
+        """/help: list the commands this user may run."""
+        commands = messages.ADMIN_COMMANDS if user_id in self._admins else messages.PUBLIC_COMMANDS
+        lines = [f"/{name} — {description}" for name, description in commands]
+        self._admin.send_text(chat_id, "\n".join([messages.HELP_TITLE, *lines]))
 
     def list_accounts(self, user_id: int, chat_id: int) -> None:
         """Screen E."""
@@ -180,6 +194,8 @@ class AccountAdmin:
             self.list_accounts(user_id, chat_id)
         elif action == "menu":
             self.menu(user_id, chat_id)
+        elif action == "help":
+            self.help(user_id, chat_id)
         elif action == "acc":
             self.show_account(user_id, chat_id, int(parts[2]))
         elif action == "thr":

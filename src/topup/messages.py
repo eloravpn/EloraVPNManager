@@ -83,6 +83,18 @@ def status_label(status: str) -> str:
 
 # ---- admin: payment accounts ------------------------------------------------
 MENU_TITLE = "پنل مدیریت شارژ"
+MENU_HELP = "📖 راهنمای دستورات"
+START_WELCOME = "👋 به ربات مدیریت پرداخت خوش آمدید.\nدرخواست‌های شارژ جدید همراه با رسید در اینجا ارسال می‌شوند."
+# (command, description) for the payment bot's Telegram command menu and /help.
+ADMIN_COMMANDS = [
+    ("start", "شروع و نمایش منو"),
+    ("admin", "پنل مدیریت شارژ"),
+    ("pending", "درخواست‌های در انتظار"),
+    ("help", "راهنمای دستورات"),
+    ("cancel", "لغو عملیات جاری"),
+]
+PUBLIC_COMMANDS = [("start", "شروع"), ("help", "راهنما")]
+HELP_TITLE = "📖 دستورات ربات پرداخت:"
 MENU_PENDING = "درخواست‌های در انتظار ({count})"
 MENU_ACCOUNTS = "حساب‌های پرداخت"
 ACCOUNTS_TITLE = "حساب‌های پرداخت:"
