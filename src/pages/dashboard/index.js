@@ -31,7 +31,9 @@ const Zone = (props) => {
   const [field] = useField(props.name);
 
   useEffect(() => {
-    if (!field?.value) setFieldValue(props.name, props.options[0]?.id);
+    // Only seed an unset value. A plain falsy check treats the valid id 0 ("All zones") as unset,
+    // so it re-set 0 on every render and, with `options` rebuilt each render, looped forever.
+    if (field?.value == null) setFieldValue(props.name, props.options[0]?.id);
   }, [setFieldValue, props.name, props.options, field?.value]);
 
   return <Select {...props} />;
