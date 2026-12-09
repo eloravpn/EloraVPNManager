@@ -18,6 +18,9 @@ class Messenger(Protocol):
         buttons: Optional[List[List[Button]]] = None,
     ) -> None: ...
 
+    def send_html(self, chat_id: int, html_text: str) -> None:
+        """Send formatted text (Telegram HTML subset)."""
+
     def edit_text(self, chat_id: int, message_id: int, text: str) -> None:
         """Replace a sent text message and remove its buttons."""
 

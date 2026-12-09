@@ -102,6 +102,28 @@ class TestCustomerMessages(unittest.TestCase):
                       "6037991234567890", "1234567890", "IR123456789012345678901234"):
             self.assertIn(value, text)
 
+    def test_card_account_and_shaba_are_tap_to_copy(self):
+        account = SimpleNamespace(
+            payment_notice=None, bank_name="بانک ملی", owner_name=None, owner_family=None,
+            card_number="6037991234567890", account_number="1234567890",
+            shaba="IR123456789012345678901234",
+        )
+        text = messages.account_details(account)
+        self.assertIn("<code>6037991234567890</code>", text)
+        self.assertIn("<code>1234567890</code>", text)
+        self.assertIn("<code>IR123456789012345678901234</code>", text)
+
+    def test_user_text_is_html_escaped(self):
+        account = SimpleNamespace(
+            payment_notice="مبلغ <b>را</b> & واریز کنید", bank_name="بانک <ملت>",
+            owner_name=None, owner_family=None, card_number="6104338812345678",
+            account_number=None, shaba=None,
+        )
+        text = messages.account_details(account)
+        self.assertIn("مبلغ &lt;b&gt;را&lt;/b&gt; &amp; واریز کنید", text)
+        self.assertIn("بانک &lt;ملت&gt;", text)
+        self.assertNotIn("<b>را</b>", text)
+
     def test_account_details_skip_empty_fields(self):
         account = SimpleNamespace(
             payment_notice=None, bank_name="بانک ملت", owner_name="", owner_family=None,
