@@ -15,6 +15,10 @@ html {
   height: 100%;
 }
 
+body {
+  margin: 0;
+}
+
 body,
 .App,
 #root,
@@ -36,15 +40,79 @@ a {
 }
 
 .login {
-  background-color: rgb(99, 115, 129);
-
-  /* Full height */
   height: 100%;
   width: 100%;
-  /* Center and scale the image nicely */
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: cover;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  overflow-y: auto;
+  background: radial-gradient(
+      ellipse 70% 50% at 50% 0%,
+      rgba(118, 53, 220, 0.28),
+      transparent 70%
+    ),
+    #15111f;
+}
+
+.login,
+.login__panel,
+.login__card {
+  box-sizing: border-box;
+}
+
+.login__panel {
+  width: 100%;
+  max-width: 400px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.login__logo {
+  display: block;
+  border-radius: 16px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px -8px rgba(0, 0, 0, 0.6);
+}
+
+.login__card {
+  width: 100%;
+  padding: 32px 28px 28px;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(10, 6, 20, 0.2), 0 24px 48px -12px rgba(10, 6, 20, 0.55);
+}
+
+.login__title.MuiTypography-root {
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 700;
+  color: #1c1530;
+  margin: 0 0 6px;
+}
+
+.login__hint.MuiTypography-root {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #5b5670;
+  margin: 0 0 24px;
+}
+
+.login .MuiInputBase-root,
+.login .MuiInputLabel-root {
+  font-size: 15px;
+}
+
+.login ::selection {
+  background: rgba(118, 53, 220, 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login .fade-in {
+    animation: none;
+  }
 }
 
 .glass {
@@ -57,8 +125,8 @@ a {
 
 /* Animation */
 .fade-in {
-  -webkit-animation: fade-in 1.2s cubic-bezier(0.39, 0.575, 0.565, 1) both;
-  animation: fade-in 1.2s cubic-bezier(0.39, 0.575, 0.565, 1) both;
+  -webkit-animation: fade-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fade-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @-webkit-keyframes fade-in {
