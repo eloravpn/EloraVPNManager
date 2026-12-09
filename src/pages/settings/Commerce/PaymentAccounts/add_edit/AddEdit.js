@@ -11,6 +11,7 @@ import * as yup from 'yup';
 import UserSelect from 'pages/components/select/users';
 import useUsers from '../../../../../hooks/useUsers';
 import UserInfo from '../../../../components/user_info';
+import { optionalBonusNumber, toNullableInt } from './bonusFields';
 
 const initialForm = {
   card_number: '',
@@ -26,6 +27,8 @@ const initialForm = {
   min_payment_amount: 0,
   max_daily_amount: 1000000000,
   min_daily_amount: 0,
+  bonus_threshold: '',
+  bonus_percent: '',
   user_id: null
 };
 
@@ -41,6 +44,8 @@ const validationSchema = yup.object({
   min_payment_amount: yup.number().min(0),
   max_daily_amount: yup.number().min(0),
   min_daily_amount: yup.number().min(0),
+  bonus_threshold: optionalBonusNumber(Number.MAX_SAFE_INTEGER),
+  bonus_percent: optionalBonusNumber(100),
   user_id: yup.number().nullable()
 });
 
@@ -87,10 +92,19 @@ const AddEdit = (props) => {
   return (
     <Formik
       enableReinitialize
-      initialValues={initial || initialForm}
+      initialValues={{
+        ...(initial || initialForm),
+        bonus_threshold: initial?.bonus_threshold ?? '',
+        bonus_percent: initial?.bonus_percent ?? ''
+      }}
       validationSchema={validationSchema}
       onSubmit={(values) => {
-        initial.id ? handleEdit(values) : handleCreate(values);
+        const payload = {
+          ...values,
+          bonus_threshold: toNullableInt(values.bonus_threshold),
+          bonus_percent: toNullableInt(values.bonus_percent)
+        };
+        initial.id ? handleEdit(payload) : handleCreate(payload);
       }}
     >
       {({ setFieldValue, values }) => (
@@ -124,6 +138,23 @@ const AddEdit = (props) => {
 
             <Grid item xs={12} md={12}>
               <TextField name="shaba" label="Shaba Number" />
+            </Grid>
+
+            <Grid item xs={12} md={6}>
+              <TextField
+                name="bonus_threshold"
+                label="Bonus Threshold (Toman)"
+                type="number"
+                helperText="Top-ups above this amount earn the bonus. Leave empty for no bonus."
+              />
+            </Grid>
+            <Grid item xs={12} md={6}>
+              <TextField
+                name="bonus_percent"
+                label="Bonus Percent"
+                type="number"
+                helperText="Whole number from 0 to 100."
+              />
             </Grid>
 
             <Grid item xs={12} md={6}>
