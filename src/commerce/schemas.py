@@ -220,6 +220,8 @@ class PaymentAccountBase(BaseModel):
     min_payment_amount: int = 0
     user_id: Optional[int] = None
     payment_notice: Optional[str] = None
+    bonus_threshold: Optional[int] = Field(None, ge=0)
+    bonus_percent: Optional[int] = Field(None, ge=0, le=100)
 
 
 class PaymentAccountCreate(PaymentAccountBase):

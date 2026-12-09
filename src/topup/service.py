@@ -36,6 +36,10 @@ class OpenTopupExists(TopupError):
     pass
 
 
+class InvalidBonusRule(TopupError):
+    pass
+
+
 class AlreadyProcessed(TopupError):
     def __init__(self, status: str):
         super().__init__(status)
