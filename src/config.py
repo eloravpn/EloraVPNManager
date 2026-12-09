@@ -37,6 +37,7 @@ TELEGRAM_PAYMENT_API_TOKEN = get_setting(
     "TELEGRAM_PAYMENT_API_TOKEN", cast=str, default=None
 )
 TELEGRAM_ADMIN_ID = get_setting("TELEGRAM_ADMIN_ID", cast=int, default=0)
+TOPUP_V2_ENABLED = config("TOPUP_V2_ENABLED", default=False, cast=bool)
 TELEGRAM_ADMIN_USER_NAME = get_setting("TELEGRAM_ADMIN_USER_NAME", default=None)
 BOT_USER_NAME = get_setting("BOT_USER_NAME", default="")
 TELEGRAM_CHANNEL = get_setting("TELEGRAM_CHANNEL", default=None)
