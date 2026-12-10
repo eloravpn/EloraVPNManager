@@ -5,7 +5,7 @@ export const SEGMENTS = [
   { id: 'expired_recently', label: 'Expired in the last {n} days', needsDays: true },
   { id: 'expiring_soon', label: 'Expiring in the next {n} days', needsDays: true },
   { id: 'never_bought', label: 'Never bought', needsDays: false },
-  { id: 'lapsed_buyers', label: 'Bought before, not in the last {n} days', needsDays: true },
+  { id: 'lapsed_buyers', label: 'Bought before, not in the last {n} days', needsDays: true }
 ];
 
 export const segmentLabel = (segment, days) => {

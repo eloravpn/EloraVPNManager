@@ -2,21 +2,28 @@
 // allowed tag is shown as escaped text, so admin-typed markup never runs.
 
 const ALLOWED_TAGS = new Set([
-  'b', 'strong', 'i', 'em', 'u', 'ins', 's', 'strike', 'del',
-  'code', 'pre', 'blockquote', 'a', 'tg-spoiler',
+  'b',
+  'strong',
+  'i',
+  'em',
+  'u',
+  'ins',
+  's',
+  'strike',
+  'del',
+  'code',
+  'pre',
+  'blockquote',
+  'a',
+  'tg-spoiler'
 ]);
 
 const LINK_PROTOCOLS = ['http:', 'https:', 'tg:'];
 
-const parse = (html) =>
-  new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+const parse = (html) => new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
 
 const escapeText = (text) =>
-  text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const asLines = (escaped) => escaped.replace(/\n/g, '<br>');
 
@@ -68,6 +75,6 @@ export const wrapSelection = (text, start, end, open, close) => {
   return {
     text: text.slice(0, start) + open + inner + close + text.slice(end),
     start: start + open.length,
-    end: start + open.length + inner.length,
+    end: start + open.length + inner.length
   };
 };

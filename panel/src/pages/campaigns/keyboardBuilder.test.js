@@ -6,7 +6,7 @@ import {
   rowsToKeyboard,
   keyboardToRows,
   canAddButton,
-  canAddRow,
+  canAddRow
 } from './keyboardBuilder';
 
 describe('keyboardBuilder', () => {
@@ -16,38 +16,38 @@ describe('keyboardBuilder', () => {
       'buy_service',
       'main_menu',
       'my_services',
-      'link',
+      'link'
     ]);
   });
 
   test('maps each action to its callback or link', () => {
     expect(buttonToJson({ text: 'T', action: 'buy_menu' })).toEqual({
       text: 'T',
-      callback_data: 'buy_service',
+      callback_data: 'buy_service'
     });
     expect(buttonToJson({ text: 'T', action: 'buy_service', serviceId: 3 })).toEqual({
       text: 'T',
-      callback_data: 'buy_service_step_1:3:0',
+      callback_data: 'buy_service_step_1:3:0'
     });
     expect(buttonToJson({ text: 'T', action: 'main_menu' })).toEqual({
       text: 'T',
-      callback_data: 'main_menu:',
+      callback_data: 'main_menu:'
     });
     expect(buttonToJson({ text: 'T', action: 'my_services' })).toEqual({
       text: 'T',
-      callback_data: 'my_services:',
+      callback_data: 'my_services:'
     });
     expect(buttonToJson({ text: 'T', action: 'link', url: 'https://x' })).toEqual({
       text: 'T',
-      url: 'https://x',
+      url: 'https://x'
     });
   });
 
   test('rowsToKeyboard drops empty rows and returns null when nothing is left', () => {
     expect(rowsToKeyboard([[], []])).toBeNull();
-    expect(
-      rowsToKeyboard([[{ text: 'M', action: 'main_menu' }], []])
-    ).toEqual([[{ text: 'M', callback_data: 'main_menu:' }]]);
+    expect(rowsToKeyboard([[{ text: 'M', action: 'main_menu' }], []])).toEqual([
+      [{ text: 'M', callback_data: 'main_menu:' }]
+    ]);
   });
 
   test('keyboardToRows is the inverse of rowsToKeyboard', () => {
@@ -55,15 +55,15 @@ describe('keyboardBuilder', () => {
       [{ text: 'a', action: 'buy_menu' }],
       [
         { text: 'b', action: 'buy_service', serviceId: 3 },
-        { text: 'c', action: 'link', url: 'https://x' },
-      ],
+        { text: 'c', action: 'link', url: 'https://x' }
+      ]
     ];
     expect(keyboardToRows(rowsToKeyboard(rows))).toEqual(rows);
   });
 
   test('unknown callbacks come back as a link with a warning flag', () => {
     expect(keyboardToRows([[{ text: 'x', callback_data: 'foo' }]])).toEqual([
-      [{ text: 'x', action: 'link', url: '', unknown: true }],
+      [{ text: 'x', action: 'link', url: '', unknown: true }]
     ]);
   });
 

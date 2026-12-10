@@ -6,7 +6,7 @@ export const ACTIONS = [
   { id: 'buy_service', label: 'Buy service' },
   { id: 'main_menu', label: 'Main menu' },
   { id: 'my_services', label: 'My services' },
-  { id: 'link', label: 'Open link' },
+  { id: 'link', label: 'Open link' }
 ];
 
 export const buttonToJson = ({ text, action, serviceId, url }) => {
@@ -25,9 +25,7 @@ export const buttonToJson = ({ text, action, serviceId, url }) => {
 };
 
 export const rowsToKeyboard = (rows) => {
-  const keyboard = rows
-    .filter((row) => row.length > 0)
-    .map((row) => row.map(buttonToJson));
+  const keyboard = rows.filter((row) => row.length > 0).map((row) => row.map(buttonToJson));
   return keyboard.length > 0 ? keyboard : null;
 };
 
@@ -54,8 +52,7 @@ const rowFromJson = (button) => {
   return { text, action: 'link', url: '', unknown: true };
 };
 
-export const keyboardToRows = (keyboard) =>
-  (keyboard || []).map((row) => row.map(rowFromJson));
+export const keyboardToRows = (keyboard) => (keyboard || []).map((row) => row.map(rowFromJson));
 
 const countButtons = (rows) => rows.reduce((sum, row) => sum + row.length, 0);
 

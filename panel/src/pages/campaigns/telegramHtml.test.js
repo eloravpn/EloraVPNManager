@@ -1,9 +1,4 @@
-import {
-  sanitizeTelegramHtml,
-  visibleLength,
-  wrapSelection,
-  isAllowedLink,
-} from './telegramHtml';
+import { sanitizeTelegramHtml, visibleLength, wrapSelection, isAllowedLink } from './telegramHtml';
 
 describe('sanitizeTelegramHtml', () => {
   test('escapes script instead of running it', () => {
@@ -36,9 +31,7 @@ describe('sanitizeTelegramHtml', () => {
     expect(sanitizeTelegramHtml('<strong>a</strong><i>b</i><u>c</u>')).toBe(
       '<strong>a</strong><i>b</i><u>c</u>'
     );
-    expect(sanitizeTelegramHtml('<code>a</code><pre>b</pre>')).toBe(
-      '<code>a</code><pre>b</pre>'
-    );
+    expect(sanitizeTelegramHtml('<code>a</code><pre>b</pre>')).toBe('<code>a</code><pre>b</pre>');
   });
 
   test('keeps href on allowed links only, and drops onclick', () => {
@@ -79,7 +72,7 @@ describe('wrapSelection', () => {
     expect(wrapSelection('hello', 0, 5, '<b>', '</b>')).toEqual({
       text: '<b>hello</b>',
       start: 3,
-      end: 8,
+      end: 8
     });
   });
 });
@@ -92,7 +85,7 @@ describe('isAllowedLink', () => {
     ['javascript:alert(1)', false],
     ['ftp://x', false],
     ['data:text/html,x', false],
-    ['not a url', false],
+    ['not a url', false]
   ])('%s -> %s', (url, expected) => {
     expect(isAllowedLink(url)).toBe(expected);
   });
