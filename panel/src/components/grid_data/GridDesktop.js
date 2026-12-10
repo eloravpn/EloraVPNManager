@@ -77,7 +77,8 @@ const CustomGrid = forwardRef(
       defaultSort,
       tabsName,
       tabs,
-      searchChildren
+      searchChildren,
+      onRowsChange
     },
     ref
   ) => {
@@ -120,6 +121,10 @@ const CustomGrid = forwardRef(
       ASC: defaultSort.ASC
     });
     const [rows, setRows] = useState([]);
+    // Lets a page react to loaded rows (e.g. auto-refresh while something is sending).
+    useEffect(() => {
+      onRowsChange?.(rows);
+    }, [rows, onRowsChange]);
     const [row, setRow] = useState(null);
     const [isLoading, setLoading] = useState(true);
     const [rowsState, setRowsState] = useState(0);
@@ -416,6 +421,8 @@ const CustomGrid = forwardRef(
 
     const handleFunc = useCallback(
       ({ row, ...t }, name, filed) => {
+        // a function renderer is a column defined by the page
+        if (typeof name === 'function') return name({ row }, filed);
         switch (name) {
           case 'date':
             return handleDate({ row }, filed);
