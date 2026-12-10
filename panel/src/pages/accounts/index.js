@@ -71,18 +71,21 @@ const Accounts = () => {
       await navigator.clipboard.writeText(row?.subscription_url);
       Notification.success('Text copied to clipboard');
     } catch (err) {
-      Notification.error('Faild copy link');
+      Notification.error('Failed to copy link');
     }
   };
 
   const createRow = (data) => {
     gridRef.current.createRow(data);
     setItem({});
+    getReport();
   };
 
+  // Reset goes through editRow, so the counts refresh there too.
   const editRow = (data) => {
     gridRef.current.editRow(data);
     setItem({});
+    getReport();
   };
 
   const handleDelete = () => {
@@ -92,6 +95,7 @@ const Accounts = () => {
       .then(() => {
         gridRef.current.deleteRow(item);
         deleteRef.current.close();
+        getReport();
       })
       .catch((err) => {
         Http.error(err);
@@ -142,8 +146,8 @@ const Accounts = () => {
                 </Button>
               </Grid>
               <Grid item xs={3}>
-                <Button color="error" type={'reset'}>
-                  reset
+                <Button variant="text" color="inherit" type={'reset'}>
+                  Clear
                 </Button>
               </Grid>
             </Grid>
@@ -154,13 +158,13 @@ const Accounts = () => {
         refrence={deleteRef}
         onDelete={handleDelete}
         onDeleteLoading={isLoadingDelete}
-        title={`Are you sure want Delete "${item?.full_name ?? 'No Name'}" ?`}
+        title={`Delete account "${item?.full_name ?? 'No Name'}"? This can't be undone.`}
       />
       <Alert
         refrence={resetRef}
         onSubmit={handleReset}
         onDeleteLoading={isLoadingCopy}
-        title={`Are you sure want to Reset Traffic?`}
+        title={`Reset traffic for "${item?.full_name ?? 'No Name'}"? Used traffic goes back to 0.`}
       />
       <AddEdit
         pageName={pageName}
@@ -172,22 +176,27 @@ const Accounts = () => {
       <UsageAccount pageName={pageName} refrence={usageRef} initial={item} />
       <>
         <Box>
-          <Typography variant="h4" gutterBottom>
-            {pageName}
-          </Typography>
-          <Button
-            sx={{ mb: 1 }}
-            onClick={() => {
-              createRef.current.changeStatus();
-              setItem('');
-            }}
-            icon={<Add />}
-          >
-            Create
-          </Button>
+          <Box display={'flex'} justifyContent={'space-between'} alignItems={'center'} mb={1}>
+            <Typography variant="h4" gutterBottom>
+              {pageName}
+            </Typography>
+            <Button
+              onClick={() => {
+                createRef.current.changeStatus();
+                setItem('');
+              }}
+              icon={<Add />}
+            >
+              Create
+            </Button>
+          </Box>
           <Box display={'flex'}>
             <Chip variant="chip" color="success" label={`Active: ${report.active}`} />
-            <Chip variant="chip" color="error" label={`Disable: ${report.total - report.active}`} />
+            <Chip
+              variant="chip"
+              color="error"
+              label={`Disabled: ${report.total - report.active}`}
+            />
             <Chip variant="chip" color="info" label={`Total: ${report.total}`} />
           </Box>
         </Box>
@@ -203,16 +212,16 @@ const Accounts = () => {
           }}
           moreActions={[
             {
-              onClick: (data) => handleAlert(data, deleteRef),
-              icon: 'delete',
-              color: 'red',
-              name: 'Delete'
-            },
-            {
               onClick: handleEdit,
               icon: 'edit',
               color: 'primary',
               name: 'Edit'
+            },
+            {
+              onClick: (data) => handleAlert(data, usageRef),
+              icon: 'bar_chart',
+              color: 'primary',
+              name: 'Usage'
             },
             {
               onClick: handleCopyLink,
@@ -227,10 +236,10 @@ const Accounts = () => {
               name: 'Reset'
             },
             {
-              onClick: (data) => handleAlert(data, usageRef),
-              icon: 'bar_chart',
-              color: 'primary',
-              name: 'Usage'
+              onClick: (data) => handleAlert(data, deleteRef),
+              icon: 'delete',
+              color: 'red',
+              name: 'Delete'
             }
           ]}
           paginateServ={true}
