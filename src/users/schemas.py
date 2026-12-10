@@ -77,6 +77,7 @@ class UserResponse(UserBase):
     total_spent: Optional[int] = None
     orders_count: Optional[int] = None
     last_order_at: Optional[datetime] = None
+    referrer_name: Optional[str] = None
 
     def dict(cls, *args, **kwargs):
         return super().dict(*args, **kwargs)
