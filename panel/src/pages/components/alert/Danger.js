@@ -29,7 +29,7 @@ const Alert = ({ refrence, onDelete, title, cancelBtn, onDeleteLabel, onDeleteLo
               variant={'text'}
               onClick={() => (cancelBtn ? cancelBtn() : refrence?.current?.close())}
             >
-              Cancell
+              Cancel
             </Button>
           </>
         }

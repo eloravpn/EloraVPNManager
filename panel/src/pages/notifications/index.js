@@ -200,7 +200,6 @@ const Notifications = () => {
           ]}
           paginateServ={true}
           showFilter={() => filterRef.current.onChange()}
-          propsFilter={[{ status: '' }]}
           sortItem={[
             { id: 'created', name: 'Created' },
             { id: 'modified', name: 'Modified' },

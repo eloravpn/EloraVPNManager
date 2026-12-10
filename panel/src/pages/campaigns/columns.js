@@ -42,6 +42,7 @@ const renderProgress = ({ row }) => {
     <Stack minWidth={0}>
       <Progress
         value={percent}
+        color="primary"
         secondaryLabel={`${separateNum(sent, ',', '')} / ${separateNum(total, ',', '')}`}
       />
       {failed > 0 && (

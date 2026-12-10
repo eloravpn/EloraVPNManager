@@ -15,7 +15,7 @@ const InfoTransaction = ({ refrence, pageName, initial }) => {
       title={`Info ${pageName}`}
       dialogActions={
         <Button variant={'outlined'} color="error" onClick={() => refrence.current.close()}>
-          Cancell
+          Cancel
         </Button>
       }
     >
