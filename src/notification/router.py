@@ -38,6 +38,7 @@ def get_notifications(
     account_id: int = 0,
     user_id: int = 0,
     q: str = None,
+    campaign_id: int = 0,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_current),
 ):
@@ -63,6 +64,7 @@ def get_notifications(
         user_id=user_id,
         notification_type=type_,
         q=q,
+        campaign_id=campaign_id,
     )
 
     return {"notifications": notifications, "total": count}

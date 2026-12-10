@@ -1,0 +1,104 @@
+import unittest
+from datetime import datetime
+from unittest.mock import patch
+
+from fastapi import HTTPException
+from pydantic import ValidationError
+from sqlalchemy.orm import sessionmaker
+from telebot.apihelper import ApiTelegramException
+
+import src.campaign.router as router
+from src import app
+from src.admins.schemas import Admin
+from src.campaign.schemas import (
+    CampaignCreate,
+    CampaignSegment,
+    SegmentCountRequest,
+)
+from src.users.models import User
+from tests.campaign_db import make_engine
+
+
+class TestCampaignRouter(unittest.TestCase):
+    """Calls the endpoint functions directly: TestClient needs httpx, which the
+    project does not install."""
+
+    def setUp(self):
+        self.engine = make_engine()
+        self.db = sessionmaker(bind=self.engine, expire_on_commit=False)()
+        self.db.add(
+            User(
+                username="user0",
+                first_name="Ali",
+                telegram_chat_id=900,
+                enable=True,
+                banned=False,
+            )
+        )
+        self.db.commit()
+        self.admin = Admin(username="admin")
+
+    def tearDown(self):
+        self.db.close()
+        self.engine.dispose()
+
+    def test_routes_are_registered(self):
+        paths = app.openapi()["paths"]
+        for path in [
+            "/api/campaigns/preview_count",
+            "/api/campaigns/test_send",
+            "/api/campaigns/",
+            "/api/campaigns/{campaign_id}",
+            "/api/campaigns/{campaign_id}/cancel",
+        ]:
+            self.assertIn(path, paths)
+
+    def test_unknown_campaign_is_404(self):
+        with self.assertRaises(HTTPException) as get_ctx:
+            router.get_campaign(999, db=self.db, admin=self.admin)
+        self.assertEqual(get_ctx.exception.status_code, 404)
+
+        with self.assertRaises(HTTPException) as cancel_ctx:
+            router.cancel(999, db=self.db, admin=self.admin)
+        self.assertEqual(cancel_ctx.exception.status_code, 404)
+
+    def test_empty_segment_is_400(self):
+        data = CampaignCreate(
+            name="n", segment=CampaignSegment.has_balance, message="m"
+        )
+        with self.assertRaises(HTTPException) as ctx:
+            router.create(data, db=self.db, admin=self.admin)
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertTrue(ctx.exception.detail)
+
+    def test_bad_body_is_422(self):
+        # FastAPI turns this into 422; the request model rejects it first
+        with self.assertRaises(ValidationError):
+            SegmentCountRequest(segment="nope")
+
+    def test_test_send_returns_error_text(self):
+        error = ApiTelegramException(
+            "sendMessage",
+            None,
+            {"error_code": 400, "description": "Bad Request: can't parse entities"},
+        )
+        data = CampaignCreate(name="n", segment=CampaignSegment.all, message="<b>x")
+        with patch("src.campaign.service.utils.bot") as bot, patch(
+            "src.campaign.service.TELEGRAM_ADMIN_ID", 1
+        ):
+            bot.send_message.side_effect = error
+            result = router.test_send(data, admin=self.admin)
+
+        self.assertEqual(
+            result,
+            {"ok": False, "error": "Bad Request: can't parse entities"},
+        )
+
+    def test_list_caps_limit(self):
+        with patch("src.campaign.router.list_campaigns", return_value=([], 0)) as lst:
+            router.list_all(offset=0, limit=500, db=self.db, admin=self.admin)
+        self.assertEqual(lst.call_args.args[2], 100)
+
+
+if __name__ == "__main__":
+    unittest.main()

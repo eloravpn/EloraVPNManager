@@ -126,6 +126,7 @@ def get_notifications(
     level: int = 0,
     status: NotificationStatus = None,
     return_with_count: bool = True,
+    campaign_id: int = 0,
 ) -> Tuple[List[Notification], int]:
     query = db.query(Notification)
 
@@ -134,6 +135,9 @@ def get_notifications(
 
     if account_id > 0:
         query = query.filter(Notification.account_id == account_id)
+
+    if campaign_id > 0:
+        query = query.filter(Notification.campaign_id == campaign_id)
 
     if user_id > 0:
         query = query.filter(Notification.user_id == user_id)

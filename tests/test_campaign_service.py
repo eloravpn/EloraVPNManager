@@ -126,3 +126,198 @@ class TestCampaignCreateDays(unittest.TestCase):
             name="n", segment=CampaignSegment.all, segment_days=5, message="m"
         )
         self.assertIsNone(data.segment_days)
+
+
+from unittest.mock import MagicMock, patch  # noqa: E402
+
+from sqlalchemy import event  # noqa: E402
+from telebot.apihelper import ApiTelegramException  # noqa: E402
+
+import src.campaign.service as campaign_service  # noqa: E402
+from src.campaign.schemas import CampaignStatus  # noqa: E402
+from src.campaign.service import (  # noqa: E402
+    EmptySegmentError,
+    cancel_campaign,
+    campaign_counts,
+    create_campaign,
+    list_campaigns,
+    send_test,
+    to_response,
+)
+from src.notification.schemas import NotificationStatus  # noqa: E402
+from src.notification.service import get_notifications  # noqa: E402
+from src.users.models import User  # noqa: E402
+from src.campaign.segments import count_recipients  # noqa: E402
+
+
+class TestCampaignService(unittest.TestCase):
+    def setUp(self):
+        self.engine = make_engine()
+        self.db = sessionmaker(bind=self.engine, expire_on_commit=False)()
+        self.users = []
+        for i, name in enumerate(["Ali", "Sara", None]):
+            user = User(
+                username=f"user{i}",
+                first_name=name,
+                telegram_chat_id=500 + i,
+                enable=True,
+                banned=False,
+            )
+            self.db.add(user)
+            self.db.flush()
+            self.users.append(user)
+        self.db.commit()
+
+    def tearDown(self):
+        self.db.close()
+        self.engine.dispose()
+
+    def _data(self, **overrides):
+        values = dict(
+            name="promo",
+            segment=CampaignSegment.all,
+            message="Hi {first_name}",
+            keyboard=[[{"text": "Buy", "callback_data": "buy_service"}]],
+        )
+        values.update(overrides)
+        return CampaignCreate(**values)
+
+    def _campaign(self, statuses, name="c"):
+        campaign = create_campaign(self.db, self._data(name=name), "admin")
+        pending_ids = [
+            n.id
+            for n in self.db.query(Notification).filter(
+                Notification.campaign_id == campaign.id,
+            )
+        ][: len(statuses)]
+        for notification_id, status in zip(pending_ids, statuses):
+            self.db.query(Notification).filter(
+                Notification.id == notification_id
+            ).update({"status": status}, synchronize_session=False)
+        self.db.commit()
+        return campaign
+
+    def test_create_writes_one_row_per_recipient(self):
+        campaign = create_campaign(self.db, self._data(), "admin")
+
+        rows = self.db.query(Notification).filter(
+            Notification.campaign_id == campaign.id
+        )
+        self.assertEqual(
+            rows.count(), count_recipients(self.db, CampaignSegment.all, None)
+        )
+        self.assertEqual(campaign.total_recipients, rows.count())
+        for n in rows:
+            self.assertTrue(n.approve)
+            self.assertFalse(n.send_to_admin)
+            self.assertEqual(n.status, NotificationStatus.pending)
+        ali = rows.filter(Notification.user_id == self.users[0].id).one()
+        self.assertEqual(ali.message, "Hi Ali")
+        anon = rows.filter(Notification.user_id == self.users[2].id).one()
+        self.assertEqual(anon.message, "Hi ")
+        self.assertEqual(
+            ali.keyboard, [[{"text": "Buy", "callback_data": "buy_service"}]]
+        )
+
+    def test_create_empty_segment_raises_and_writes_nothing(self):
+        with self.assertRaises(EmptySegmentError):
+            create_campaign(
+                self.db,
+                self._data(segment=CampaignSegment.has_balance),
+                "admin",
+            )
+        self.assertEqual(self.db.query(Campaign).count(), 0)
+        self.assertEqual(self.db.query(Notification).count(), 0)
+
+    def test_counts_and_completed_status(self):
+        busy = self._campaign(
+            [NotificationStatus.sent, NotificationStatus.failed], name="busy"
+        )
+        done = create_campaign(self.db, self._data(name="done"), "admin")
+        self.db.query(Notification).filter(Notification.campaign_id == done.id).update(
+            {"status": NotificationStatus.sent}, synchronize_session=False
+        )
+        self.db.commit()
+
+        counts = campaign_counts(self.db, [busy.id, done.id])
+        self.assertEqual(counts[busy.id]["sent"], 1)
+        self.assertEqual(counts[busy.id]["failed"], 1)
+        self.assertGreater(counts[busy.id]["pending"], 0)
+        self.assertEqual(
+            to_response(busy, counts[busy.id]).status, CampaignStatus.sending
+        )
+
+        self.assertEqual(counts[done.id]["pending"], 0)
+        self.assertEqual(
+            to_response(done, counts[done.id]).status, CampaignStatus.completed
+        )
+
+    def test_cancel_only_touches_pending(self):
+        campaign = self._campaign([NotificationStatus.sent, NotificationStatus.failed])
+        pending_before = (
+            self.db.query(Notification)
+            .filter(
+                Notification.campaign_id == campaign.id,
+                Notification.status == NotificationStatus.pending,
+            )
+            .count()
+        )
+
+        changed = cancel_campaign(self.db, campaign)
+
+        self.assertEqual(changed, pending_before)
+        counts = campaign_counts(self.db, [campaign.id])[campaign.id]
+        self.assertEqual(counts["sent"], 1)
+        self.assertEqual(counts["failed"], 1)
+        self.assertEqual(counts["canceled"], pending_before)
+        self.assertEqual(counts["pending"], 0)
+        self.assertEqual(campaign.status, CampaignStatus.canceled)
+        self.assertEqual(cancel_campaign(self.db, campaign), 0)
+
+    def test_notifications_filter_by_campaign(self):
+        first = create_campaign(self.db, self._data(name="first"), "admin")
+        create_campaign(self.db, self._data(name="second"), "admin")
+
+        rows, count = get_notifications(self.db, campaign_id=first.id)
+
+        self.assertEqual(count, first.total_recipients)
+        self.assertTrue(all(n.campaign_id == first.id for n in rows))
+
+    def test_send_test_returns_telegram_error(self):
+        error = ApiTelegramException(
+            "sendMessage",
+            None,
+            {"error_code": 400, "description": "Bad Request: can't parse entities"},
+        )
+        with patch.object(campaign_service.utils, "bot") as bot, patch.object(
+            campaign_service, "TELEGRAM_ADMIN_ID", 1
+        ):
+            bot.send_message.side_effect = error
+            result = send_test(self._data())
+
+        self.assertEqual(result, "Bad Request: can't parse entities")
+
+    def test_list_counts_two_campaigns_one_query(self):
+        a = self._campaign([NotificationStatus.sent, NotificationStatus.sent], name="a")
+        b = self._campaign([NotificationStatus.failed], name="b")
+
+        statements = []
+
+        def record(conn, cursor, statement, *args):
+            if statement.lstrip().upper().startswith("SELECT"):
+                statements.append(statement)
+
+        campaigns, total = list_campaigns(self.db, 0, 20)
+
+        event.listen(self.engine, "before_cursor_execute", record)
+        try:
+            counts = campaign_counts(self.db, [c.id for c in campaigns])
+        finally:
+            event.remove(self.engine, "before_cursor_execute", record)
+
+        self.assertEqual(total, 2)
+        self.assertEqual(counts[a.id]["sent"], 2)
+        self.assertEqual(counts[b.id]["failed"], 1)
+        self.assertEqual(counts[b.id]["sent"], 0)
+        self.assertEqual(counts[b.id]["canceled"], 0)
+        self.assertEqual(len(statements), 1)
