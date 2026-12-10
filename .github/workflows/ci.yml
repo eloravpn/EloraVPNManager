@@ -7,7 +7,8 @@ on:
 
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    # ubuntu-latest (26.04) has no Python 3.9 builds; 3.9 matches the dev venv.
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
