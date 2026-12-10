@@ -12,6 +12,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 
+from src.campaign.models import Campaign  # noqa: F401 (FK target)
 from src.database import Base
 from src.notification.schemas import (
     NotificationEngine,
@@ -35,6 +36,7 @@ class Notification(Base):
     keyboard = Column(mutable_json_type(dbtype=JSONB, nested=True), nullable=True)
     photo_url = Column(String(400), nullable=True)
     details = Column(String(10000))
+    campaign_id = Column(Integer, ForeignKey("campaign.id"), nullable=True, index=True)
 
     approve = Column(Boolean, default=True)
     send_to_admin = Column(Boolean, default=True)
