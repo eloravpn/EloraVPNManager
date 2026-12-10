@@ -89,7 +89,7 @@ def update_account(
 ):
 
     db_account.uuid = modify.uuid
-    db_account.host_zone_id = (db_host_zone.id,)
+    db_account.host_zone_id = db_host_zone.id
     db_account.email = modify.email
     db_account.user_title = modify.user_title
     db_account.service_title = (

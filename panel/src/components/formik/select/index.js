@@ -12,6 +12,7 @@ const Select = ({
   labelName = 'name',
   labelName2,
   fullWidth = true,
+  required,
   ...otherProps
 }) => {
   const [field, mata] = useField(name);
@@ -39,7 +40,7 @@ const Select = ({
       {isLoading ? (
         <Loading size={35} />
       ) : (
-        <FormControl fullWidth={fullWidth} error={hasError}>
+        <FormControl fullWidth={fullWidth} error={hasError} required={required}>
           <InputLabel id={name}>{label}</InputLabel>
           <SelectMD labelId={name} label={label} {...configSelect}>
             {options.length > 0 &&
