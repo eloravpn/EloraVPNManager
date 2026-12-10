@@ -228,6 +228,8 @@ def process_pending_notifications():
 
             except Exception as error:
                 logging.error(error)
+                # the session may hold a half-done write; clear it before marking
+                db.rollback()
                 update_status(
                     db=db,
                     db_notification=db_notification,

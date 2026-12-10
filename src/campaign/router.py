@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from src.admins.schemas import Admin
@@ -14,6 +14,7 @@ from src.campaign.schemas import (
 )
 from src.campaign.segments import count_recipients
 from src.campaign.service import (
+    DuplicateCampaignError,
     EmptySegmentError,
     campaign_counts,
     cancel_campaign,
@@ -59,6 +60,8 @@ def create(
         campaign = create_campaign(db, data, admin_username=admin.username)
     except EmptySegmentError as error:
         raise HTTPException(status_code=400, detail=error.message())
+    except DuplicateCampaignError as error:
+        raise HTTPException(status_code=409, detail=error.message())
     counts = {
         "sent": 0,
         "pending": campaign.total_recipients,
@@ -70,8 +73,8 @@ def create(
 
 @campaign_router.get("/campaigns/", tags=["Campaign"], response_model=CampaignsResponse)
 def list_all(
-    offset: int = 0,
-    limit: int = 20,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_current),
 ):

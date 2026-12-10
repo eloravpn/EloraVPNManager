@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime
 from sqlalchemy.orm import sessionmaker
 
 from tests.campaign_db import make_engine
@@ -101,10 +102,31 @@ class TestCampaignContent(unittest.TestCase):
             CampaignContent(message="a" * 1025, photo_url=photo)
         CampaignContent(message="a" * 1025)
 
-    def test_headroom_when_placeholder(self):
+    def test_raw_length_counts_escape_growth_per_placeholder(self):
+        # ten placeholders can each grow to 6 * 32 characters once escaped
         with self.assertRaises(ValidationError):
-            CampaignContent(message="a" * 3900 + "{first_name}")
-        CampaignContent(message="a" * 3900)
+            CampaignContent(message="a" * 3500 + "{first_name}" * 10)
+        CampaignContent(message="a" * 3500 + "{first_name}")
+
+    def test_visible_headroom_per_placeholder_with_photo(self):
+        photo = "https://x.test/p.jpg"
+        # a 32-character name, non-BMP, is 64 UTF-16 units: 64 per placeholder
+        CampaignContent(message="a" * 948 + "{first_name}", photo_url=photo)
+        with self.assertRaises(ValidationError):
+            CampaignContent(message="a" * 949 + "{first_name}", photo_url=photo)
+
+    def test_button_url_needs_a_host(self):
+        with self.assertRaises(ValidationError):
+            CampaignContent(message="m", keyboard=[[{"text": "a", "url": "http:"}]])
+        with self.assertRaises(ValidationError):
+            CampaignContent(message="m", photo_url="https:")
+
+    def test_url_longer_than_2048_is_rejected(self):
+        long_url = "https://x.test/" + "a" * 2040
+        with self.assertRaises(ValidationError):
+            CampaignContent(message="m", keyboard=[[{"text": "a", "url": long_url}]])
+        with self.assertRaises(ValidationError):
+            CampaignContent(message="m", photo_url=long_url)
 
 
 class TestCampaignCreateDays(unittest.TestCase):
@@ -183,7 +205,11 @@ class TestCampaignService(unittest.TestCase):
         return CampaignCreate(**values)
 
     def _campaign(self, statuses, name="c"):
-        campaign = create_campaign(self.db, self._data(name=name), "admin")
+        # distinct text, so the duplicate-submit guard doesn't fire between helpers
+        message = f"Hi {{first_name}} {name} {self.db.query(Campaign).count()}"
+        campaign = create_campaign(
+            self.db, self._data(name=name, message=message), "admin"
+        )
         pending_ids = [
             n.id
             for n in self.db.query(Notification).filter(
@@ -218,6 +244,32 @@ class TestCampaignService(unittest.TestCase):
         self.assertEqual(
             ali.keyboard, [[{"text": "Buy", "callback_data": "buy_service"}]]
         )
+
+    def test_duplicate_submit_is_rejected_while_sending(self):
+        from src.campaign.service import DuplicateCampaignError
+
+        create_campaign(self.db, self._data(), "admin")
+        with self.assertRaises(DuplicateCampaignError):
+            create_campaign(self.db, self._data(), "admin")
+        self.assertEqual(self.db.query(Campaign).count(), 1)
+
+    def test_duplicate_check_ignores_finished_or_old_campaigns(self):
+        from datetime import timedelta
+
+        first = create_campaign(self.db, self._data(), "admin")
+        self.db.query(Notification).filter(Notification.campaign_id == first.id).update(
+            {"status": NotificationStatus.sent}, synchronize_session=False
+        )
+        self.db.commit()
+        create_campaign(self.db, self._data(), "admin")  # all sent: allowed
+
+        old = create_campaign(self.db, self._data(message="other"), "admin")
+        old.created_at = datetime.utcnow() - timedelta(minutes=11)
+        self.db.commit()
+        create_campaign(
+            self.db, self._data(message="other"), "admin"
+        )  # too old: allowed
+        self.assertEqual(self.db.query(Campaign).count(), 4)
 
     def test_create_empty_segment_raises_and_writes_nothing(self):
         with self.assertRaises(EmptySegmentError):
@@ -304,7 +356,9 @@ class TestCampaignService(unittest.TestCase):
 
     def test_notifications_filter_by_campaign(self):
         first = create_campaign(self.db, self._data(name="first"), "admin")
-        create_campaign(self.db, self._data(name="second"), "admin")
+        create_campaign(
+            self.db, self._data(name="second", message="Other {first_name}"), "admin"
+        )
 
         rows, count = get_notifications(self.db, campaign_id=first.id)
 

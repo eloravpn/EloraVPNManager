@@ -17,10 +17,11 @@ describe('campaignFormat', () => {
     expect(deliveryEstimate(30)).toBe('under a minute');
   });
 
-  test('limitFor applies the photo caption limit and the name headroom', () => {
+  test('limitFor applies the photo caption limit and 64 units per placeholder', () => {
     expect(limitFor({})).toBe(4096);
     expect(limitFor({ hasPhoto: true })).toBe(1024);
-    expect(limitFor({ hasPlaceholder: true })).toBe(3896);
-    expect(limitFor({ hasPhoto: true, hasPlaceholder: true })).toBe(824);
+    expect(limitFor({ placeholders: 1 })).toBe(4032);
+    expect(limitFor({ placeholders: 10 })).toBe(3456);
+    expect(limitFor({ hasPhoto: true, placeholders: 2 })).toBe(896);
   });
 });

@@ -34,8 +34,12 @@ class CampaignStatus(str, Enum):
 TEXT_LIMIT = 4096
 CAPTION_LIMIT = 1024
 NAME_MAX = 32
-NAME_HEADROOM = 200
 PLACEHOLDER = "{first_name}"
+# a name is at most 32 non-BMP characters: 64 UTF-16 units once visible
+NAME_UNITS = NAME_MAX * 2
+# html.escape turns one character into at most 6 (&quot;), and the DB column is 4096
+ESCAPED_NAME_MAX = NAME_MAX * 6
+MAX_URL_LENGTH = 2048
 ROW_LIMIT = 8
 BUTTON_LIMIT = 100
 ALLOWED_LINK_SCHEMES = ("http", "https", "tg")
@@ -53,6 +57,17 @@ def visible_length(text: str) -> int:
     return len(stripped.encode("utf-16-le")) // 2
 
 
+def _check_url(value: Optional[str], schemes, label: str) -> Optional[str]:
+    if value is None:
+        return value
+    parsed = urlparse(value)
+    if parsed.scheme not in schemes or not parsed.netloc:
+        raise ValueError(f"{label} must be {', '.join(schemes)} with a host")
+    if len(value) > MAX_URL_LENGTH:
+        raise ValueError(f"{label} must be at most {MAX_URL_LENGTH} characters")
+    return value
+
+
 class CampaignButton(BaseModel):
     text: str = Field(..., min_length=1, max_length=64)
     url: Optional[str] = None
@@ -60,9 +75,7 @@ class CampaignButton(BaseModel):
 
     @validator("url")
     def _url_scheme(cls, value):
-        if value is not None and urlparse(value).scheme not in ALLOWED_LINK_SCHEMES:
-            raise ValueError("url must be http, https or tg")
-        return value
+        return _check_url(value, ALLOWED_LINK_SCHEMES, "url")
 
     @validator("callback_data")
     def _callback_bytes(cls, value):
@@ -84,9 +97,7 @@ class CampaignContent(BaseModel):
 
     @validator("photo_url")
     def _photo_scheme(cls, value):
-        if value is not None and urlparse(value).scheme not in ("http", "https"):
-            raise ValueError("photo_url must be http or https")
-        return value
+        return _check_url(value, ("http", "https"), "photo_url")
 
     @validator("keyboard")
     def _keyboard_limits(cls, rows):
@@ -103,9 +114,14 @@ class CampaignContent(BaseModel):
     @root_validator(skip_on_failure=True)
     def _visible_limit(cls, values):
         message = values["message"]
+        placeholders = message.count(PLACEHOLDER)
+        raw_after_escape = len(message) + placeholders * (
+            ESCAPED_NAME_MAX - len(PLACEHOLDER)
+        )
+        if raw_after_escape > TEXT_LIMIT:
+            raise ValueError(f"message is longer than {TEXT_LIMIT} characters")
         limit = CAPTION_LIMIT if values.get("photo_url") else TEXT_LIMIT
-        if PLACEHOLDER in message:
-            limit -= NAME_HEADROOM
+        limit -= placeholders * NAME_UNITS
         if visible_length(message) > limit:
             raise ValueError(f"message is longer than {limit} visible characters")
         return values

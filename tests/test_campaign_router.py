@@ -94,6 +94,32 @@ class TestCampaignRouter(unittest.TestCase):
             {"ok": False, "error": "Bad Request: can't parse entities"},
         )
 
+    def test_list_offset_and_limit_are_validated(self):
+        params = {
+            p["name"]: p["schema"]
+            for p in app.openapi()["paths"]["/api/campaigns/"]["get"]["parameters"]
+        }
+        self.assertEqual(params["offset"].get("minimum"), 0)
+        self.assertEqual(params["limit"].get("minimum"), 1)
+        self.assertEqual(params["limit"].get("maximum"), 100)
+
+    def test_duplicate_submit_is_409(self):
+        from src.campaign.service import DuplicateCampaignError
+
+        data = CampaignCreate(name="p", segment=CampaignSegment.all, message="hi")
+        with patch(
+            "src.campaign.router.create_campaign",
+            side_effect=DuplicateCampaignError(
+                "An identical campaign is already sending"
+            ),
+        ):
+            with self.assertRaises(HTTPException) as ctx:
+                router.create(data, db=self.db, admin=self.admin)
+        self.assertEqual(ctx.exception.status_code, 409)
+        self.assertEqual(
+            ctx.exception.detail, "An identical campaign is already sending"
+        )
+
     def test_list_caps_limit(self):
         with patch("src.campaign.router.list_campaigns", return_value=([], 0)) as lst:
             router.list_all(offset=0, limit=500, db=self.db, admin=self.admin)

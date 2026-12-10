@@ -26,9 +26,9 @@ export const deliveryEstimate = (count, perMinute = 60) => {
   return formatMinutes(Math.ceil(count / perMinute));
 };
 
-// Telegram limits: 4096 for text, 1024 for a photo caption. A {first_name}
-// placeholder can grow by up to 200 characters, so it keeps 200 back.
-export const limitFor = ({ hasPhoto = false, hasPlaceholder = false } = {}) => {
+// Telegram limits: 4096 for text, 1024 for a photo caption. Each {first_name}
+// can be a 32-character name, 64 UTF-16 units, so every placeholder keeps 64 back.
+export const limitFor = ({ hasPhoto = false, placeholders = 0 } = {}) => {
   const base = hasPhoto ? 1024 : 4096;
-  return hasPlaceholder ? base - 200 : base;
+  return base - placeholders * 64;
 };

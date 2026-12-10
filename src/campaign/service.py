@@ -1,9 +1,9 @@
 import html
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 
 import requests
-from sqlalchemy import func
+from sqlalchemy import exists, func
 from sqlalchemy.orm import Session
 from telebot.apihelper import ApiTelegramException
 
@@ -32,6 +32,36 @@ class EmptySegmentError(EloraApplicationError):
     pass
 
 
+class DuplicateCampaignError(EloraApplicationError):
+    pass
+
+
+# a double-clicked "send" or a retried request must not send the promo twice
+DUPLICATE_WINDOW = timedelta(minutes=10)
+
+
+def _ensure_not_duplicate(db: Session, data: CampaignCreate) -> None:
+    still_pending = exists().where(
+        Notification.campaign_id == Campaign.id,
+        Notification.status == NotificationStatus.pending,
+    )
+    twin = (
+        db.query(Campaign.id)
+        .filter(
+            Campaign.message == data.message,
+            Campaign.segment == data.segment,
+            Campaign.segment_days == data.segment_days,
+            Campaign.photo_url == data.photo_url,
+            Campaign.status == CampaignStatus.sending,
+            Campaign.created_at >= datetime.utcnow() - DUPLICATE_WINDOW,
+            still_pending,
+        )
+        .first()
+    )
+    if twin is not None:
+        raise DuplicateCampaignError("An identical campaign is already sending")
+
+
 def render_message(template: str, first_name: Optional[str]) -> str:
     """Fill {first_name} with the escaped, cut-down name.
 
@@ -55,6 +85,7 @@ def create_campaign(db: Session, data: CampaignCreate, admin_username: str) -> C
     )
     if not rows:
         raise EmptySegmentError("No users match this segment")
+    _ensure_not_duplicate(db, data)
 
     keyboard = _keyboard_json(data.keyboard)
     try:

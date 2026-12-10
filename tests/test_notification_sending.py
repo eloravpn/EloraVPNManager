@@ -19,6 +19,7 @@ from src.telegram.utils import SEND_FAILED, SEND_OK, SEND_RETRY
 
 # captured before setUp patches the same module attribute
 real_send_message_to_user = utils.send_message_to_user
+real_send_photo_to_user = utils.send_photo_to_user
 from src.users.models import User
 from tests.campaign_db import make_engine
 
@@ -174,6 +175,9 @@ class TestNotificationSending(unittest.TestCase):
             (api_error(403), SEND_FAILED),
             (requests.exceptions.ConnectionError(), SEND_RETRY),
             (requests.exceptions.Timeout(), SEND_RETRY),
+            (requests.exceptions.ConnectTimeout(), SEND_RETRY),
+            # the message may already be delivered: never resend on a read timeout
+            (requests.exceptions.ReadTimeout(), SEND_FAILED),
             (ValueError("boom"), SEND_FAILED),
         ]
         with patch.object(utils, "bot") as bot, patch.object(
@@ -185,10 +189,32 @@ class TestNotificationSending(unittest.TestCase):
                     result = real_send_message_to_user(message="m", chat_id=5)
                     self.assertEqual(result, expected)
 
+        # a missing bot config is temporary: retry later instead of failing the campaign
         with patch.object(utils, "bot", None):
             self.assertEqual(
-                real_send_message_to_user(message="m", chat_id=5), SEND_FAILED
+                real_send_message_to_user(message="m", chat_id=5), SEND_RETRY
             )
+            self.assertEqual(
+                real_send_photo_to_user(caption="c", photo_url="https://x", chat_id=5),
+                SEND_RETRY,
+            )
+
+    def test_unexpected_error_rolls_back_before_marking_failed(self):
+        self.send_text.side_effect = RuntimeError("boom")
+        n = self._notification(self.users[0], datetime(2026, 1, 1))
+        order = []
+        real_rollback = self.db.rollback
+        self.db.rollback = lambda: (order.append("rollback"), real_rollback())
+
+        def record_status(**kwargs):
+            order.append("update_status")
+
+        with patch.object(
+            notification_jobs, "update_status", side_effect=record_status
+        ):
+            notification_jobs.process_pending_notifications()
+
+        self.assertEqual(order, ["rollback", "update_status"])
 
 
 if __name__ == "__main__":

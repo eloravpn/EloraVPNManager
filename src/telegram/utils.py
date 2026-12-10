@@ -87,6 +87,9 @@ def _send_result(error: Exception) -> str:
     logger.error(error)
     if isinstance(error, ApiTelegramException):
         return SEND_RETRY if error.error_code == 429 else SEND_FAILED
+    # a read timeout may come after Telegram accepted the message: don't resend
+    if isinstance(error, requests.exceptions.ReadTimeout):
+        return SEND_FAILED
     if isinstance(
         error, (requests.exceptions.ConnectionError, requests.exceptions.Timeout)
     ):
@@ -102,7 +105,7 @@ def send_message_to_user(
     chat_id=int,
 ):
     if not (bot and TELEGRAM_ADMIN_ID):
-        return SEND_FAILED
+        return SEND_RETRY  # misconfigured for now, not a permanent failure
     try:
         bot.send_message(
             chat_id=chat_id,
@@ -125,7 +128,7 @@ def send_photo_to_user(
     chat_id=int,
 ):
     if not (bot and TELEGRAM_ADMIN_ID):
-        return SEND_FAILED
+        return SEND_RETRY  # misconfigured for now, not a permanent failure
     try:
         bot.send_photo(
             chat_id=chat_id,

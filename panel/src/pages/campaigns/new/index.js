@@ -38,6 +38,8 @@ import SendConfirm from './SendConfirm';
 const PLACEHOLDER = '{first_name}';
 const COUNT_DEBOUNCE_MS = 400;
 
+const countPlaceholders = (text) => text.split(PLACEHOLDER).length - 1;
+
 const needsDays = (segment) => Boolean(SEGMENTS.find((s) => s.id === segment)?.needsDays);
 
 // Duplicate prefills from the list row passed in location state.
@@ -69,8 +71,8 @@ const schema = Yup.object({
     .required('Write a message')
     .test('limit', 'Message is too long for Telegram', function (value) {
       const hasPhoto = Boolean(this.parent.photo_url);
-      const hasPlaceholder = (value || '').includes(PLACEHOLDER);
-      return visibleLength(value || '') <= limitFor({ hasPhoto, hasPlaceholder });
+      const placeholders = countPlaceholders(value || '');
+      return visibleLength(value || '') <= limitFor({ hasPhoto, placeholders });
     }),
   photo_url: Yup.string().test(
     'url',
@@ -315,7 +317,7 @@ const ComposerBody = ({ formik, initial }) => {
             length={visibleLength(message)}
             limit={limitFor({
               hasPhoto: Boolean(photoUrl),
-              hasPlaceholder: message.includes(PLACEHOLDER)
+              placeholders: countPlaceholders(message)
             })}
             photoUrl={photoUrl}
             onPhotoUrlChange={(url) => setFieldValue('photo_url', url)}
