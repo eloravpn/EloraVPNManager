@@ -140,6 +140,29 @@ def send_photo_to_user(
         return _send_result(e)
 
 
+def edit_or_send(call, text: str, reply_markup, parse_mode: str = "html") -> None:
+    """Edit the callback's message, or send a new one for photo messages.
+
+    Telegram refuses to edit a photo message into text, so photo promos get a
+    fresh message instead.
+    """
+    if call.message.content_type == "photo":
+        bot.send_message(
+            call.message.chat.id,
+            text=text,
+            reply_markup=reply_markup,
+            parse_mode=parse_mode,
+        )
+    else:
+        bot.edit_message_text(
+            text=text,
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            reply_markup=reply_markup,
+            parse_mode=parse_mode,
+        )
+
+
 def send_approval_message(account: Account, db_notification: Notification):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
