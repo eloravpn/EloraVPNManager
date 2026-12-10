@@ -145,7 +145,7 @@ const Users = () => {
                   lineHeight: 1.6
                 }}
               >
-                {separateNum(segmentCounts[id] ?? 0)}
+                {separateNum(segmentCounts[id] ?? 0, ',', '')}
               </Typography>
             )}
           </Stack>

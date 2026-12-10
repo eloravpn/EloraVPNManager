@@ -1,28 +1,30 @@
-// Users list columns. Aggregates (accounts, invited, bonus, paid, spent) come
-// from GET /users/?with_stats=true; see EloraVPNManager src/users/service.py.
+﻿// Users list columns. Aggregates (accounts, invited, bonus, paid, spent, referrer_name)
+// come from GET /users/?with_stats=true; see EloraVPNManager src/users/service.py.
+// Money cells carry no unit; the header tooltip names it, so the columns stay narrow.
+const money = { renderCell: 'amount', minWidth: 92, align: 'right', headerAlign: 'right' };
+
 const columns = [
   {
-    headerName: 'Full Name',
+    headerName: 'User',
+    description: 'Name, then Telegram username or chat ID',
     field: 'full_name',
-    minWidth: 140,
-    flex: 1
+    renderCell: 'user',
+    minWidth: 170,
+    flex: 1.6
   },
   {
-    headerName: 'Contact',
-    field: JSON.stringify([
-      { name: 'username', headerName: 'Username', color: 'success' },
-      { name: 'telegram_username', headerName: 'Telegram Username', color: 'primary' },
-      { name: 'telegram_chat_id', headerName: 'Telegram Chat ID', color: 'secondary' }
-    ]),
-    renderCell: 'multiBadge',
-    width: 230,
+    headerName: 'Referred by',
+    field: 'referral_user_id',
+    renderCell: 'referrer',
+    minWidth: 120,
     sortable: false
   },
   {
     headerName: 'Balance',
+    description: 'Wallet balance in Toman; red means the user owes',
     field: 'balance',
     renderCell: 'balance',
-    width: 120,
+    minWidth: 100,
     align: 'right',
     headerAlign: 'right'
   },
@@ -31,7 +33,8 @@ const columns = [
     description: 'Active / total VPN accounts',
     field: 'total_accounts',
     renderCell: 'accounts',
-    width: 95,
+    minWidth: 84,
+    flex: 0.6,
     sortable: false
   },
   {
@@ -39,47 +42,41 @@ const columns = [
     description: 'Friends who joined with this user as referrer',
     field: 'invited_count',
     renderCell: 'amount',
-    width: 80,
+    minWidth: 70,
+    flex: 0.5,
     align: 'right',
     headerAlign: 'right',
     sortable: false
   },
   {
+    ...money,
     headerName: 'Bonus',
-    description: 'Total bonus credited (top-up bonuses and manual BONUS transactions)',
+    description: 'Total bonus credited in Toman (top-up bonuses and manual BONUS transactions)',
     field: 'bonus_total',
-    renderCell: 'amount',
-    width: 110,
-    align: 'right',
-    headerAlign: 'right',
     sortable: false
   },
   {
+    ...money,
     headerName: 'Paid',
-    description: 'Sum of PAID payments',
+    description: 'Sum of PAID payments in Toman',
     field: 'total_paid',
-    renderCell: 'amount',
-    width: 120,
-    align: 'right',
-    headerAlign: 'right',
     sortable: false,
     hideOnMobile: true
   },
   {
+    ...money,
     headerName: 'Spent',
-    description: 'Net order total (after discount), canceled orders excluded',
+    description: 'Net order total in Toman (after discount), canceled orders excluded',
     field: 'total_spent',
-    renderCell: 'amount',
-    width: 120,
-    align: 'right',
-    headerAlign: 'right',
     sortable: false
   },
   {
     headerName: 'Enable',
     field: 'enable',
     renderCell: 'status',
-    width: 70,
+    width: 72,
+    align: 'center',
+    headerAlign: 'center',
     sortable: false,
     hideOnMobile: true
   },
@@ -87,7 +84,7 @@ const columns = [
     headerName: 'Joined',
     field: 'created_at',
     renderCell: 'date',
-    width: 135,
+    width: 128,
     sortable: false
   }
 ];

@@ -31,7 +31,7 @@ import Chip from 'components/chip';
 import Progress from 'components/progress';
 import dayjs from 'dayjs';
 import Tooltip from 'components/tooltip';
-import { Link, Typography } from '@mui/material';
+import { Link, Stack, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 
 const style = {
@@ -52,6 +52,13 @@ const style = {
   '& .super-app-theme--header:last-child': {
     borderTopRightRadius: '8px',
     borderBottomStartRadius: '8px'
+  },
+  // Row actions stay on screen when a wide table scrolls sideways.
+  '& .MuiDataGrid-cell[data-field="actions"]': {
+    position: 'sticky',
+    right: 0,
+    zIndex: 1,
+    backgroundColor: 'rgb(255, 255, 255)'
   }
 };
 const rowPerPage = [10, 20, 30];
@@ -183,8 +190,55 @@ const CustomGrid = forwardRef(
           sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: value < 0 ? 600 : 400 }}
           color={value < 0 ? 'error.main' : value > 0 ? 'text.primary' : 'text.disabled'}
         >
-          {separateNum(value)}
+          {separateNum(value, ',', '')}
         </Typography>
+      );
+    }, []);
+
+    // Name over its Telegram handle; the tooltip keeps every contact field reachable.
+    const handleUser = useCallback(({ row }) => {
+      const name = [row.first_name, row.last_name].filter(Boolean).join(' ') || row.full_name;
+      const handle = row.telegram_username
+        ? `@${row.telegram_username}`
+        : row.telegram_chat_id || row.username;
+      const contact = [
+        row.username && `Username: ${row.username}`,
+        row.telegram_username && `Telegram: @${row.telegram_username}`,
+        row.telegram_chat_id && `Chat ID: ${row.telegram_chat_id}`
+      ].filter(Boolean);
+      return (
+        <Tooltip title={contact.length ? contact.map((c) => <div key={c}>{c}</div>) : ''}>
+          <Stack minWidth={0}>
+            <Typography variant="body2" fontWeight={500} noWrap>
+              {name || 'No name'}
+            </Typography>
+            {handle && (
+              <Typography variant="caption" color="text.secondary" noWrap>
+                {handle}
+              </Typography>
+            )}
+          </Stack>
+        </Tooltip>
+      );
+    }, []);
+
+    const handleReferrer = useCallback(({ row }) => {
+      if (!row.referral_user_id) {
+        return (
+          <Typography component={'span'} variant="body2" color="text.disabled">
+            —
+          </Typography>
+        );
+      }
+      return (
+        <Stack minWidth={0}>
+          <Typography variant="body2" noWrap>
+            {row.referrer_name || 'Unknown user'}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            #{row.referral_user_id}
+          </Typography>
+        </Stack>
       );
     }, []);
 
@@ -198,7 +252,7 @@ const CustomGrid = forwardRef(
           sx={{ fontVariantNumeric: 'tabular-nums' }}
           color={value ? 'text.primary' : 'text.disabled'}
         >
-          {value ? separateNum(value) : '0'}
+          {value ? separateNum(value, ',', '') : '0'}
         </Typography>
       );
     }, []);
@@ -398,6 +452,10 @@ const CustomGrid = forwardRef(
             return handleAmount({ row }, filed);
           case 'accounts':
             return handleAccounts({ row }, filed);
+          case 'user':
+            return handleUser({ row }, filed);
+          case 'referrer':
+            return handleReferrer({ row }, filed);
           default:
             return null;
         }
@@ -505,6 +563,10 @@ const CustomGrid = forwardRef(
         <div style={{ height: '100%', width: '100%' }}>
           <DataGrid
             {...(paginateServ ? paginationServ : localPaginate)}
+            // Grow with the rows so the page scrolls once, not a box inside the page.
+            autoHeight
+            // Pages hold at most 30 rows; rendering every column keeps the sticky actions cell mounted.
+            disableVirtualization
             pageSizeOptions={rowPerPage}
             slots={{
               noResultsOverlay: CustomNoRowsOverlay,
@@ -537,7 +599,7 @@ const CustomGrid = forwardRef(
               },
               ...columns.map((item) => ({
                 ...item,
-                ...(item?.width ? { width: item?.width } : { flex: 1 }),
+                ...(item?.width ? { width: item?.width } : { flex: item?.flex ?? 1 }),
                 headerClassName: 'super-app-theme--header',
                 valueGetter: item?.valueGetter
                   ? (param) => handleFunc(param, item.valueGetter, item.field)
@@ -552,8 +614,9 @@ const CustomGrid = forwardRef(
               {
                 field: 'actions',
                 type: 'actions',
-                flex: 1,
-                headerName: `Actions`,
+                // Fixed to its icons: a flex column got squeezed or pushed off-screen.
+                width: 16 + 40 * (rowActions.length + (moreActions ? 1 : 0)),
+                headerName: '',
                 headerClassName: 'super-app-theme--header',
                 getActions: (params) => [
                   ...rowActions.map((item, idx) => (
