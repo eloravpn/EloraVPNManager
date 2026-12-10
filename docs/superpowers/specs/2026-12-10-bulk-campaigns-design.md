@@ -1,6 +1,6 @@
 # Bulk Promotional Campaigns (segments, Telegram editor, button builder)
 
-**Status:** Draft for approval (2026-12-10)
+**Status:** Approved (2026-12-10), including the UI/UX review in section 12
 **Size:** Project (full design)
 **Approach:** A, a `campaign` table plus `notification.campaign_id`
 
