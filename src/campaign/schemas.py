@@ -1,4 +1,11 @@
+import html
+import re
+from datetime import datetime
 from enum import Enum
+from typing import Dict, List, Optional
+from urllib.parse import urlparse
+
+from pydantic import BaseModel, Field, root_validator, validator
 
 
 class CampaignSegment(str, Enum):
@@ -22,3 +29,137 @@ class CampaignStatus(str, Enum):
     sending = "sending"
     completed = "completed"
     canceled = "canceled"
+
+
+TEXT_LIMIT = 4096
+CAPTION_LIMIT = 1024
+NAME_MAX = 32
+NAME_HEADROOM = 200
+PLACEHOLDER = "{first_name}"
+ROW_LIMIT = 8
+BUTTON_LIMIT = 100
+ALLOWED_LINK_SCHEMES = ("http", "https", "tg")
+
+_TAG_RE = re.compile(r"<[^>]*>")
+
+
+def visible_length(text: str) -> int:
+    """Telegram-visible length: tags stripped first, then entities decoded.
+
+    Unescaping first would turn "&lt;b&gt;" into a tag that then gets stripped.
+    Counted in UTF-16 code units, which is what Telegram counts.
+    """
+    stripped = html.unescape(_TAG_RE.sub("", text))
+    return len(stripped.encode("utf-16-le")) // 2
+
+
+class CampaignButton(BaseModel):
+    text: str = Field(..., min_length=1, max_length=64)
+    url: Optional[str] = None
+    callback_data: Optional[str] = None
+
+    @validator("url")
+    def _url_scheme(cls, value):
+        if value is not None and urlparse(value).scheme not in ALLOWED_LINK_SCHEMES:
+            raise ValueError("url must be http, https or tg")
+        return value
+
+    @validator("callback_data")
+    def _callback_bytes(cls, value):
+        if value is not None and len(value.encode("utf-8")) > 64:
+            raise ValueError("callback_data must be at most 64 bytes")
+        return value
+
+    @root_validator(skip_on_failure=True)
+    def _exactly_one_target(cls, values):
+        if bool(values.get("url")) == bool(values.get("callback_data")):
+            raise ValueError("a button needs exactly one of url or callback_data")
+        return values
+
+
+class CampaignContent(BaseModel):
+    message: str = Field(..., min_length=1, max_length=TEXT_LIMIT)
+    keyboard: Optional[List[List[CampaignButton]]] = None
+    photo_url: Optional[str] = None
+
+    @validator("photo_url")
+    def _photo_scheme(cls, value):
+        if value is not None and urlparse(value).scheme not in ("http", "https"):
+            raise ValueError("photo_url must be http or https")
+        return value
+
+    @validator("keyboard")
+    def _keyboard_limits(cls, rows):
+        if rows is None:
+            return rows
+        if any(len(row) == 0 for row in rows):
+            raise ValueError("keyboard rows cannot be empty")
+        if any(len(row) > ROW_LIMIT for row in rows):
+            raise ValueError(f"at most {ROW_LIMIT} buttons per row")
+        if sum(len(row) for row in rows) > BUTTON_LIMIT:
+            raise ValueError(f"at most {BUTTON_LIMIT} buttons in total")
+        return rows
+
+    @root_validator(skip_on_failure=True)
+    def _visible_limit(cls, values):
+        message = values["message"]
+        limit = CAPTION_LIMIT if values.get("photo_url") else TEXT_LIMIT
+        if PLACEHOLDER in message:
+            limit -= NAME_HEADROOM
+        if visible_length(message) > limit:
+            raise ValueError(f"message is longer than {limit} visible characters")
+        return values
+
+
+def _check_segment_days(values):
+    segment = values.get("segment")
+    days = values.get("segment_days")
+    if segment in SEGMENTS_WITH_DAYS:
+        if days is None or not 1 <= days <= 365:
+            raise ValueError("segment_days must be between 1 and 365")
+    else:
+        values["segment_days"] = None
+    return values
+
+
+class CampaignCreate(CampaignContent):
+    name: str = Field(..., min_length=1, max_length=128)
+    segment: CampaignSegment
+    segment_days: Optional[int] = None
+
+    @root_validator(skip_on_failure=True)
+    def _segment_days(cls, values):
+        return _check_segment_days(values)
+
+
+class SegmentCountRequest(BaseModel):
+    segment: CampaignSegment
+    segment_days: Optional[int] = None
+
+    @root_validator(skip_on_failure=True)
+    def _segment_days(cls, values):
+        return _check_segment_days(values)
+
+
+class CampaignResponse(BaseModel):
+    id: int
+    name: str
+    segment: CampaignSegment
+    segment_days: Optional[int] = None
+    message: str
+    keyboard: Optional[list] = None
+    photo_url: Optional[str] = None
+    status: CampaignStatus
+    total_recipients: int
+    created_by: str
+    created_at: Optional[datetime] = None
+    modified_at: Optional[datetime] = None
+    counts: Dict[str, int] = {}
+
+    class Config:
+        orm_mode = True
+
+
+class CampaignsResponse(BaseModel):
+    campaigns: List[CampaignResponse]
+    total: int
