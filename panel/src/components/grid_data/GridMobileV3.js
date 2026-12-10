@@ -42,7 +42,8 @@ const GridMobile = forwardRef((props, ref) => {
     propsFilter,
     tabsName,
     tabs,
-    searchChildren
+    searchChildren,
+    onRowsChange
   } = props;
 
   const [filters, setFilters] = useState(propsFilter);
@@ -82,6 +83,11 @@ const GridMobile = forwardRef((props, ref) => {
     name,
     filters
   );
+
+  // Lets a page react to loaded rows (e.g. auto-refresh while something is sending).
+  useEffect(() => {
+    onRowsChange?.(data);
+  }, [data, onRowsChange]);
 
   // A new filter/tab restarts the infinite list from the top.
   const isFirstRender = useRef(true);
@@ -358,6 +364,8 @@ const GridMobile = forwardRef((props, ref) => {
 
   const handleFunc = useCallback(
     ({ row }, name, filed) => {
+      // a function renderer is a column defined by the page
+      if (typeof name === 'function') return name({ row }, filed);
       switch (name) {
         case 'date':
           return handleDate({ row }, filed);

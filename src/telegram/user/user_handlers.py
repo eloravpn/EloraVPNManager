@@ -432,12 +432,11 @@ def buy_service_step_1(call: types.CallbackQuery):
 
     service = utils.get_service(service_id=int(service_id))
 
-    bot.edit_message_text(
+    utils.edit_or_send(
+        call,
         text=messages.BUY_NEW_SERVICE_CONFIRMATION.format(
             service.name, service.price_readable
         ),
-        chat_id=call.message.chat.id,
-        message_id=call.message.message_id,
         reply_markup=BotUserKeyboard.buy_service_step_1(
             service_id=service_id, account_id=account_id
         ),

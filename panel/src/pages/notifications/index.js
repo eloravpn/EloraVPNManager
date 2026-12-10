@@ -11,28 +11,30 @@ import api from 'components/httpService/api';
 import GLOBAL from 'components/variables';
 import { Form, Formik } from 'formik';
 import { memo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { convertByteToInt } from 'utils';
 import { Danger } from '../components/alert';
 import AddEdit from './add_edit';
-import BulkSend from './bulk_send';
 import columns from './columns';
 import Information from './info';
 import Select from 'components/formik/select';
 import SelectBadge from 'components/formik/badge';
+import Chip from 'components/chip';
 
 const pageName = 'Noifications';
 const url = api.notifications;
 
 const Notifications = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Set by the campaigns list when a failed count is clicked.
+  const campaignId = searchParams.get('campaign_id');
 
   const createRef = useRef();
   const gridRef = useRef();
   const filterRef = useRef();
   const deleteRef = useRef();
   const infoRef = useRef();
-  const createBulkSendRef = useRef();
 
   const [data] = useState([]);
   const [item, setItem] = useState([]);
@@ -140,7 +142,6 @@ const Notifications = () => {
         createRow={createRow}
         editRow={editRow}
       />
-      <BulkSend pageName={'Bulk Send'} refrence={createBulkSendRef} />
       <Box>
         <Typography variant="h4" gutterBottom>
           {pageName}
@@ -155,17 +156,21 @@ const Notifications = () => {
         >
           Create
         </Button>
-        <Button
-          sx={{ mb: 1 }}
-          onClick={() => {
-            createBulkSendRef.current.changeStatus();
-            setItem('');
-          }}
-          icon={<Send />}
-        >
+        <Button sx={{ mb: 1 }} onClick={() => navigate('/campaigns/new')} icon={<Send />}>
           Send Bulk
         </Button>
+        {campaignId && (
+          <Chip
+            label={`Campaign #${campaignId}`}
+            onDelete={() => {
+              searchParams.delete('campaign_id');
+              setSearchParams(searchParams);
+            }}
+          />
+        )}
         <CustomGrid
+          key={campaignId ?? 'all'}
+          propsFilter={campaignId ? { campaign_id: campaignId } : [{ status: '' }]}
           name="notifications"
           tabsName="status"
           tabs={[{ name: 'All', id: null }, ...GLOBAL.statusNotifications]}
@@ -195,7 +200,6 @@ const Notifications = () => {
           ]}
           paginateServ={true}
           showFilter={() => filterRef.current.onChange()}
-          propsFilter={[{ status: '' }]}
           sortItem={[
             { id: 'created', name: 'Created' },
             { id: 'modified', name: 'Modified' },

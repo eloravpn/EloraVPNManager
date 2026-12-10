@@ -3,6 +3,7 @@ import useUsers from 'hooks/useUsers';
 import UserInfo from 'pages/components/user_info';
 import { memo, useEffect } from 'react';
 import { convertByteToInt } from 'utils';
+import { sanitizeTelegramHtml } from 'pages/campaigns/telegramHtml';
 
 const View = (props) => {
   const { initial } = props;
@@ -16,7 +17,9 @@ const View = (props) => {
 
   return (
     <UserInfo user={user} isLoading={isLoadingUser}>
-      <>{<div dangerouslySetInnerHTML={{ __html: initial.message }} />}</>
+      <>
+        {<div dangerouslySetInnerHTML={{ __html: sanitizeTelegramHtml(initial.message || '') }} />}
+      </>
     </UserInfo>
   );
 };

@@ -12,7 +12,7 @@ const Information = ({ refrence, pageName, ...props }) => {
       title={`${props?.initial?.id ? 'Edit' : 'Create'} ${pageName}`}
       dialogActions={
         <Button variant={'outlined'} color="error" onClick={() => refrence.current.close()}>
-          Cancell
+          Cancel
         </Button>
       }
     >

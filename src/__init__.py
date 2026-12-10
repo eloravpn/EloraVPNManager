@@ -157,6 +157,11 @@ app.openapi = custom_openapi(app)
 
 # from src import hosts, admins
 
+# after app: campaign service imports src.telegram, which imports app
+from src.campaign.router import campaign_router  # noqa: E402
+
+app.include_router(campaign_router, prefix="/api", tags=["Campaign"])
+
 from src import jobs, telegram  # noqa
 from src.club import jobs  # noqa
 

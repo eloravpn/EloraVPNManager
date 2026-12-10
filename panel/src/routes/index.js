@@ -17,6 +17,8 @@ import Transactions from 'pages/transactions';
 import Settings from 'pages/settings';
 import Zones from 'pages/zones';
 import Notifications from 'pages/notifications';
+import Campaigns from 'pages/campaigns';
+import CampaignComposer from 'pages/campaigns/new';
 
 const Routerr = () => {
   const PrivateRoute = ({ children }) => {
@@ -147,6 +149,22 @@ const Routerr = () => {
           element={
             <PrivateRoute>
               <Notifications />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="campaigns"
+          element={
+            <PrivateRoute>
+              <Campaigns />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="campaigns/new"
+          element={
+            <PrivateRoute>
+              <CampaignComposer />
             </PrivateRoute>
           }
         />

@@ -26,6 +26,12 @@ const menu = {
         page: 'notifications'
       },
       {
+        title: 'Campaigns',
+        root: true,
+        icon: 'campaign',
+        page: 'campaigns'
+      },
+      {
         title: 'Zones',
         root: true,
         icon: 'dashboard',

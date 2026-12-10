@@ -13,8 +13,9 @@ const BorderLinearProgress = styled(LinearProgress)(() => ({
   }
 }));
 
-const Progress = ({ value, secondaryLabel }) => {
+const Progress = ({ value, secondaryLabel, color: fixedColor }) => {
   const color =
+    fixedColor ||
     (value < 50 && 'success') ||
     (value > 50 && value < 70 && 'danger') ||
     (value > 70 && 'error') ||

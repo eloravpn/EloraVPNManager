@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 
 from pydantic import BaseModel
 
@@ -24,16 +24,26 @@ class KeyboardFactory:
         return json_keyboards
 
     @staticmethod
-    def from_json_string(keyboards_dict: str) -> types.ReplyKeyboardMarkup:
+    def from_json_string(keyboards_dict) -> Optional[types.InlineKeyboardMarkup]:
+        """Accept a flat list of buttons (one row) or a list of rows.
 
-        keyboards = []
-        for keyboard_dict in keyboards_dict:
-            keyboards.append(
-                types.InlineKeyboardButton(
-                    text=keyboard_dict["text"],
-                    url=keyboard_dict["url"],
-                    callback_data=keyboard_dict["callback_data"],
-                )
-            )
-
-        return types.InlineKeyboardMarkup([keyboards])
+        Empty or None means no markup, so the caller falls back to its default.
+        """
+        if not keyboards_dict:
+            return None
+        rows = (
+            keyboards_dict if isinstance(keyboards_dict[0], list) else [keyboards_dict]
+        )
+        return types.InlineKeyboardMarkup(
+            [
+                [
+                    types.InlineKeyboardButton(
+                        text=button["text"],
+                        url=button.get("url"),
+                        callback_data=button.get("callback_data"),
+                    )
+                    for button in row
+                ]
+                for row in rows
+            ]
+        )
