@@ -15,6 +15,10 @@
 - **System notifications go first.** The sending job takes rows with `campaign_id IS NULL` before campaign rows, so a big campaign doesn't delay expiry and traffic warnings.
 - **The old "Bulk send" dialog is replaced** by the new campaign dialog. The old `POST /notifications/bulk_send` endpoint stays, untouched.
 - **Access:** any logged-in admin (`Admin.get_current`), the same as the existing bulk send.
+- **"Buy service" on photo campaigns:** `buy_service_step_1` calls `edit_message_text`, which Telegram refuses on a photo message. The handler changes to send a new message when `call.message.content_type == "photo"`, and edits as before otherwise. On a text campaign, the purchase confirmation replaces the promo, which is the bot's normal flow.
+- **Long names:** `first_name` is cut to 32 characters before escaping. If the template contains `{first_name}`, validation keeps 200 characters of headroom under the limit, so a filled-in row can't overflow `String(4096)` or the 1024 caption limit.
+- **Cancel stops everything still pending:** before each send, the job re-reads the row's status and skips anything no longer `pending`.
+- **Rate limits retry:** a 429 from Telegram leaves the row `pending` for the next run and ends that run. Any other error marks it `failed`.
 - **Out of scope:** scheduling sends for later, click or conversion tracking, A/B tests, and per-user discounts.
 
 ## 1. Intent and why
@@ -85,7 +89,11 @@ A campaign becomes `completed` once it has no `pending` notifications left. Eith
 
 ## 6. Sending changes (`src/jobs/notification_jobs.py`, `src/telegram/utils.py`)
 
-1. **Report failures, which today are swallowed.** `send_message_to_user` and `send_photo_to_user` catch `ApiTelegramException` and only log it. The job also marks the row `sent` *before* sending. Change the two helpers to return `True`/`False` (other callers ignore the return value). Then have `process_pending_notifications` mark a row `sent` only on `True`, and `failed` otherwise. Blocked bots (403) then show up as failed.
+1. **Report failures, which today are swallowed.** `send_message_to_user` and `send_photo_to_user` catch `ApiTelegramException` and only log it. The job also marks the row `sent` *before* sending. Change the two helpers to return a result: `"ok"`, `"retry"` (429) or `"failed"`. Other callers ignore the return value. Then have `process_pending_notifications` do this:
+   - Re-read the row's status first, and skip it if it is no longer `pending`.
+   - Mark it `sent` on ok.
+   - Leave it `pending` and stop the run on retry.
+   - Mark it `failed` otherwise. Blocked bots (403) then show up as failed.
 2. **Ordering:** sort `campaign_id IS NULL` first, then by `modified` ascending, so system notifications are sent first.
 3. **Keyboard reader** (`KeyboardFactory.from_json_string` in `src/utils/telebot.py`): accept both formats.
    - Old: a flat list of buttons, which becomes one row.
@@ -129,7 +137,7 @@ Keyboard JSON stored on each notification:
 [[{"text": "🛒 Buy now", "callback_data": "buy_service_step_1:3:0"}],
  [{"text": "Menu", "callback_data": "main_menu:"}]]
 ```
-The builder needs to confirm what `account_id` the bot expects in `buy_service_step_1` for a new purchase (as opposed to a recharge) by reading `BotUserKeyboard`, and use that.
+`account_id=0` means a new purchase in `buy_service_step_1`. That handler gets the photo fallback described in section 0. Segment time comparisons use `datetime.utcnow()`, which matches how `expired_at` is written. Check this against `account_jobs` when building.
 
 ## 9. Panel (`panel/src/pages/campaigns/`)
 
@@ -154,7 +162,8 @@ Backend unittest, following `tests/topup_db.py`:
 - Create: the row count matches the preview count, `{first_name}` is escaped, and an empty segment returns 400.
 - Cancel only touches `pending` rows.
 - The keyboard reader handles both the flat format and the rows format.
-- The job marks a row `failed` when the helper returns `False`.
+- The job marks a row `failed` on a failed result, leaves it `pending` on retry, and skips rows canceled after they were loaded.
+- The `buy_service_step_1` photo fallback sends a new message instead of editing.
 
 `notification.keyboard` is JSONB, which SQLite can't create. Either add a test-only `@compiles(JSONB, "sqlite")` that renders it as `JSON`, or define the column as `JSON().with_variant(JSONB, "postgresql")`. The second needs no migration, because the PostgreSQL type doesn't change. The builder picks one. The new `campaign.keyboard` should use the variant form.
 
