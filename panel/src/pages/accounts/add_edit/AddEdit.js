@@ -1,12 +1,19 @@
-import { AllInclusiveOutlined } from '@mui/icons-material';
-import { Box, DialogActions, Grid, Typography } from '@mui/material';
-import { styled } from '@mui/material/styles';
+import { ExpandMore } from '@mui/icons-material';
+import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
+  Box,
+  DialogActions,
+  Grid,
+  InputAdornment,
+  Typography
+} from '@mui/material';
 import Button from 'components/button';
 import Chip from 'components/chip';
-import SelectBadge from 'components/formik/badge';
 import Date from 'components/formik/date_picker';
 import Select from 'components/formik/select';
-import Slider from 'components/formik/slider';
+import Switch from 'components/formik/switch';
 import TextField from 'components/formik/textfield';
 import HttpService from 'components/httpService';
 import api from 'components/httpService/api';
@@ -21,10 +28,6 @@ import { memo, useEffect, useMemo, useState } from 'react';
 import { convertToByte, emailGenerator, getDayPersian, getExpireTime, uuidGenerator } from 'utils';
 import * as yup from 'yup';
 import useHostZones from '../../../hooks/useHostZones';
-
-const Input = styled(TextField)`
-  width: 75px;
-`;
 
 const validationSchema = yup.object({
   user_id: yup.number().typeError('Choose a user').required('Choose a user'),
@@ -61,11 +64,17 @@ const presets = [
   { day: 180, name: '6 Months' }
 ];
 
+const dataPresets = [10, 30, 50, 100];
+
 const editWarning = "Changing this breaks the customer's current subscription link";
 
-function valueLabelFormat(value) {
-  return `${value} GB`;
-}
+const sectionTitle = (text) => (
+  <Grid item xs={12}>
+    <Typography variant="overline" color="text.secondary" component="div">
+      {text}
+    </Typography>
+  </Grid>
+);
 
 const AddEdit = (props) => {
   const { refrence, initial, createRow, editRow } = props;
@@ -153,111 +162,57 @@ const AddEdit = (props) => {
         const jalaliExpiry = expiry.isValid()
           ? getDayPersian(expiry.format('YYYY-MM-D HH:mm'))
           : null;
+        const daysLeft = expiry.diff(dayjs(), 'day');
+        const expiryCaption = !expiry.isValid()
+          ? 'Never'
+          : daysLeft < 0
+            ? 'Expired'
+            : `Expires in ${daysLeft} days · ${jalaliExpiry} (${expiry.format('YYYY-MM-DD')})`;
 
         return (
           // noValidate: yup owns the messages, not the browser's native bubbles.
           <Form noValidate>
-            {!!values.user_id && (
-              <UserInfo user={user} isLoading={isLoading}>
-                <Box display={'flex'} alignItems={'center'}>
-                  <Typography variant="h6" component={'div'}>
-                    {jalaliExpiry
-                      ? `Expires: ${jalaliExpiry} (${expiry.format('YYYY-MM-DD')})`
-                      : 'Expires: never'}
-                  </Typography>
-                  {!jalaliExpiry && <AllInclusiveOutlined fontSize="large" sx={{ ml: 1 }} />}
-                </Box>
-              </UserInfo>
-            )}
+            {!!values.user_id && <UserInfo user={user} isLoading={isLoading} />}
             <Grid container spacing={2} justifyContent={'center'}>
+              <Grid item xs={12}>
+                <Switch name="enable" label="Active" />
+              </Grid>
               {!initial?.user_id ? (
                 <Grid item xs={12}>
-                  <UserSelect name="user_id" label="Users" />
+                  <UserSelect name="user_id" label="Customer" />
                 </Grid>
               ) : null}
 
-              <Grid item xs={12}>
-                <Select
-                  name="host_zone_id"
-                  label="Host Zone"
-                  labelName={'name'}
-                  options={hostZones}
-                  isLoading={isLoadingHostZones}
-                  required
-                />
-              </Grid>
-              <Grid item xs={12}>
-                <SelectBadge
-                  label={'Status'}
-                  name="enable"
-                  options={[
-                    { id: true, name: 'Enable' },
-                    { id: false, name: 'Disable' }
-                  ]}
-                />
-              </Grid>
+              {sectionTitle('Plan')}
               <Grid item xs={12}>
                 <TextField
-                  name="uuid"
-                  label="UUID"
-                  required
-                  helperText={isEdit ? editWarning : undefined}
-                />
-              </Grid>
-              <Grid item xs={12}>
-                <TextField name="user_title" label="User Title" />
-              </Grid>
-              <Grid item xs={12}>
-                <TextField name="service_title" label="Service Title" />
-              </Grid>
-              <Grid item xs={12}>
-                <TextField
-                  name="ip_limit"
-                  label="IP Limit"
-                  required
+                  name="data_limit"
+                  label="Data limit"
+                  type="number"
                   helperText="0 = unlimited"
-                  inputProps={{ type: 'number', min: 0, step: 1 }}
+                  inputProps={{ min: 0, step: 1 }}
+                  InputProps={{
+                    endAdornment: <InputAdornment position="end">GB</InputAdornment>
+                  }}
                 />
-              </Grid>
-              <Grid item xs={12}>
-                <TextField
-                  name="email"
-                  label="Client ID (email)"
-                  required
-                  helperText={isEdit ? editWarning : undefined}
-                />
-              </Grid>
-              <Grid item xs={12}>
-                <Grid container spacing={2} alignItems="center">
-                  <Grid item>
-                    <Input
-                      fullWidth={false}
-                      size="small"
-                      name={'data_limit'}
-                      inputProps={{
-                        step: 1,
-                        min: 0,
-                        max: 500,
-                        type: 'number',
-                        'aria-label': 'Data limit (GB)'
-                      }}
+                <Box display="flex" flexWrap="wrap">
+                  {dataPresets.map((gb) => (
+                    <Chip
+                      key={gb}
+                      label={`${gb} GB`}
+                      aria-pressed={Number(values.data_limit) === gb}
+                      variant={Number(values.data_limit) === gb ? 'filled' : 'outlined'}
+                      onClick={() => setFieldValue('data_limit', gb)}
                     />
-                  </Grid>
-                  <Grid item xs>
-                    <Slider
-                      name={'data_limit'}
-                      label="Data limit (GB, 0 = unlimited)"
-                      min={0}
-                      max={500}
-                      step={1}
-                      getAriaValueText={valueLabelFormat}
-                      valueLabelFormat={valueLabelFormat}
-                      valueLabelDisplay="auto"
-                    />
-                  </Grid>
-                </Grid>
+                  ))}
+                  <Chip
+                    label="Unlimited"
+                    aria-pressed={Number(values.data_limit) === 0}
+                    variant={Number(values.data_limit) === 0 ? 'filled' : 'outlined'}
+                    onClick={() => setFieldValue('data_limit', 0)}
+                  />
+                </Box>
               </Grid>
-
               <Grid item xs={12}>
                 <Date
                   name="expired_at"
@@ -271,7 +226,7 @@ const AddEdit = (props) => {
                     return (
                       <Chip
                         key={day}
-                        label={name}
+                        label={extendsCurrent ? `+${name}` : name}
                         aria-pressed={active}
                         variant={active ? 'filled' : 'outlined'}
                         onClick={() => setFieldValue('expired_at', target)}
@@ -279,11 +234,76 @@ const AddEdit = (props) => {
                     );
                   })}
                 </Box>
-                {extendsCurrent && (
-                  <Typography variant="caption" color="text.secondary" component="p">
-                    Presets add time to the current expiry date.
-                  </Typography>
-                )}
+                <Typography variant="caption" color="text.secondary" component="p">
+                  {expiryCaption}
+                </Typography>
+              </Grid>
+              <Grid item xs={12}>
+                <Box display="flex" alignItems="flex-start">
+                  <Box flex={1}>
+                    <TextField
+                      name="ip_limit"
+                      label="IP Limit"
+                      required
+                      helperText="0 = unlimited"
+                      inputProps={{ type: 'number', min: 0, step: 1 }}
+                    />
+                  </Box>
+                  <Chip
+                    label="Unlimited"
+                    aria-pressed={Number(values.ip_limit) === 0}
+                    variant={Number(values.ip_limit) === 0 ? 'filled' : 'outlined'}
+                    onClick={() => setFieldValue('ip_limit', 0)}
+                  />
+                </Box>
+              </Grid>
+              <Grid item xs={12}>
+                <Select
+                  name="host_zone_id"
+                  label="Host Zone"
+                  labelName={'name'}
+                  options={hostZones}
+                  isLoading={isLoadingHostZones}
+                  required
+                />
+              </Grid>
+
+              {sectionTitle('Labels')}
+              <Grid item xs={12} sm={6}>
+                <TextField name="user_title" label="User Title" />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <TextField name="service_title" label="Service Title" />
+              </Grid>
+
+              <Grid item xs={12}>
+                <Accordion defaultExpanded={!isEdit} disableGutters variant="outlined">
+                  <AccordionSummary expandIcon={<ExpandMore />}>
+                    <Typography variant="overline" color="text.secondary">
+                      Advanced: connection IDs
+                    </Typography>
+                  </AccordionSummary>
+                  <AccordionDetails>
+                    <Grid container spacing={2}>
+                      <Grid item xs={12}>
+                        <TextField
+                          name="uuid"
+                          label="UUID"
+                          required
+                          helperText={isEdit ? editWarning : undefined}
+                        />
+                      </Grid>
+                      <Grid item xs={12}>
+                        <TextField
+                          name="email"
+                          label="Client ID (email)"
+                          required
+                          helperText={isEdit ? editWarning : undefined}
+                        />
+                      </Grid>
+                    </Grid>
+                  </AccordionDetails>
+                </Accordion>
               </Grid>
             </Grid>
 

@@ -172,9 +172,13 @@ const CustomGrid = forwardRef(
 
       return (
         <Progress
-          secondaryLabel={`${convertByteToInt(row[value[0]]).toFixed(
-            2
-          )}/${convertByteToInt(row[value[2]]).toFixed(0)} GB (${row[value[1]].toFixed(0)}%)`}
+          secondaryLabel={
+            row[value[2]]
+              ? `${convertByteToInt(row[value[0]]).toFixed(
+                  2
+                )}/${convertByteToInt(row[value[2]]).toFixed(0)} GB (${(row[value[1]] ?? 0).toFixed(0)}%)`
+              : `${convertByteToInt(row[value[0]]).toFixed(2)} GB · Unlimited`
+          }
           value={row[value[1]]}
         />
       );

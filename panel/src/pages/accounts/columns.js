@@ -16,7 +16,7 @@ const columns = [
     width: 250
   },
   {
-    headerName: 'Usage',
+    headerName: 'Time left',
     field: 'expired_at',
     renderCell: 'progressDay',
     width: 200
@@ -25,7 +25,7 @@ const columns = [
     headerName: 'Status',
     field: 'enable',
     renderCell: 'status',
-    width: 50
+    width: 90
   },
   {
     headerName: 'Modified',
