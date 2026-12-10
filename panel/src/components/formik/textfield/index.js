@@ -84,7 +84,7 @@ const TextField = ({ id, name, price, helperText, helperTooltip, defaultValue, .
           </Tooltip>
         ) : null
       }}
-      InputLabelProps={{ shrink: field.value }}
+      InputLabelProps={{ shrink: field.value != null && field.value !== '' }}
       {...field}
       {...otherProps}
       {...configInput}
