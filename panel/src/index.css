@@ -1,0 +1,290 @@
+@font-face {
+  font-family: public-sans;
+  src: url('./assets/fonts/ijwRs572Xtc6ZYQws9YVwnNGfJ4.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: public-sans-bold;
+  font-weight: 600;
+  src: url('./assets/fonts/ijwRs572Xtc6ZYQws9YVwnNGfJ4.woff2') format('woff2');
+}
+
+html {
+  /* fontsize 10px =62.5 */
+  font-size: 62.5%;
+  height: 100%;
+}
+
+body {
+  margin: 0;
+}
+
+body,
+.App,
+#root,
+main {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  position: relative;
+}
+
+.content {
+  height: 100%;
+  overflow-y: auto;
+}
+
+a {
+  color: inherit;
+  text-decoration: none !important;
+}
+
+.login {
+  height: 100%;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  overflow-y: auto;
+  background: radial-gradient(
+      ellipse 70% 50% at 50% 0%,
+      rgba(118, 53, 220, 0.28),
+      transparent 70%
+    ),
+    #15111f;
+}
+
+.login,
+.login__panel,
+.login__card {
+  box-sizing: border-box;
+}
+
+.login__panel {
+  width: 100%;
+  max-width: 400px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.login__logo {
+  display: block;
+  border-radius: 16px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px -8px rgba(0, 0, 0, 0.6);
+}
+
+.login__card {
+  width: 100%;
+  padding: 32px 28px 28px;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(10, 6, 20, 0.2), 0 24px 48px -12px rgba(10, 6, 20, 0.55);
+}
+
+.login__title.MuiTypography-root {
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 700;
+  color: #1c1530;
+  margin: 0 0 6px;
+}
+
+.login__hint.MuiTypography-root {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #5b5670;
+  margin: 0 0 24px;
+}
+
+.login .MuiInputBase-root,
+.login .MuiInputLabel-root {
+  font-size: 15px;
+}
+
+.login ::selection {
+  background: rgba(118, 53, 220, 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login .fade-in {
+    animation: none;
+  }
+}
+
+.glass {
+  background: rgba(255, 255, 255, 0.85) !important;
+  box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  border-radius: 10px !important;
+}
+
+/* Animation */
+.fade-in {
+  -webkit-animation: fade-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fade-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@-webkit-keyframes fade-in {
+  0% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes fade-in {
+  0% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+.fade-out {
+  -webkit-animation: fade-out 1s ease-out both;
+  animation: fade-out 1s ease-out both;
+}
+
+@-webkit-keyframes fade-out {
+  0% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  0% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Badge Style */
+.badge {
+  color: black;
+  border-radius: 8px;
+  padding: 10px 5px;
+  font-size: 1.2rem;
+  width: 99%;
+  border: none;
+  margin: 5px 1px;
+  background-color: #f6f6f6;
+  font-family: public-sans-bold;
+  cursor: pointer;
+}
+
+.badge--secondary {
+  color: var(--elora-ink);
+  border-radius: 8px;
+  text-align: center;
+  padding: 10px 5px;
+  font-size: 1.2rem;
+  width: 99%;
+  border: none;
+  margin: 5px 1px;
+  background-color: var(--elora-subtle);
+  font-family: public-sans-bold;
+  cursor: pointer;
+}
+
+/* Touch screens: pills grow to a 44px target; mouse users keep the compact row. */
+@media (pointer: coarse) {
+  .badge--secondary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+  }
+}
+
+.badge--secondary:focus-visible {
+  outline: 2px solid var(--elora-primary);
+  outline-offset: 2px;
+}
+
+.badge--secondary-active-disabled {
+  color: white;
+  background-color: var(--elora-primary);
+  border: none;
+}
+
+.badge--secondary-active {
+  color: white;
+  background-color: var(--elora-primary);
+  border: none;
+  -webkit-transition: background 300ms;
+  -moz-transition: background 300ms;
+  -o-transition: background 300ms;
+  transition: background 300ms;
+}
+
+/* The chart scrolls inside its card on narrow screens. The minimum width sits on the chart, not
+   on this scroll box, so the box can shrink and the page itself never scrolls sideways. */
+#chart {
+  overflow-y: hidden;
+  overflow-x: auto;
+}
+
+#chart > div {
+  min-width: 600px;
+}
+
+.Toastify__toast {
+  border-radius: 10px !important;
+  margin: 10px;
+}
+
+#my-node {
+  margin: 1rem;
+}
+.table-print {
+  background-color: #fff;
+  text-align: right;
+  padding: 5px;
+  width: 100%;
+}
+
+.table-print tr > th {
+  padding: 5px;
+  background-color: #f6f6f6;
+  font-size: 15px;
+}
+
+.table-print tr > td {
+  padding: 5px;
+}
+
+.table-print tr > td:first {
+  padding: 5px;
+}
+
+.success {
+  color: rgb(17, 141, 87);
+  background-color: rgba(34, 197, 94, 0.16);
+}
+
+.danger {
+  background: rgba(255, 86, 48, 0.16);
+  color: rgb(183, 29, 24);
+}
+
+.total {
+  background: rgba(0, 184, 217, 0.16);
+  color: rgb(0, 108, 156);
+}

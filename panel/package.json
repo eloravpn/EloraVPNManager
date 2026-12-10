@@ -1,0 +1,79 @@
+{
+  "name": "elora-vpn-panel",
+  "version": "0.1.0",
+  "homepage": "/static/",
+  "private": true,
+  "dependencies": {
+    "@emotion/react": "^11.9.0",
+    "@emotion/styled": "^11.8.1",
+    "@mui/icons-material": "^5.6.2",
+    "@mui/lab": "^5.0.0-alpha.79",
+    "@mui/material": "^5.6.3",
+    "@mui/styles": "^5.6.2",
+    "@mui/x-data-grid": "6.19.6",
+    "@mui/x-date-pickers": "^6.14.0",
+    "@testing-library/jest-dom": "6.4.2",
+    "@testing-library/react": "14.2.1",
+    "@testing-library/user-event": "^14.1.1",
+    "apexcharts": "3.46.0",
+    "axios": "1.6.7",
+    "dayjs": "^1.11.10",
+    "formik": "^2.2.9",
+    "html2canvas": "^1.4.1",
+    "jss-rtl": "^0.3.0",
+    "lodash": "^4.17.21",
+    "moment-jalaali": "0.10.0",
+    "prop-types": "^15.8.1",
+    "react": "^18.1.0",
+    "react-apexcharts": "^1.4.0",
+    "react-dom": "^18.1.0",
+    "react-hot-toast": "^2.4.1",
+    "react-number-format": "^5.3.1",
+    "react-redux": "^8.0.1",
+    "react-router-dom": "6.22.2",
+    "react-scripts": "^5.0.1",
+    "react-toastify": "10.0.4",
+    "redux": "^4.2.1",
+    "redux-thunk": "^2.4.1",
+    "styled-components": "6.1.0",
+    "stylis": "^4.1.0",
+    "web-vitals": "3.5.0",
+    "yup": "^0.32.11"
+  },
+  "scripts": {
+    "start": "react-scripts start",
+    "build": "react-scripts build",
+    "test": "react-scripts test",
+    "eject": "react-scripts eject",
+    "lint": "eslint .",
+    "lint:fix": "eslint --fix",
+    "format": "prettier --write './**/*.{js,jsx,ts,tsx,css,md,json}' --config ./.prettierrc"
+  },
+  "eslintConfig": {
+    "extends": [
+      "react-app",
+      "react-app/jest"
+    ]
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  },
+  "devDependencies": {
+    "@babel/plugin-proposal-private-property-in-object": "^7.21.11",
+    "babel-eslint": "^10.1.0",
+    "eslint": "^8.50.0",
+    "eslint-config-prettier": "^9.0.0",
+    "eslint-plugin-prettier": "^5.0.0",
+    "eslint-plugin-react": "^7.33.2",
+    "prettier": "^3.0.3"
+  }
+}

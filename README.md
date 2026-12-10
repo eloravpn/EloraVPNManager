@@ -629,6 +629,17 @@ The environment varaibles is SUDO_USERNAME and SUDO_PASSWORD
 Follow the Readme in [Elora VPN Manager Panel](https://github.com/eloravpn/EloraVPNManagerPanel)
 
 
+## 🧑‍💻 Repository Layout
+
+The backend and the web panel live in this one repository:
+
+- `src/`, `tests/`: Python backend (FastAPI)
+- `panel/`: React web panel (formerly `eloravpn/EloraVPNManagerPanel`, imported with its history)
+
+Each release builds the panel from the same commit and ships it inside `elora-vpn-backend.zip`, so a version tag always means a matching backend and panel.
+
+Run the panel locally with `cd panel && yarn install && yarn start` (it expects the backend on `http://localhost:8000`).
+
 ## 📝 License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.

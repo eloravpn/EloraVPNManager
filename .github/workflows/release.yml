@@ -13,6 +13,9 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          # Full history and tags, so the changelog can find the previous tag.
+          fetch-depth: 0
 
       - name: Generate changelog
         id: changelog
@@ -59,19 +62,26 @@ jobs:
           echo "changelog<<EOF" >> $GITHUB_ENV
           echo "$CHANGELOG_CONTENT" >> $GITHUB_ENV
           echo "EOF" >> $GITHUB_ENV
-      # Download Latest Frontend Build
-      - name: Download frontend release
+      # Build the panel from this same commit, so every release ships a matching UI.
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'yarn'
+          cache-dependency-path: panel/yarn.lock
+
+      - name: Build panel
+        working-directory: panel
         run: |
-          # Get latest release info from the frontend repository
-          LATEST_RELEASE=$(curl -s https://api.github.com/repos/eloravpn/EloraVPNManagerPanel/releases/latest)
-          DOWNLOAD_URL=$(echo $LATEST_RELEASE | jq -r '.assets[0].browser_download_url')
-          
-          # Download the frontend build
-          curl -L -o frontend.zip "$DOWNLOAD_URL"
-          
-          # Create static directory and extract frontend files
+          yarn install --frozen-lockfile
+          yarn build
+        env:
+          CI: true
+
+      - name: Copy panel build to static/
+        run: |
           mkdir -p static
-          unzip frontend.zip -d static/
+          cp -r panel/build/. static/
 
       # Create archive
       - name: Create archive
@@ -96,7 +106,7 @@ jobs:
           gh release edit ${{ github.event.release.tag_name }} --notes "$(cat << 'EOT'
           Release ${{ github.event.release.tag_name }} of Elora VPN Manager Backend
           
-          ${{ env.CHANGELOG }}
+          ${{ env.changelog }}
 
           ### Quick Installation
           
