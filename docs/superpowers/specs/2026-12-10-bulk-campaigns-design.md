@@ -125,6 +125,7 @@ N is an integer from 1 to 365, required only for the segments marked yes. All ru
 - `POST /campaigns/` `{name, segment, segment_days, message, keyboard, photo_url}`: in **one transaction**, it creates the campaign row and one notification per matching user. Each notification has `type=general`, `status=pending`, `approve=True`, `send_to_admin=False`, `level=0`, and `campaign_id` set. The message has `{first_name}` replaced with `html.escape(first_name or "")` using `str.replace`, not `.format`, because messages may contain braces. If the segment is empty it returns 400 and creates nothing.
 - `GET /campaigns/?offset&limit`: a list of campaigns, newest first, each with `{sent, pending, failed, canceled}` counts from one group-by query.
 - `GET /campaigns/{id}`: one campaign with its counts.
+- `GET /notifications/` gains an optional `campaign_id` filter, used by the list's failed-count link (U10).
 - `POST /campaigns/{id}/cancel`: sets that campaign's `pending` notifications to `canceled` and the campaign to `canceled`. Calling it twice is harmless.
 
 **Validation (Pydantic):**
@@ -141,8 +142,8 @@ Keyboard JSON stored on each notification:
 
 ## 9. Panel (`panel/src/pages/campaigns/`)
 
-- **Menu entry "Campaigns"** and a route. The list page shows name, segment, created date, total, sent, pending, failed, and status, with a Cancel action while there are pending rows. The Notifications page's bulk-send button opens the new dialog instead of `BulkSend`.
-- **New campaign dialog** (layout as sketched in the conversation):
+- **Menu entry "Campaigns"** and a route. The list page shows name, segment, created date, total, sent, pending, failed, and status, with a Cancel action while there are pending rows. The Notifications page's bulk-send button goes to `/campaigns/new` instead of opening `BulkSend`.
+- **New campaign page** at `/campaigns/new`, a full page rather than a dialog (see section 12, U2). Layout as sketched in the conversation:
   - Fields: name, segment select, N (shown only for segments that take it), and a live "→ X users" count. The count is debounced and calls `preview_count`.
   - Photo URL.
   - **Editor:** a textarea with a toolbar for B, I, U, S, spoiler, code, quote, and link. Each button wraps the selection in the matching tag; link asks for the URL. An "Insert {first_name}" button adds the placeholder. The counter shows visible characters against 4096 (or 1024 with a photo).
@@ -174,6 +175,78 @@ Panel: `CI=true yarn build` passes, plus a unit test for the preview sanitizer (
 - File and component split inside `pages/campaigns/`, styling (match the recent accounts-page redesign), and the debounce timing.
 - Whether `completed` is computed when reading or stored by the job.
 - The JSONB-on-SQLite approach for tests (section 10).
-- Persian or English labels in the panel: follow what the other pages use.
+- Panel labels are in English (PRODUCT.md principle 4). Message content and button text are whatever the admin types, usually Persian (see U1).
+
+## 12. UI/UX review
+
+**Surface mode:** Operate. An admin finishing a task matters more than visual flair. Reuse the panel's existing vocabulary: `components/modal`, `tabs`, `chip`, `toast`, `alert/Danger`, `grid_data` (`GridDesktop` / `GridMobileV2/V3`), Formik fields, `separateNum`, and `getDayPersian`. No new visual language, and no new dependencies. These findings change section 9, ranked by impact. All of them are my calls.
+
+**U1. The editor must handle right-to-left text (blocker).** Promos are written in Persian, like all the bot's own copy, but the panel is English and left-to-right. A left-to-right textarea with Persian text puts punctuation and emoji in the wrong place and makes the caret jump around.
+- Put `dir="auto"` on the message textarea, the preview bubble, and every button-text field.
+- Align the preview bubble's text to the start edge, so it is right-aligned for Persian.
+- The toolbar still wraps the selection. Selection offsets work the same in both directions, so nothing changes there.
+
+**U2. Don't lose a drafted campaign.** The house `Modal` closes on Escape and on its close button, with no check. Writing a promo takes minutes, so one stray key would wipe it. Make the composer a page (`/campaigns/new`).
+- Use a `beforeunload` guard, plus a leave confirmation while the Formik form is dirty.
+- A page also gives "Duplicate" (U9) a URL to open, and gives mobile the whole screen.
+
+**U3. Editor and preview are side by side only on wide screens.** At `md` and up, use two columns: write, then preview. Below `md`, use `components/tabs` with **Write | Preview** above the counter, so phones (PRODUCT.md principle 3) get a full-width editor rather than two cramped columns. Segment, name, and photo stack above the editor at every width.
+
+**U4. The Send confirmation restates everything that matters** (principle 2, "explicit before commit"). Use the `alert/Danger` pattern, and include:
+- Campaign name
+- Segment in plain words, e.g. "Expired in the last 30 days"
+- Recipient count, **fetched again when the dialog opens** so it isn't the debounced number from earlier
+- Photo yes/no
+- Button count
+- Estimated delivery time, worked out as `count ÷ 60` per minute and shown as "about 1 h 25 min"
+- A notice when no test was sent since the last edit: "Not tested since your last change"
+
+The primary button reads "Send to 1,284 users", not "Confirm".
+
+**U5. States for the recipient count.** The count chip has four states:
+- Loading: a skeleton chip.
+- Error: "Couldn't count, retry".
+- Zero: "No users match", and Send is disabled.
+- Ready: "1,284 users", formatted with `separateNum`.
+
+While N is being edited, the old number is dimmed until the new one arrives, so a stale count never looks current.
+
+**U6. Test send gives clear feedback.**
+- Success shows a toast: "Sent to the admin chat".
+- A Telegram error appears inline under the editor (not only as a toast), with Telegram's text unchanged. For example, "can't parse entities" tells the admin the HTML is broken.
+- The button shows a loading state and can't be double-clicked.
+
+**U7. The button builder shows the facts the promo depends on.**
+- The "Buy service ▾" options show name, price, and discount, e.g. "3-month 100GB, 20% off, 400,000". That way the admin can check that the price in the message matches what the bot will charge. Only enabled services are listed.
+- Disable "+ Button" at 8 per row and "+ Row" at 100 buttons in total, with the reason in a tooltip.
+- Reorder with move up/down icon buttons that have `aria-label`s ("Move row 2 up"). No drag-and-drop dependency.
+- A row that becomes empty is removed.
+- The preview shows rows exactly as Telegram lays them out: equal-width buttons per row.
+
+**U8. Toolbar accessibility and speed.**
+- The toolbar uses `role="toolbar"`. Every icon button has an `aria-label` and a tooltip with its shortcut.
+- Ctrl/Cmd+B, I, and U work inside the textarea.
+- "Link" opens a small popover with a URL field, checked for http, https, and tg.
+- The counter turns to a warning color at 90% of the limit and an error color above it, and Send is disabled while over. The counter is announced through `aria-live="polite"` only when crossing those thresholds, not on every keystroke.
+
+**U9. Duplicate a campaign.** Add a "Duplicate" row action on the campaign list. It opens `/campaigns/new` prefilled with the name plus " (copy)", the segment, N, the message, the photo, and the buttons. Repeat promos are the common case, and the campaign row already stores all of it, so this needs no backend change.
+
+**U10. Campaign list details.**
+- Show dates as Tehran time, Jalali first (`getDayPersian`), with Gregorian in the tooltip, matching the other grids.
+- Show progress as a thin bar plus "sent / total", with failed shown in the error color.
+- Status uses the existing `chip` component: sending, completed, or canceled.
+- The failed count links to the Notifications page filtered to that campaign. This needs one small backend change: a `campaign_id` filter on `GET /notifications/`.
+- While a campaign on screen is sending, refresh every 30 seconds. Otherwise refresh only on demand.
+- Empty state: one line on what a campaign is, and a "New campaign" button.
+- On mobile, use the `GridMobileV3` card layout, like the other pages.
+
+**U11. Make Cancel's consequences clear.** The confirmation reads: "1,040 pending messages will not be sent. 244 already delivered can't be recalled." The Cancel action is hidden once nothing is pending.
+
+**U12. Be honest about the preview and the name.**
+- Under the bubble, show one line: "Approximate. Use Send test to see the real message."
+- Show `{first_name}` as "Ali" by default, with a toggle to "no name", so the admin can see how the text reads when the name is empty ("سلام ،" vs. "سلام علی،").
+- If the photo URL fails to load in the preview, show an inline error. Telegram fetches the URL itself, so a broken link would fail for every recipient.
+
+**What I didn't flag:** visual styling (it inherits the accounts-page redesign), motion (only the standard MUI transitions), and onboarding beyond the empty state.
 
 **Review:** this touches Telegram sending, so a security review (`backend-design:security-reviewer`) is needed before merge, per CLAUDE.md.
