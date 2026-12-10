@@ -254,6 +254,7 @@ const GridMobile = forwardRef((props, ref) => {
   }, []);
 
   const handleProgressDay = useCallback(({ row }) => {
+    if (!row.expired_at) return <Progress firstLabel="" secondaryLabel="Never" value={0} />;
     var now = dayjs();
     var start = dayjs(row.modified_at);
     var end = dayjs(row.expired_at);

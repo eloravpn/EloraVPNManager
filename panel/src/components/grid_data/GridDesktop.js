@@ -298,6 +298,7 @@ const CustomGrid = forwardRef(
     }, []);
 
     const handleProgressDay = useCallback(({ row }, field) => {
+      if (!row.expired_at) return <Progress firstLabel="" secondaryLabel="Never" value={0} />;
       var now = dayjs();
       var start = dayjs(row.start_at || row.modified_at);
       var end = dayjs(row.expired_at);
