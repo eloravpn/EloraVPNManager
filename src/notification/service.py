@@ -24,6 +24,7 @@ NotificationSortingOptions = Enum(
         "-created": Notification.created_at.desc(),
         "modified": Notification.modified_at.asc(),
         "-modified": Notification.modified_at.desc(),
+        "system_first": Notification.campaign_id.isnot(None).asc(),
         "type": Notification.type.asc(),
         "-type": Notification.type.desc(),
         "engine": Notification.engine.asc(),

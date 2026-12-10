@@ -141,72 +141,99 @@ def process_pending_notifications():
             limit=config.SEND_PENDING_NOTIFICATION_LIMIT,
             status=NotificationStatus.pending,
             approve=1,
-            sort=[NotificationSortingOptions["modified"]],
+            sort=[
+                NotificationSortingOptions["system_first"],
+                NotificationSortingOptions["modified"],
+            ],
         )
 
         for db_notification in notifications:
-            if db_notification.user_id:
-                db_user = get_user(db=db, user_id=db_notification.user_id)
+            try:
+                # a campaign can be canceled while this batch is loading
+                db.refresh(db_notification)
+                if db_notification.status != NotificationStatus.pending:
+                    continue
 
-                try:
-                    admin_message = messages.ADMIN_NOTIFICATION.format(
-                        type=db_notification.type.value,
-                        user_detail=f"{db_user.telegram_profile_full}",
-                        message=db_notification.message,
-                    )
-
-                    update_status(
-                        db=db,
-                        db_notification=db_notification,
-                        status=NotificationStatus.sent,
-                        approve=True,
-                    )
-
-                    if db_notification.send_to_admin:
-                        utils.send_message_to_admin(
-                            message=admin_message,
-                            parse_mode="html",
-                            disable_notification=True,
-                        )
-                    keyboard = None
-
-                    if db_notification.keyboard is not None:
-                        keyboard = KeyboardFactory.from_json_string(
-                            db_notification.keyboard
-                        )
-
-                    if db_notification.photo_url:
-                        utils.send_photo_to_user(
-                            chat_id=db_user.telegram_chat_id,
-                            caption=db_notification.message,
-                            photo_url=db_notification.photo_url,
-                            parse_mode="html",
-                            keyboard=(
-                                BotUserKeyboard.main_menu()
-                                if keyboard is None
-                                else keyboard
-                            ),
-                        )
-                    else:
-                        utils.send_message_to_user(
-                            chat_id=db_user.telegram_chat_id,
-                            message=db_notification.message,
-                            parse_mode="html",
-                            keyboard=(
-                                BotUserKeyboard.main_menu()
-                                if keyboard is None
-                                else keyboard
-                            ),
-                        )
-
-                except Exception as error:
-                    logging.error(error)
+                db_user = (
+                    get_user(db=db, user_id=db_notification.user_id)
+                    if db_notification.user_id
+                    else None
+                )
+                if db_user is None or not db_user.telegram_chat_id:
                     update_status(
                         db=db,
                         db_notification=db_notification,
                         status=NotificationStatus.failed,
                         approve=True,
                     )
+                    continue
+
+                keyboard = KeyboardFactory.from_json_string(db_notification.keyboard)
+                reply_markup = (
+                    BotUserKeyboard.main_menu() if keyboard is None else keyboard
+                )
+
+                if db_notification.photo_url:
+                    result = utils.send_photo_to_user(
+                        chat_id=db_user.telegram_chat_id,
+                        caption=db_notification.message,
+                        photo_url=db_notification.photo_url,
+                        parse_mode="html",
+                        keyboard=reply_markup,
+                    )
+                else:
+                    result = utils.send_message_to_user(
+                        chat_id=db_user.telegram_chat_id,
+                        message=db_notification.message,
+                        parse_mode="html",
+                        keyboard=reply_markup,
+                    )
+
+                if result == utils.SEND_RETRY:
+                    # rate limited: leave the rest pending for the next run
+                    break
+
+                if result == utils.SEND_FAILED:
+                    update_status(
+                        db=db,
+                        db_notification=db_notification,
+                        status=NotificationStatus.failed,
+                        approve=True,
+                    )
+                    continue
+
+                update_status(
+                    db=db,
+                    db_notification=db_notification,
+                    status=NotificationStatus.sent,
+                    approve=True,
+                )
+
+                if db_notification.send_to_admin:
+                    try:
+                        # built here: telegram_profile_full fails for users with no first_name
+                        admin_message = messages.ADMIN_NOTIFICATION.format(
+                            type=db_notification.type.value,
+                            user_detail=f"{db_user.telegram_profile_full}",
+                            message=db_notification.message,
+                        )
+                        utils.send_message_to_admin(
+                            message=admin_message,
+                            parse_mode="html",
+                            disable_notification=True,
+                        )
+                    except Exception as error:
+                        # the user already got the message; never flip the row
+                        logging.error(error)
+
+            except Exception as error:
+                logging.error(error)
+                update_status(
+                    db=db,
+                    db_notification=db_notification,
+                    status=NotificationStatus.failed,
+                    approve=True,
+                )
 
 
 def expire_time_notification_job():

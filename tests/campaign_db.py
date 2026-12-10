@@ -5,6 +5,7 @@ below renders JSONB as JSON for SQLite only; PostgreSQL is unchanged.
 """
 
 from sqlalchemy import create_engine
+from sqlalchemy.pool import StaticPool
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.dialects.postgresql import JSONB
 
@@ -22,7 +23,13 @@ def _jsonb_as_json(type_, compiler, **kw):
 
 
 def make_engine(extra_tables=()):
-    engine = create_engine("sqlite:///:memory:")
+    # StaticPool + one shared connection lets a second session see writes
+    # made by the first (the cancel-mid-batch test relies on this).
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
     tables = [
         user_models.User.__table__,
         account_models.Account.__table__,

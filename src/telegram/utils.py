@@ -4,6 +4,7 @@ import string
 from typing import List
 
 import humanize as humanize
+import requests
 import pytz
 from persiantools.jdatetime import JalaliDateTime
 from telebot import types
@@ -76,6 +77,23 @@ def service_detail(account):
     return service_name
 
 
+SEND_OK = "ok"
+SEND_RETRY = "retry"
+SEND_FAILED = "failed"
+
+
+def _send_result(error: Exception) -> str:
+    """Map a Telegram send error to a delivery result for the job."""
+    logger.error(error)
+    if isinstance(error, ApiTelegramException):
+        return SEND_RETRY if error.error_code == 429 else SEND_FAILED
+    if isinstance(
+        error, (requests.exceptions.ConnectionError, requests.exceptions.Timeout)
+    ):
+        return SEND_RETRY
+    return SEND_FAILED
+
+
 def send_message_to_user(
     message: str,
     parse_mode="html",
@@ -83,17 +101,19 @@ def send_message_to_user(
     disable_notification: bot = False,
     chat_id=int,
 ):
-    if bot and TELEGRAM_ADMIN_ID:
-        try:
-            bot.send_message(
-                chat_id=chat_id,
-                text=message,
-                parse_mode=parse_mode,
-                reply_markup=keyboard,
-                disable_notification=disable_notification,
-            )
-        except ApiTelegramException as e:
-            logger.error(e)
+    if not (bot and TELEGRAM_ADMIN_ID):
+        return SEND_FAILED
+    try:
+        bot.send_message(
+            chat_id=chat_id,
+            text=message,
+            parse_mode=parse_mode,
+            reply_markup=keyboard,
+            disable_notification=disable_notification,
+        )
+        return SEND_OK
+    except Exception as e:
+        return _send_result(e)
 
 
 def send_photo_to_user(
@@ -104,18 +124,20 @@ def send_photo_to_user(
     disable_notification: bot = False,
     chat_id=int,
 ):
-    if bot and TELEGRAM_ADMIN_ID:
-        try:
-            bot.send_photo(
-                chat_id=chat_id,
-                caption=caption,
-                photo=photo_url,
-                parse_mode=parse_mode,
-                reply_markup=keyboard,
-                disable_notification=disable_notification,
-            )
-        except ApiTelegramException as e:
-            logger.error(e)
+    if not (bot and TELEGRAM_ADMIN_ID):
+        return SEND_FAILED
+    try:
+        bot.send_photo(
+            chat_id=chat_id,
+            caption=caption,
+            photo=photo_url,
+            parse_mode=parse_mode,
+            reply_markup=keyboard,
+            disable_notification=disable_notification,
+        )
+        return SEND_OK
+    except Exception as e:
+        return _send_result(e)
 
 
 def send_approval_message(account: Account, db_notification: Notification):
