@@ -1,4 +1,4 @@
-import { Download, Visibility, VisibilityOff } from '@mui/icons-material';
+import { AllInclusiveOutlined, Download, Visibility, VisibilityOff } from '@mui/icons-material';
 import { Box, Grid, IconButton, Skeleton, Typography } from '@mui/material';
 import Mixed from 'components/chart/Mixed';
 import SelectBadge from 'components/formik/badge';
@@ -34,10 +34,7 @@ const Usages = (props) => {
   const handleSubmit = async (values) => {
     setIsLoadingGetReport(true);
     var obj = {};
-    const DD = dayjs().utc().format('DD');
-    const a = dayjs()
-      .utc()
-      .format(`YYYY-MM-${DD - 1} HH:mm`);
+    const a = dayjs().utc().subtract(24, 'hour').format('YYYY-MM-DD HH:mm');
     const b = dayjs().utc().format(`YYYY-MM-DD HH:mm`);
 
     if (values.date === 24)
@@ -159,10 +156,18 @@ const Usages = (props) => {
           <Box textAlign={'center'}>
             <Typography variant="h6">
               Total Usage
-              <IconButton color="primary" onClick={htmlToImageConvert}>
+              <IconButton
+                color="primary"
+                aria-label="Download usage as image"
+                onClick={htmlToImageConvert}
+              >
                 <Download />
               </IconButton>
-              <IconButton color="primary" onClick={() => setShowTabel((res) => !res)}>
+              <IconButton
+                color="primary"
+                aria-label={showTabel ? 'Show chart' : 'Show table'}
+                onClick={() => setShowTabel((res) => !res)}
+              >
                 {showTabel ? <VisibilityOff /> : <Visibility />}
               </IconButton>
             </Typography>

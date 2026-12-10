@@ -41,17 +41,32 @@ const UserInfo = ({ user, isLoading, children, secondaryCard = false, showAccoun
               </Typography>
             )}
             {telegram_username && (
-              <Typography variant="h6">
-                {' '}
-                <a href={`https://t.me/${telegram_username}`} target="_blank" rel="noreferrer">
-                  Telegram: @{telegram_username}
-                </a>
+              <Typography variant="h6" component="div">
+                Telegram:{' '}
+                <Box
+                  component="a"
+                  href={`https://t.me/${telegram_username}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  // index.css strips underlines from every <a>; a link on this card needs one.
+                  sx={{ textDecoration: 'underline !important', textUnderlineOffset: '3px' }}
+                >
+                  @{telegram_username}
+                </Box>
               </Typography>
             )}
-            {telegram_chat_id && <Typography variant="h6">ChatID: {telegram_chat_id} </Typography>}
-            {phone_number && <Typography variant="h6">Phone Number: {phone_number} </Typography>}
+            {telegram_chat_id && (
+              <Typography variant="h6" component="div">
+                ChatID: {telegram_chat_id}
+              </Typography>
+            )}
+            {phone_number && (
+              <Typography variant="h6" component="div">
+                Phone Number: {phone_number}
+              </Typography>
+            )}
             {Array.isArray(accounts) && showAccount && (
-              <Typography variant="h6">
+              <Typography variant="h6" component="div">
                 Active Accounts: {accounts.filter((acc) => isAccountActive(acc)).length} /{' '}
                 {accounts.length}
               </Typography>

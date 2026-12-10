@@ -1,9 +1,9 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from typing import List, Union, Optional
 from uuid import uuid4
 
-from pydantic import BaseModel, validator, Field
+from pydantic import BaseModel, validator, Field, conint
 
 
 class AccountUsedTrafficResponse(BaseModel):
@@ -58,12 +58,32 @@ class AccountBase(BaseModel):
         return email
 
 
-class AccountCreate(AccountBase):
+DATA_LIMIT_MAX = 2**63 - 1  # BigInteger column
+IP_LIMIT_MAX = 2**31 - 1  # Integer column
+
+
+class AccountInput(AccountBase):
+    """Request-only bounds; AccountResponse keeps AccountBase so legacy rows still serialize."""
+
+    ip_limit: Optional[conint(ge=0, le=IP_LIMIT_MAX)] = 0
+    data_limit: conint(ge=0, le=DATA_LIMIT_MAX)
+    expired_at: Optional[datetime] = None
+    started_at: Optional[datetime] = None
+
+    @validator("expired_at", "started_at")
+    def to_naive_utc(cls, value: Optional[datetime]):
+        # Columns are naive UTC; an aware value would be shifted by the DB session timezone.
+        if value is not None and value.tzinfo is not None:
+            value = value.astimezone(timezone.utc).replace(tzinfo=None)
+        return value
+
+
+class AccountCreate(AccountInput):
     host_zone_id: int
     user_id: int
 
 
-class AccountModify(AccountBase):
+class AccountModify(AccountInput):
     id: int
     host_zone_id: int
 

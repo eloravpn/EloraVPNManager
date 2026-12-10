@@ -30,7 +30,10 @@ const Modal = forwardRef(({ title, children, onBackClose, maxWidth, popup, icon 
   return (
     <Dialog
       open={open}
-      onClose={() => (onBackClose ? handleChangeStatus() : false)}
+      // onBackClose only guards the backdrop; Escape always closes, like the close button.
+      onClose={(e, reason) =>
+        onBackClose || reason === 'escapeKeyDown' ? handleChangeStatus() : false
+      }
       maxWidth={maxWidth || 'md'}
       fullScreen={popup ? false : fullScreen}
       fullWidth

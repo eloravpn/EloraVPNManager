@@ -4,7 +4,8 @@ import math
 from typing import List
 
 import humanize
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -33,13 +34,20 @@ logger = logging.getLogger("uvicorn.error")
 
 
 @router.put("/accounts/bulk_extend", tags=["Account"])
-def modify_account(
+def bulk_extend_accounts(
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_current),
     pre_message_text: str = "",
-    extend_day: int = 0,
-    extend_data_limit_percent: int = 0,
+    # Bounded so a typo can't shrink accounts or overflow dates halfway through the batch.
+    extend_day: int = Query(0, ge=0, le=3650),
+    extend_data_limit_percent: int = Query(0, ge=0, le=1000),
 ):
+
+    if extend_day == 0 and extend_data_limit_percent == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Set extend_day or extend_data_limit_percent above 0",
+        )
 
     accounts, count = service.get_accounts(
         filter_enable=True, db=db, enable=True, test_account=False
@@ -48,21 +56,23 @@ def modify_account(
     total_extend_gb = 0
 
     for db_account in accounts:
-        data_limit = db_account.data_limit
-        used_traffic = db_account.used_traffic
+        data_limit = db_account.data_limit or 0
+        used_traffic = db_account.used_traffic or 0
 
         expire_date = db_account.expired_at
-
-        if expire_date:
-            extend_expire_date = expire_date + datetime.timedelta(days=extend_day)
+        # No expiry means unlimited time: keep it that way.
+        extend_expire_date = (
+            expire_date + datetime.timedelta(days=extend_day) if expire_date else None
+        )
 
         extend_data_limit_gb = 0
-        extended_data_limit = 0
+        # 0 means unlimited, so an account that isn't extended must keep its current limit.
+        extended_data_limit = data_limit
 
         if data_limit > 0 and extend_data_limit_percent > 0:
+            remaining = max(0, data_limit - used_traffic)
             extend_data_limit_gb = math.ceil(
-                ((extend_data_limit_percent / 100) * (data_limit - used_traffic))
-                / pow(1024, 3)
+                ((extend_data_limit_percent / 100) * remaining) / pow(1024, 3)
             )
             extended_data_limit = data_limit + (extend_data_limit_gb * pow(1024, 3))
 
@@ -83,20 +93,29 @@ def modify_account(
                 f"Extend from {expire_date} To {extend_expire_date}"
             )
 
-        account_modify = AccountModify(
-            id=db_account.id,
-            user_id=db_account.user_id,
-            host_zone_id=db_account.host_zone_id,
-            uuid=db_account.uuid,
-            data_limit=extended_data_limit,
-            service_title=db_account.service_title,
-            user_title=db_account.user_title,
-            used_traffic=db_account.used_traffic,
-            ip_limit=db_account.ip_limit,
-            email=db_account.email,
-            enable=True,
-            expired_at=extend_expire_date,
-        )
+        # Unlimited accounts with nothing to extend: no write, no "0 GB / 0 days" message.
+        if extend_data_limit_gb == 0 and extend_expire_date is None:
+            continue
+
+        try:
+            account_modify = AccountModify(
+                id=db_account.id,
+                user_id=db_account.user_id,
+                host_zone_id=db_account.host_zone_id,
+                uuid=db_account.uuid,
+                data_limit=extended_data_limit,
+                service_title=db_account.service_title,
+                user_title=db_account.user_title,
+                ip_limit=db_account.ip_limit,
+                email=db_account.email,
+                enable=True,
+                started_at=db_account.started_at,
+                expired_at=extend_expire_date,
+            )
+        except ValidationError as error:
+            # One bad legacy row must not abort a batch that commits per account.
+            logger.warning(f"Bulk extend skipped account {db_account.id}: {error}")
+            continue
 
         service.update_account(
             db=db,
@@ -231,7 +250,7 @@ def add_account(
     if not db_host_zone:
         raise HTTPException(
             status_code=404,
-            detail="Hose Zone not found with id " + account.host_zone_id,
+            detail=f"Host Zone not found with id {account.host_zone_id}",
         )
 
     try:
@@ -259,7 +278,7 @@ def modify_account(
     if not db_host_zone:
         raise HTTPException(
             status_code=404,
-            detail="Hose Zone not found with id " + account.host_zone_id,
+            detail=f"Host Zone not found with id {account.host_zone_id}",
         )
 
     return service.update_account(
