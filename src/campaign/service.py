@@ -2,6 +2,7 @@ import html
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 
+import requests
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from telebot.apihelper import ApiTelegramException
@@ -152,7 +153,9 @@ def cancel_campaign(db: Session, campaign: Campaign) -> int:
             synchronize_session=False,
         )
     )
-    campaign.status = CampaignStatus.canceled
+    if changed > 0:
+        # a finished campaign keeps its status; only a real cancel relabels it
+        campaign.status = CampaignStatus.canceled
     db.commit()
     return changed
 
@@ -181,4 +184,6 @@ def send_test(content: CampaignContent) -> Optional[str]:
             )
     except ApiTelegramException as error:
         return error.description
+    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
+        return "Could not reach Telegram, try again"
     return None

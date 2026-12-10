@@ -274,6 +274,34 @@ class TestCampaignService(unittest.TestCase):
         self.assertEqual(campaign.status, CampaignStatus.canceled)
         self.assertEqual(cancel_campaign(self.db, campaign), 0)
 
+    def test_cancel_on_finished_campaign_keeps_completed(self):
+        campaign = create_campaign(self.db, self._data(name="finished"), "admin")
+        self.db.query(Notification).filter(
+            Notification.campaign_id == campaign.id
+        ).update({"status": NotificationStatus.sent}, synchronize_session=False)
+        self.db.commit()
+
+        changed = cancel_campaign(self.db, campaign)
+
+        self.assertEqual(changed, 0)
+        self.assertEqual(campaign.status, CampaignStatus.sending)
+        counts = campaign_counts(self.db, [campaign.id])[campaign.id]
+        self.assertEqual(to_response(campaign, counts).status, CampaignStatus.completed)
+
+    def test_send_test_reports_network_errors(self):
+        import requests
+
+        with patch.object(campaign_service.utils, "bot") as bot, patch.object(
+            campaign_service, "TELEGRAM_ADMIN_ID", 1
+        ):
+            bot.send_message.side_effect = requests.exceptions.ConnectionError()
+            result = send_test(self._data())
+            bot.send_message.side_effect = requests.exceptions.Timeout()
+            timeout_result = send_test(self._data())
+
+        self.assertEqual(result, "Could not reach Telegram, try again")
+        self.assertEqual(timeout_result, "Could not reach Telegram, try again")
+
     def test_notifications_filter_by_campaign(self):
         first = create_campaign(self.db, self._data(name="first"), "admin")
         create_campaign(self.db, self._data(name="second"), "admin")
