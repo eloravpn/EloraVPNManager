@@ -6,7 +6,9 @@ import {
   rowsToKeyboard,
   keyboardToRows,
   canAddButton,
-  canAddRow
+  canAddRow,
+  buttonError,
+  rowsError
 } from './keyboardBuilder';
 
 describe('keyboardBuilder', () => {
@@ -81,5 +83,32 @@ describe('keyboardBuilder', () => {
     expect(canAddRow(hundred)).toBe(false);
     expect(canAddButton(hundred, 0)).toBe(false);
     expect(canAddRow(hundred.slice(0, 99))).toBe(true);
+  });
+});
+
+describe('button validation', () => {
+  test('accepts a complete button', () => {
+    expect(buttonError({ text: 'Buy', action: 'buy_menu' })).toBeNull();
+    expect(buttonError({ text: 'Site', action: 'link', url: 'https://x.test' })).toBeNull();
+  });
+
+  test('flags empty and over-long text', () => {
+    expect(buttonError({ text: '   ', action: 'main_menu' })).toMatch(/1 to 64/);
+    expect(buttonError({ text: 'a'.repeat(65), action: 'main_menu' })).toMatch(/1 to 64/);
+  });
+
+  test('flags unknown actions, missing service and bad links', () => {
+    expect(buttonError({ text: 'Old', action: 'link', url: '', unknown: true })).toMatch(/unknown/);
+    expect(buttonError({ text: 'Buy', action: 'buy_service' })).toMatch(/service/);
+    expect(buttonError({ text: 'Bad', action: 'link', url: 'javascript:alert(1)' })).toMatch(
+      /Link/
+    );
+  });
+
+  test('rowsError returns the first problem or null', () => {
+    expect(rowsError([[{ text: 'Ok', action: 'main_menu' }]])).toBeNull();
+    expect(
+      rowsError([[{ text: 'Ok', action: 'main_menu' }], [{ text: '', action: 'main_menu' }]])
+    ).toMatch(/1 to 64/);
   });
 });

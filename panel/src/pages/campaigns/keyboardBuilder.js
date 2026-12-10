@@ -1,3 +1,5 @@
+import { isAllowedLink } from './telegramHtml';
+
 export const MAX_PER_ROW = 8;
 export const MAX_BUTTONS = 100;
 
@@ -62,3 +64,25 @@ export const canAddButton = (rows, rowIndex) =>
   rows[rowIndex] !== undefined &&
   rows[rowIndex].length < MAX_PER_ROW &&
   countButtons(rows) < MAX_BUTTONS;
+
+// First problem in the keyboard, or null. Mirrors the server's button rules.
+export const buttonError = ({ text, action, serviceId, url, unknown }) => {
+  const length = (text || '').trim().length;
+  if (length < 1 || length > 64) return 'Button text must be 1 to 64 characters';
+  if (unknown) return 'This button has an unknown action, pick a new one';
+  if (action === 'buy_service' && !serviceId) return 'Pick a service for this button';
+  if (action === 'link' && !isAllowedLink(url)) {
+    return 'Link must start with http://, https:// or tg://';
+  }
+  return null;
+};
+
+export const rowsError = (rows) => {
+  for (const row of rows) {
+    for (const button of row) {
+      const error = buttonError(button);
+      if (error) return error;
+    }
+  }
+  return null;
+};
