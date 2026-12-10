@@ -179,10 +179,39 @@ const GridMobile = forwardRef((props, ref) => {
         sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: value < 0 ? 600 : 400 }}
         color={value < 0 ? 'error.main' : value > 0 ? 'text.primary' : 'text.disabled'}
       >
-        {separateNum(value)}
+        {separateNum(value, ',', '')}
       </Typography>
     );
   }, []);
+
+  const handleUser = useCallback(({ row }) => {
+    const name = [row.first_name, row.last_name].filter(Boolean).join(' ') || row.full_name;
+    const handle = row.telegram_username
+      ? `@${row.telegram_username}`
+      : row.telegram_chat_id || row.username;
+    return (
+      <>
+        {name || 'No name'}
+        {handle && (
+          <Typography component={'span'} color="text.secondary">
+            {` · ${handle}`}
+          </Typography>
+        )}
+      </>
+    );
+  }, []);
+
+  const handleReferrer = useCallback(
+    ({ row }) =>
+      row.referral_user_id ? (
+        `${row.referrer_name || 'Unknown user'} #${row.referral_user_id}`
+      ) : (
+        <Typography component={'span'} color="text.disabled">
+          —
+        </Typography>
+      ),
+    []
+  );
 
   const handleAmount = useCallback(({ row }, field) => {
     const value = Number(row[field]) || 0;
@@ -192,7 +221,7 @@ const GridMobile = forwardRef((props, ref) => {
         sx={{ fontVariantNumeric: 'tabular-nums' }}
         color={value ? 'text.primary' : 'text.disabled'}
       >
-        {value ? separateNum(value) : '0'}
+        {value ? separateNum(value, ',', '') : '0'}
       </Typography>
     );
   }, []);
@@ -363,6 +392,10 @@ const GridMobile = forwardRef((props, ref) => {
           return handleAmount({ row }, filed);
         case 'accounts':
           return handleAccounts({ row }, filed);
+        case 'user':
+          return handleUser({ row }, filed);
+        case 'referrer':
+          return handleReferrer({ row }, filed);
         default:
           return null;
       }

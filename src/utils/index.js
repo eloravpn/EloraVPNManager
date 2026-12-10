@@ -123,14 +123,18 @@ function largestElement(arr) {
   return arr.reduce((largest, current) => (+current > +largest ? +current : +largest), arr[0]);
 }
 
-const separateNum = (num, sep, string) => {
+// Pass unit '' for counts, or where the column header already names the currency.
+const separateNum = (num, sep, unit = 'Toman') => {
   if (num) {
     var number = typeof num === 'number' ? num.toString() : num,
       separator = typeof sep === 'undefined' ? ',' : sep ? sep : ',';
     number = round(number);
     number = String(number).replace('.', '/');
 
-    return String(number).replace(/(\d)(?=(\d\d\d)+(?!\d))/g, '$1' + separator) + ' ' + 'Toman';
+    return (
+      String(number).replace(/(\d)(?=(\d\d\d)+(?!\d))/g, '$1' + separator) +
+      (unit ? ' ' + unit : '')
+    );
   } else {
     return '0';
   }
