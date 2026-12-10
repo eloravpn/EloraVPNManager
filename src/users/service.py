@@ -159,6 +159,11 @@ def attach_user_stats(db: Session, users: List[User]) -> List[User]:
         .filter(Order.user_id.in_(ids), Order.status != OrderStatus.canceled)
         .group_by(Order.user_id)
     }
+    referrer_ids = {u.referral_user_id for u in users if u.referral_user_id}
+    referrers = {
+        r.id: r
+        for r in db.query(User).filter(User.id.in_(referrer_ids))
+    } if referrer_ids else {}
 
     for user in users:
         total_accounts, active_accounts = accounts.get(user.id, (0, 0))
@@ -171,6 +176,13 @@ def attach_user_stats(db: Session, users: List[User]) -> List[User]:
         user.total_spent = int(spent or 0)
         user.orders_count = int(orders_count or 0)
         user.last_order_at = last_order_at
+        referrer = referrers.get(user.referral_user_id)
+        # Plain name: User.full_name is markdown-escaped for Telegram.
+        user.referrer_name = (
+            " ".join(filter(None, [referrer.first_name, referrer.last_name])) or None
+            if referrer
+            else None
+        )
     return users
 
 

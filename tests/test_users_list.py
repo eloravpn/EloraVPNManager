@@ -127,6 +127,8 @@ class UsersListTest(unittest.TestCase):
         self.assertEqual(u1.orders_count, 1)
         u3 = next(u for u in users if u.id == 3)
         self.assertEqual((u3.total_accounts, u3.invited_count, u3.total_spent), (0, 0, 0))
+        self.assertEqual(u3.referrer_name, "U1")
+        self.assertIsNone(u1.referrer_name)
 
 
 
