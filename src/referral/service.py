@@ -53,16 +53,8 @@ def points_for(levels: List[ReferralLevel], rewarded_count: int) -> int:
 
 
 def invited_count(db: Session, inviter_id: int) -> int:
-    return (
-        db.query(Referral)
-        .filter(
-            Referral.inviter_id == inviter_id,
-            Referral.status.in_(
-                [ReferralStatus.pending.value, ReferralStatus.rewarded.value]
-            ),
-        )
-        .count()
-    )
+    # every status: backfilled legacy referrals are invites too (level uses rewarded only)
+    return db.query(Referral).filter(Referral.inviter_id == inviter_id).count()
 
 
 def rewarded_count(db: Session, inviter_id: int) -> int:

@@ -401,6 +401,7 @@ class TestReferralCounts(unittest.TestCase):
                 User(id=2, username="friend1", hashed_password="x", enable=True),
                 User(id=3, username="friend2", hashed_password="x", enable=True),
                 User(id=4, username="friend3", hashed_password="x", enable=True),
+                User(id=5, username="friend4", hashed_password="x", enable=True),
             ]
         )
         self.db.add_all(
@@ -408,6 +409,7 @@ class TestReferralCounts(unittest.TestCase):
                 Referral(inviter_id=1, friend_id=2, status="pending"),
                 Referral(inviter_id=1, friend_id=3, status="rewarded", rewarded_at=NOW),
                 Referral(inviter_id=1, friend_id=4, status="rewarded", rewarded_at=NOW),
+                Referral(inviter_id=1, friend_id=5, status="legacy"),
             ]
         )
         self.db.commit()
@@ -417,7 +419,7 @@ class TestReferralCounts(unittest.TestCase):
         self.engine.dispose()
 
     def test_invited_and_rewarded_counts(self):
-        self.assertEqual(invited_count(self.db, 1), 3)
+        self.assertEqual(invited_count(self.db, 1), 4)
         self.assertEqual(rewarded_count(self.db, 1), 2)
 
     def test_profile_reward_info_returns_bonus_and_current_level_points(self):
