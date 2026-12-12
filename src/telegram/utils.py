@@ -14,6 +14,7 @@ import src.accounts.service as account_service
 import src.club.service as club_service
 import src.commerce.service as commerce_service
 import src.users.service as user_service
+from src.referral.service import register_referral
 from src import config
 from src.logger import logger
 from src.accounts.models import Account
@@ -328,6 +329,12 @@ def add_or_get_user(telegram_user, referral_user: User = None) -> UserResponse:
                     enable=True,
                 )
                 db_user = user_service.create_user(db=db, user=user)
+                if referral_user:
+                    try:
+                        register_referral(db, referral_user.id, db_user.id)
+                    except Exception as error:
+                        db.rollback()
+                        logger.error(error)
             else:
                 db_user = user_service.update_user_info(
                     db=db,
