@@ -145,7 +145,12 @@ const InviteFriends = () => {
                   An inviter earns the points of the highest level they have reached. 1 point equals
                   the toman amount set in CLUB_SCORE_PRICE on the server.
                 </Typography>
-                <Stack spacing={2}>
+                <Stack
+                  spacing={2}
+                  role="group"
+                  aria-label="Reward levels"
+                  aria-describedby={levelsError ? 'levels-error' : undefined}
+                >
                   {values.levels.map((_, index) => (
                     <Grid container spacing={2} alignItems="flex-start" key={index}>
                       <Grid item xs={5}>
@@ -184,7 +189,7 @@ const InviteFriends = () => {
                   ))}
                 </Stack>
                 {levelsError && (
-                  <FormHelperText error sx={{ mt: 1 }}>
+                  <FormHelperText id="levels-error" role="alert" error sx={{ mt: 1 }}>
                     {levelsError}
                   </FormHelperText>
                 )}
