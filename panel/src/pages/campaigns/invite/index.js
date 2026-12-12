@@ -222,7 +222,7 @@ const InviteCampaign = () => {
                 <Button
                   variant="text"
                   sx={{ alignSelf: 'flex-start' }}
-                  onClick={() => navigate('/settings')}
+                  onClick={() => navigate('/settings', { state: { tab: 'invite' } })}
                 >
                   Edit message and rewards
                 </Button>

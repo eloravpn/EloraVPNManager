@@ -1,4 +1,5 @@
 import { memo, useRef, useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import Tabs from 'components/tabs';
 import { Box } from '@mui/system';
 import { Alert, Grid, Tooltip, Typography } from '@mui/material';
@@ -34,7 +35,10 @@ const Settings = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
-  const [activeTab, setActiveTab] = useState('basic');
+  const location = useLocation();
+  const [activeTab, setActiveTab] = useState(() =>
+    tabs.some((t) => t.id === location.state?.tab) ? location.state.tab : 'basic'
+  );
 
   const handleTabChange = (event, newValue) => {
     setActiveTab(newValue);
