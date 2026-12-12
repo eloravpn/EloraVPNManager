@@ -374,6 +374,14 @@ class TestClubCampaignWiring(unittest.TestCase):
         self.assertEqual(score.user_id, 1)
         self.assertEqual(self._balance(1), 10000)
 
+    def test_order_percent_zero_writes_no_records(self):
+        set_setting(self.db, "REFERRAL_ORDER_SCORE_PERCENT", 0)
+
+        OrderCampaign().run_campaign(self.db)
+
+        self.assertEqual(self.db.query(ClubScore).count(), 0)
+        self.assertEqual(self.db.query(Transaction).count(), 0)
+
     def test_referral_campaign_pays_both_sides(self):
         register_referral(self.db, inviter_id=1, friend_id=2)
 

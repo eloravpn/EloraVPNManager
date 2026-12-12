@@ -82,7 +82,7 @@ class OrderCampaign(CampaignRegistryBaseClass):
                             db=db, user_id=db_order.user.referral_user_id
                         )
 
-                        if referral_user is not None:
+                        if referral_user is not None and score > 0:
                             logger.info(
                                 f"User {referral_user.full_name} "
                                 f"winn {score} score "
