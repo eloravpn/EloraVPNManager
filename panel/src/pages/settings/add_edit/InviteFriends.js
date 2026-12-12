@@ -152,9 +152,9 @@ const InviteFriends = () => {
                             `levels[${index}].from_count`,
                             index === 0
                               ? 'The first level always starts at 0.'
-                              : 'Friends invited from this count.'
+                              : 'Applies once the inviter already has this many rewarded friends.'
                           )}
-                          label={`Level ${index + 1}: friends from`}
+                          label={`Level ${index + 1}: already-rewarded friends needed`}
                           type="number"
                           disabled={index === 0}
                           inputProps={{ min: 0, step: 1 }}
@@ -196,7 +196,7 @@ const InviteFriends = () => {
               <TextField
                 {...fieldProps(
                   'friend_bonus',
-                  'Points the new friend receives when they join through the link.'
+                  "Points the new friend receives. Paid when the friend's first purchase completes."
                 )}
                 label="Friend bonus (points)"
                 type="number"
@@ -205,7 +205,7 @@ const InviteFriends = () => {
               <TextField
                 {...fieldProps(
                   'order_percent',
-                  'Percent of each later order by an invited friend that is paid to the inviter as points (0 to 100).'
+                  'Percent of every completed order by an invited friend paid to the inviter as points, in addition to the level reward (0 to 100).'
                 )}
                 label="Order percent (%)"
                 type="number"
@@ -214,9 +214,9 @@ const InviteFriends = () => {
               <TextField
                 {...fieldProps(
                   'monthly_cap',
-                  'Maximum points one inviter can earn per month. 0 means unlimited.'
+                  'Most rewarded invites one inviter can earn per month. 0 = unlimited.'
                 )}
-                label="Monthly cap (points)"
+                label="Monthly cap (rewarded invites per inviter)"
                 type="number"
                 inputProps={{ min: 0, step: 1 }}
               />
