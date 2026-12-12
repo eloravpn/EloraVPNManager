@@ -1,12 +1,38 @@
 import unittest
+from datetime import datetime
+from unittest import mock
 
 from sqlalchemy.orm import sessionmaker
 
 from tests.referral_db import make_engine
+from src.club.models import ClubScore
+from src.commerce.models import Order, Transaction
+from src.commerce.schemas import OrderStatus
 from src.referral.models import Referral
 from src.referral.schemas import ReferralStatus
-from src.referral.service import register_referral
+from src.referral.service import (
+    FRIEND_KEY,
+    INVITER_KEY,
+    pay_pending_referrals,
+    points_for,
+    register_referral,
+)
+from src.referral.settings import (
+    DEFAULT_BUTTON_LABEL,
+    DEFAULT_INVITE_MESSAGE,
+    DEFAULT_SHARE_TEXT,
+    ReferralLevel,
+    ReferralSettings,
+    save_settings,
+)
 from src.users.models import User
+
+NOW = datetime(2026, 12, 12, 10, 0)
+DEFAULT_LEVELS = [
+    ReferralLevel(from_count=0, points=5),
+    ReferralLevel(from_count=31, points=15),
+    ReferralLevel(from_count=81, points=25),
+]
 
 
 class TestRegisterReferral(unittest.TestCase):
@@ -47,6 +73,211 @@ class TestRegisterReferral(unittest.TestCase):
         rows = self.db.query(Referral).all()
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0].inviter_id, 1)
+
+
+class TestPayPendingReferrals(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch("src.config.CLUB_SCORE_PRICE", 1000)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        self.engine = make_engine()
+        self.db = sessionmaker(bind=self.engine)()
+        self.addCleanup(self.engine.dispose)
+        self.addCleanup(self.db.close)
+
+        self.db.add_all([self._user(1, "inviter"), self._user(2, "friend")])
+        self.db.commit()
+        self._add_order(2)
+        self._store_settings()
+
+    def _user(self, user_id, name):
+        return User(
+            id=user_id,
+            username=name,
+            first_name=name.title(),
+            hashed_password="x",
+            enable=True,
+            balance=0,
+        )
+
+    def _add_order(
+        self, user_id, status=OrderStatus.completed, total=100000, discount=0
+    ):
+        order = Order(
+            user_id=user_id,
+            status=status,
+            total=total,
+            total_discount_amount=discount,
+            host_zone_id=1,
+        )
+        self.db.add(order)
+        self.db.commit()
+
+    def _store_settings(self, **overrides):
+        values = dict(
+            levels=DEFAULT_LEVELS,
+            friend_bonus=5,
+            order_percent=5,
+            monthly_cap=50,
+            invite_message=DEFAULT_INVITE_MESSAGE,
+            share_text=DEFAULT_SHARE_TEXT,
+            button_label=DEFAULT_BUTTON_LABEL,
+        )
+        values.update(overrides)
+        save_settings(self.db, ReferralSettings(**values))
+
+    def _balance(self, user_id):
+        self.db.expire_all()
+        return self.db.query(User).filter(User.id == user_id).one().balance
+
+    def _statuses(self):
+        return [row.status for row in self.db.query(Referral).order_by(Referral.id)]
+
+    def test_first_purchase_pays_both(self):
+        register_referral(self.db, inviter_id=1, friend_id=2)
+
+        self.assertEqual(pay_pending_referrals(self.db, now=NOW), 1)
+
+        self.assertEqual(self._balance(1), 5000)
+        self.assertEqual(self._balance(2), 5000)
+        row = self.db.query(Referral).one()
+        self.assertEqual(row.status, ReferralStatus.rewarded.value)
+        self.assertEqual(row.rewarded_at, NOW)
+
+    def test_no_payout_without_completed_net_positive_order(self):
+        cases = [
+            (3, OrderStatus.pending, 100000, 0),
+            (4, OrderStatus.canceled, 100000, 0),
+            (5, OrderStatus.completed, 100000, 100000),
+        ]
+        for friend_id, status, total, discount in cases:
+            self.db.add(self._user(friend_id, f"friend{friend_id}"))
+            self.db.commit()
+            self._add_order(friend_id, status=status, total=total, discount=discount)
+            register_referral(self.db, inviter_id=1, friend_id=friend_id)
+
+        self.assertEqual(pay_pending_referrals(self.db, now=NOW), 0)
+
+        self.assertEqual(self._statuses(), ["pending"] * 3)
+        self.assertEqual(self._balance(1), 0)
+
+    def test_second_run_pays_nothing_more(self):
+        register_referral(self.db, inviter_id=1, friend_id=2)
+        pay_pending_referrals(self.db, now=NOW)
+
+        self.assertEqual(pay_pending_referrals(self.db, now=NOW), 0)
+
+        self.assertEqual(self._balance(1), 5000)
+        self.assertEqual(self._balance(2), 5000)
+        self.assertEqual(self.db.query(ClubScore).count(), 2)
+
+    def test_retry_after_partial_failure(self):
+        register_referral(self.db, inviter_id=1, friend_id=2)
+        referral = self.db.query(Referral).one()
+        # the inviter credit landed, then the run died before the friend credit
+        self.db.add(
+            ClubScore(
+                user_id=1,
+                unique_id=str(referral.id),
+                campaign_key=INVITER_KEY,
+                score=5,
+                description="earlier attempt",
+            )
+        )
+        self.db.commit()
+
+        self.assertEqual(pay_pending_referrals(self.db, now=NOW), 1)
+
+        inviter_scores = (
+            self.db.query(ClubScore)
+            .filter(ClubScore.campaign_key == INVITER_KEY)
+            .count()
+        )
+        self.assertEqual(inviter_scores, 1)
+        self.assertEqual(self._balance(1), 0)
+        self.assertEqual(self._balance(2), 5000)
+        self.assertEqual(self._statuses(), ["rewarded"])
+
+    def test_levels_boundaries(self):
+        cases = [(0, 5), (30, 5), (31, 15), (80, 15), (81, 25), (100, 25), (500, 25)]
+        for rewarded, expected in cases:
+            with self.subTest(rewarded=rewarded):
+                self.assertEqual(points_for(DEFAULT_LEVELS, rewarded), expected)
+
+    def test_level_counts_only_rewarded_rows(self):
+        for friend_id in range(100, 131):
+            self.db.add(self._user(friend_id, f"legacy{friend_id}"))
+        self.db.commit()
+        self.db.add_all(
+            [
+                Referral(inviter_id=1, friend_id=friend_id, status="legacy")
+                for friend_id in range(100, 131)
+            ]
+        )
+        self.db.commit()
+        register_referral(self.db, inviter_id=1, friend_id=2)
+
+        pay_pending_referrals(self.db, now=NOW)
+
+        self.assertEqual(self._balance(1), 5000)
+
+    def test_monthly_cap_skips_inviter_not_friend(self):
+        self._store_settings(monthly_cap=2)
+        self._add_rewarded(1, 100, NOW)
+        self._add_rewarded(1, 101, NOW)
+        register_referral(self.db, inviter_id=1, friend_id=2)
+
+        pay_pending_referrals(self.db, now=NOW)
+
+        self.assertEqual(self._balance(1), 0)
+        self.assertEqual(self._balance(2), 5000)
+        self.assertEqual(self._statuses()[-1], "rewarded")
+
+    def test_monthly_cap_zero_is_unlimited(self):
+        self._store_settings(monthly_cap=0)
+        self._add_rewarded(1, 100, NOW)
+        self._add_rewarded(1, 101, NOW)
+        register_referral(self.db, inviter_id=1, friend_id=2)
+
+        pay_pending_referrals(self.db, now=NOW)
+
+        self.assertEqual(self._balance(1), 5000)
+
+    def test_monthly_cap_ignores_last_month_and_null_rewarded_at(self):
+        self._store_settings(monthly_cap=1)
+        self._add_rewarded(1, 100, datetime(2026, 11, 30, 23, 59))
+        self._add_rewarded(1, 101, None)
+        register_referral(self.db, inviter_id=1, friend_id=2)
+
+        pay_pending_referrals(self.db, now=datetime(2026, 12, 1, 0, 1))
+
+        self.assertEqual(self._balance(1), 5000)
+
+    def test_friend_bonus_zero_and_points_zero_create_no_score(self):
+        self._store_settings(
+            friend_bonus=0, levels=[ReferralLevel(from_count=0, points=0)]
+        )
+        register_referral(self.db, inviter_id=1, friend_id=2)
+
+        self.assertEqual(pay_pending_referrals(self.db, now=NOW), 1)
+
+        self.assertEqual(self.db.query(ClubScore).count(), 0)
+        self.assertEqual(self.db.query(Transaction).count(), 0)
+        self.assertEqual(self._statuses(), ["rewarded"])
+
+    def _add_rewarded(self, inviter_id, friend_id, rewarded_at):
+        self.db.add(self._user(friend_id, f"r{friend_id}"))
+        self.db.commit()
+        self.db.add(
+            Referral(
+                inviter_id=inviter_id,
+                friend_id=friend_id,
+                status="rewarded",
+                rewarded_at=rewarded_at,
+            )
+        )
+        self.db.commit()
 
 
 if __name__ == "__main__":
