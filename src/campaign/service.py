@@ -1,6 +1,6 @@
 import html
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 import requests
 from sqlalchemy import exists, func
@@ -77,7 +77,14 @@ def _keyboard_json(keyboard) -> Optional[list]:
     return [[button.dict(exclude_none=True) for button in row] for row in keyboard]
 
 
-def create_campaign(db: Session, data: CampaignCreate, admin_username: str) -> Campaign:
+def create_campaign(
+    db: Session,
+    data: CampaignCreate,
+    admin_username: str,
+    personalize: Optional[
+        Callable[[int, Optional[str]], Tuple[str, Optional[list]]]
+    ] = None,
+) -> Campaign:
     rows = (
         recipients_query(db, data.segment, data.segment_days)
         .with_entities(User.id, User.first_name)
@@ -102,8 +109,14 @@ def create_campaign(db: Session, data: CampaignCreate, admin_username: str) -> C
         )
         db.add(campaign)
         db.flush()
-        db.add_all(
-            [
+        notifications = []
+        for user_id, first_name in rows:
+            if personalize is not None:
+                message, user_keyboard = personalize(user_id, first_name)
+            else:
+                message = render_message(data.message, first_name)
+                user_keyboard = keyboard
+            notifications.append(
                 Notification(
                     user_id=user_id,
                     campaign_id=campaign.id,
@@ -112,13 +125,12 @@ def create_campaign(db: Session, data: CampaignCreate, admin_username: str) -> C
                     status=NotificationStatus.pending,
                     approve=True,
                     send_to_admin=False,
-                    message=render_message(data.message, first_name),
-                    keyboard=keyboard,
+                    message=message,
+                    keyboard=user_keyboard,
                     photo_url=data.photo_url,
                 )
-                for user_id, first_name in rows
-            ]
-        )
+            )
+        db.add_all(notifications)
         db.commit()
     except Exception:
         db.rollback()

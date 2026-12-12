@@ -12,6 +12,7 @@ from src.campaign.schemas import (
     CampaignsResponse,
     SegmentCountRequest,
 )
+from src.campaign.invite import InviteNotConfiguredError, create_invite_campaign
 from src.campaign.segments import count_recipients
 from src.campaign.service import (
     DuplicateCampaignError,
@@ -62,6 +63,29 @@ def create(
         raise HTTPException(status_code=400, detail=error.message())
     except DuplicateCampaignError as error:
         raise HTTPException(status_code=409, detail=error.message())
+    return _fresh_response(campaign)
+
+
+@campaign_router.post(
+    "/campaigns/invite", tags=["Campaign"], response_model=CampaignResponse
+)
+def create_invite(
+    data: SegmentCountRequest,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    try:
+        campaign = create_invite_campaign(
+            db, data.segment, data.segment_days, admin_username=admin.username
+        )
+    except (EmptySegmentError, InviteNotConfiguredError) as error:
+        raise HTTPException(status_code=400, detail=error.message())
+    except DuplicateCampaignError as error:
+        raise HTTPException(status_code=409, detail=error.message())
+    return _fresh_response(campaign)
+
+
+def _fresh_response(campaign: Campaign) -> CampaignResponse:
     counts = {
         "sent": 0,
         "pending": campaign.total_recipients,
