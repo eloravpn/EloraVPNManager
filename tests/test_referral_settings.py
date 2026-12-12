@@ -4,6 +4,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import sessionmaker
 
 from tests.campaign_db import make_engine
+from src.campaign.schemas import TEXT_LIMIT
 from src.config_setting.models import ConfigSetting
 from src.config_setting.service import set_setting
 from src.referral.settings import (
@@ -106,6 +107,20 @@ class TestReferralSettings(unittest.TestCase):
         self.assertEqual(settings.levels, default_settings().levels)
         self.assertEqual(settings.friend_bonus, 5)
         self.assertEqual(settings.monthly_cap, 50)
+
+
+class TestInviteMessageLinkLength(unittest.TestCase):
+    LINK = "{invite_link}"
+
+    def test_template_overflowing_once_link_is_inserted_is_rejected(self):
+        # 4096 raw characters, but the 64-character stand-in makes it longer
+        message = "a" * (TEXT_LIMIT - len(self.LINK)) + self.LINK
+        with self.assertRaises(ValidationError):
+            ReferralSettings(**_valid_kwargs(invite_message=message))
+
+    def test_template_shortened_by_sixty_is_accepted(self):
+        message = "a" * (TEXT_LIMIT - len(self.LINK) - 60) + self.LINK
+        ReferralSettings(**_valid_kwargs(invite_message=message))
 
 
 class TestReferralUpperBounds(unittest.TestCase):

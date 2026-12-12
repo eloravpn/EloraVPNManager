@@ -54,8 +54,10 @@ class ReferralSettings(BaseModel):
     def _invite_message_fits(cls, message):
         if "{invite_link}" not in message:
             raise ValueError("invite message must contain {invite_link}")
+        # check the length as it will be sent: the real link is inserted at send time
+        probe = message.replace("{invite_link}", "x" * 64)
         try:
-            CampaignContent(message=message)
+            CampaignContent(message=probe)
         except ValidationError as e:
             raise ValueError(str(e))
         return message
