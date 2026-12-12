@@ -33,6 +33,14 @@ describe('validateLevels', () => {
     expect(validateLevels([{ from_count: 0, points: 2.5 }])).toEqual(expect.any(String));
   });
 
+  test('rejects points above 10000', () => {
+    expect(validateLevels([{ from_count: 0, points: 10001 }])).toEqual(expect.any(String));
+  });
+
+  test('accepts points of exactly 10000', () => {
+    expect(validateLevels([{ from_count: 0, points: 10000 }])).toBeNull();
+  });
+
   test('rejects a non-integer from_count', () => {
     expect(validateLevels([{ from_count: '', points: 5 }])).toEqual(expect.any(String));
   });

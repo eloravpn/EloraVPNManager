@@ -33,7 +33,8 @@ const validationSchema = yup.object({
     .number()
     .typeError(numberError)
     .integer(numberError)
-    .min(0, 'Must be 0 or more.')
+    .min(0, 'Must be 0 to 10000.')
+    .max(10000, 'Must be 0 to 10000.')
     .required('Required.'),
   order_percent: yup
     .number()
@@ -46,7 +47,8 @@ const validationSchema = yup.object({
     .number()
     .typeError(numberError)
     .integer(numberError)
-    .min(0, 'Must be 0 or more.')
+    .min(0, 'Must be 0 to 100000.')
+    .max(100000, 'Must be 0 to 100000.')
     .required('Required.'),
   invite_message: yup
     .string()
@@ -56,7 +58,7 @@ const validationSchema = yup.object({
       'The message must contain {invite_link}.',
       (value) => !!value && value.includes('{invite_link}')
     ),
-  share_text: yup.string().nullable(),
+  share_text: yup.string().trim().required('Enter the share text.'),
   button_label: yup.string().max(64, 'At most 64 characters.').required('Enter a button label.')
 });
 
@@ -165,7 +167,7 @@ const InviteFriends = () => {
                           {...fieldProps(`levels[${index}].points`, 'Points paid to the inviter.')}
                           label={`Level ${index + 1}: points`}
                           type="number"
-                          inputProps={{ min: 0, step: 1 }}
+                          inputProps={{ min: 0, max: 10000, step: 1 }}
                         />
                       </Grid>
                       <Grid item xs={2}>
@@ -200,7 +202,7 @@ const InviteFriends = () => {
                 )}
                 label="Friend bonus (points)"
                 type="number"
-                inputProps={{ min: 0, step: 1 }}
+                inputProps={{ min: 0, max: 10000, step: 1 }}
               />
               <TextField
                 {...fieldProps(
@@ -218,7 +220,7 @@ const InviteFriends = () => {
                 )}
                 label="Monthly cap (rewarded invites per inviter)"
                 type="number"
-                inputProps={{ min: 0, step: 1 }}
+                inputProps={{ min: 0, max: 100000, step: 1 }}
               />
               <TextField
                 {...fieldProps(

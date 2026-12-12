@@ -6,8 +6,8 @@ export const validateLevels = (levels) => {
     const { from_count: fromCount, points } = levels[i];
     if (!Number.isInteger(fromCount) || fromCount < 0)
       return `Level ${i + 1}: the friend count must be a whole number, 0 or more.`;
-    if (!Number.isInteger(points) || points < 0)
-      return `Level ${i + 1}: points must be a whole number, 0 or more.`;
+    if (!Number.isInteger(points) || points < 0 || points > 10000)
+      return `Level ${i + 1}: points must be a whole number from 0 to 10000.`;
   }
 
   if (levels[0].from_count !== 0) return 'The first level must start at 0 friends.';
