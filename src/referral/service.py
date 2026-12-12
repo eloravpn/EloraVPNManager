@@ -1,3 +1,4 @@
+import html
 from datetime import datetime
 from typing import List, Optional, Tuple
 
@@ -172,7 +173,7 @@ def pay_pending_referrals(db: Session, now: Optional[datetime] = None) -> int:
                 INVITER_KEY,
                 inviter_points,
                 messages.REFERRAL_INVITER_REWARD_DESCRIPTION.format(
-                    full_name=friend.full_name
+                    full_name=html.escape(friend.full_name)
                 ),
             )
             _credit(
@@ -182,7 +183,7 @@ def pay_pending_referrals(db: Session, now: Optional[datetime] = None) -> int:
                 FRIEND_KEY,
                 settings.friend_bonus,
                 messages.REFERRAL_FRIEND_BONUS_DESCRIPTION.format(
-                    full_name=inviter.full_name
+                    full_name=html.escape(inviter.full_name)
                 ),
             )
 

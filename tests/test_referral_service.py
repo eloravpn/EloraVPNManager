@@ -205,6 +205,21 @@ class TestPayPendingReferrals(unittest.TestCase):
         self.assertEqual(self._balance(2), 5000)
         self.assertEqual(self._statuses(), ["rewarded"])
 
+    def test_names_are_html_escaped_in_descriptions(self):
+        self.db.query(User).filter(User.id == 2).update({"first_name": "<b>&"})
+        self.db.commit()
+        register_referral(self.db, inviter_id=1, friend_id=2)
+
+        pay_pending_referrals(self.db, now=NOW)
+
+        inviter_score = (
+            self.db.query(ClubScore).filter(ClubScore.campaign_key == INVITER_KEY).one()
+        )
+        # full_name is markdown-escaped first, which adds a backslash before ">"
+        self.assertIn("&lt;b", inviter_score.description)
+        self.assertIn("&amp;", inviter_score.description)
+        self.assertNotIn("<b", inviter_score.description)
+
     def test_levels_boundaries(self):
         cases = [(0, 5), (30, 5), (31, 15), (80, 15), (81, 25), (100, 25), (500, 25)]
         for rewarded, expected in cases:

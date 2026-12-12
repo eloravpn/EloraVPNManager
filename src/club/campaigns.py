@@ -1,3 +1,4 @@
+import html
 import math
 from typing import Dict, List
 
@@ -93,7 +94,7 @@ class OrderCampaign(CampaignRegistryBaseClass):
                                 score=score,
                                 campaign_key=self.__class__.__name__,
                                 description=messages.REFERRAL_ORDER_BONUS_DESCRIPTION.format(
-                                    full_name=db_order.user.full_name,
+                                    full_name=html.escape(db_order.user.full_name),
                                     percent=percent,
                                 ),
                             )
