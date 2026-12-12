@@ -82,7 +82,8 @@ class OrderCampaign(CampaignRegistryBaseClass):
                             db=db, user_id=db_order.user.referral_user_id
                         )
 
-                        if referral_user is not None and score > 0:
+                        # a 0 score is still recorded: it marks the order as handled
+                        if referral_user is not None:
                             logger.info(
                                 f"User {referral_user.full_name} "
                                 f"winn {score} score "

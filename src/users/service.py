@@ -11,6 +11,7 @@ from src.commerce.models import Order, Payment, Transaction
 from src.commerce.schemas import OrderStatus, PaymentStatus
 from src.commerce.schemas import TransactionCreate, TransactionType
 from src.commerce.service import create_transaction
+from src.referral.models import Referral
 from src.users.models import User
 from src.users.schemas import UserCreate, UserModify
 
@@ -350,6 +351,9 @@ def get_users(
 
 
 def remove_user(db: Session, db_user: User):
+    db.query(Referral).filter(
+        or_(Referral.inviter_id == db_user.id, Referral.friend_id == db_user.id)
+    ).delete(synchronize_session=False)
     db.delete(db_user)
     db.commit()
     return db_user

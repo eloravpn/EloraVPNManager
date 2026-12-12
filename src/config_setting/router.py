@@ -10,6 +10,7 @@ from .schemas import (
 from .service import get_all_setting, get_setting, set_setting, delete_setting
 from .. import Admin
 from ..database import get_db
+from ..referral.settings import SETTING_KEYS as REFERRAL_KEYS
 
 router = APIRouter()
 
@@ -19,7 +20,8 @@ async def list_configs(
     db: Session = Depends(get_db), admin: Admin = Depends(Admin.get_current)
 ):
     """List all configurations"""
-    return get_all_setting(db)
+    # referral keys have their own endpoint; the settings tabs post back what this lists
+    return [s for s in get_all_setting(db) if s.key not in REFERRAL_KEYS.values()]
 
 
 @router.get("/settings/{key}", response_model=ConfigSettingResponse)

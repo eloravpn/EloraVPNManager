@@ -1,3 +1,4 @@
+import asyncio
 import unittest
 
 from pydantic import ValidationError
@@ -5,7 +6,8 @@ from sqlalchemy.orm import sessionmaker
 
 from src.admins.schemas import Admin
 from src.config_setting.models import ConfigSetting
-from src.config_setting.service import get_setting
+from src.config_setting.router import list_configs
+from src.config_setting.service import get_setting, set_setting
 from src.referral.router import get_referral_settings, put_referral_settings
 from src.referral.settings import ReferralLevel, ReferralSettings
 from tests.referral_db import make_engine
@@ -46,6 +48,15 @@ class TestReferralRouter(unittest.TestCase):
         self.assertEqual(settings.friend_bonus, 5)
         self.assertEqual(settings.monthly_cap, 50)
         self.assertEqual(len(settings.levels), 3)
+
+    def test_general_settings_list_omits_referral_keys(self):
+        # the other settings tabs post back everything this list returns, as strings
+        put_referral_settings(data=_body(), db=self.db, admin=self.admin)
+        set_setting(self.db, "TELEGRAM_CHANNEL", "elora")
+
+        rows = asyncio.run(list_configs(db=self.db, admin=self.admin))
+
+        self.assertEqual([row.key for row in rows], ["TELEGRAM_CHANNEL"])
 
     def test_put_then_get_roundtrip(self):
         body = _body()

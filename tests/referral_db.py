@@ -8,7 +8,7 @@ from src.club.models import ClubProfile, ClubScore
 from tests.campaign_db import make_engine as campaign_make_engine
 
 
-def make_engine():
+def make_engine(extra_tables=()):
     return campaign_make_engine(
         extra_tables=[
             referral_models.Referral.__table__,
@@ -16,5 +16,6 @@ def make_engine():
             ClubProfile.__table__,
             Transaction.__table__,
             config_setting_models.ConfigSetting.__table__,
+            *extra_tables,
         ]
     )
