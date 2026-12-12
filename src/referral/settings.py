@@ -29,14 +29,14 @@ DEFAULT_BUTTON_LABEL = "اشتراک‌گذاری با دوستان"
 
 class ReferralLevel(BaseModel):
     from_count: int = Field(..., ge=0)
-    points: int = Field(..., ge=0)
+    points: int = Field(..., ge=0, le=10000)
 
 
 class ReferralSettings(BaseModel):
     levels: List[ReferralLevel] = Field(..., min_items=1)
-    friend_bonus: int = Field(..., ge=0)
+    friend_bonus: int = Field(..., ge=0, le=10000)
     order_percent: int = Field(..., ge=0, le=100)
-    monthly_cap: int = Field(..., ge=0)
+    monthly_cap: int = Field(..., ge=0, le=100000)
     invite_message: str = Field(..., min_length=1)
     share_text: str = Field(..., min_length=1)
     button_label: str = Field(..., min_length=1, max_length=64)

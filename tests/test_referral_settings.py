@@ -108,5 +108,19 @@ class TestReferralSettings(unittest.TestCase):
         self.assertEqual(settings.monthly_cap, 50)
 
 
+class TestReferralUpperBounds(unittest.TestCase):
+    def test_values_over_the_bounds_are_rejected(self):
+        with self.assertRaises(ValidationError):
+            ReferralLevel(from_count=0, points=10001)
+        with self.assertRaises(ValidationError):
+            ReferralSettings(**_valid_kwargs(friend_bonus=10001))
+        with self.assertRaises(ValidationError):
+            ReferralSettings(**_valid_kwargs(monthly_cap=100001))
+
+    def test_values_at_the_bounds_are_accepted(self):
+        ReferralLevel(from_count=0, points=10000)
+        ReferralSettings(**_valid_kwargs(friend_bonus=10000, monthly_cap=100000))
+
+
 if __name__ == "__main__":
     unittest.main()
