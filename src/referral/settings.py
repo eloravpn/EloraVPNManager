@@ -39,14 +39,18 @@ def share_url(link: str, share_text: str) -> str:
     )
 
 
+# sanity cap only; .env values were uncapped before and can be large when CLUB_SCORE_PRICE is small
+MAX_POINTS = 1_000_000
+
+
 class ReferralLevel(BaseModel):
     from_count: int = Field(..., ge=0)
-    points: int = Field(..., ge=0, le=10000)
+    points: int = Field(..., ge=0, le=MAX_POINTS)
 
 
 class ReferralSettings(BaseModel):
     levels: List[ReferralLevel] = Field(..., min_items=1)
-    friend_bonus: int = Field(..., ge=0, le=10000)
+    friend_bonus: int = Field(..., ge=0, le=MAX_POINTS)
     order_percent: int = Field(..., ge=0, le=100)
     monthly_cap: int = Field(..., ge=0, le=100000)
     invite_message: str = Field(..., min_length=1)

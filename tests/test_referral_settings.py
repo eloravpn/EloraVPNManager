@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from pydantic import ValidationError
 from sqlalchemy.orm import sessionmaker
@@ -54,6 +55,15 @@ class TestReferralSettings(unittest.TestCase):
         )
         self.assertEqual(settings.friend_bonus, 5)
         self.assertEqual(settings.monthly_cap, 50)
+
+    def test_large_env_points_do_not_break_loading(self):
+        # prod paid more than 10000 points from .env before the bound existed
+        env = {"REFERRAL_SCORE_30_TO_80": 50000}
+        with patch(
+            "src.referral.settings.get_config",
+            lambda key, default, cast: env.get(key, default),
+        ):
+            self.assertEqual(load_settings(self.db).levels[1].points, 50000)
 
     def test_share_text_must_fit_the_share_button(self):
         # 322 Persian letters are the most the 2048 character button link holds
@@ -138,15 +148,15 @@ class TestInviteMessageLinkLength(unittest.TestCase):
 class TestReferralUpperBounds(unittest.TestCase):
     def test_values_over_the_bounds_are_rejected(self):
         with self.assertRaises(ValidationError):
-            ReferralLevel(from_count=0, points=10001)
+            ReferralLevel(from_count=0, points=1000001)
         with self.assertRaises(ValidationError):
-            ReferralSettings(**_valid_kwargs(friend_bonus=10001))
+            ReferralSettings(**_valid_kwargs(friend_bonus=1000001))
         with self.assertRaises(ValidationError):
             ReferralSettings(**_valid_kwargs(monthly_cap=100001))
 
     def test_values_at_the_bounds_are_accepted(self):
-        ReferralLevel(from_count=0, points=10000)
-        ReferralSettings(**_valid_kwargs(friend_bonus=10000, monthly_cap=100000))
+        ReferralLevel(from_count=0, points=1000000)
+        ReferralSettings(**_valid_kwargs(friend_bonus=1000000, monthly_cap=100000))
 
 
 if __name__ == "__main__":
