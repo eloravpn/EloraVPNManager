@@ -14,9 +14,12 @@ from src.referral.schemas import ReferralStatus
 from src.referral.service import (
     FRIEND_KEY,
     INVITER_KEY,
+    invited_count,
     pay_pending_referrals,
     points_for,
+    profile_reward_info,
     register_referral,
+    rewarded_count,
 )
 from src.referral.settings import (
     DEFAULT_BUTTON_LABEL,
@@ -24,6 +27,7 @@ from src.referral.settings import (
     DEFAULT_SHARE_TEXT,
     ReferralLevel,
     ReferralSettings,
+    default_settings,
     save_settings,
 )
 from src.config_setting.service import set_setting
@@ -356,6 +360,47 @@ class TestClubCampaignWiring(unittest.TestCase):
         self.assertEqual(self.db.query(Referral).one().status, "rewarded")
         self.assertEqual(self._balance(1), 5000)
         self.assertEqual(self._balance(2), 5000)
+
+
+class TestReferralCounts(unittest.TestCase):
+    def setUp(self):
+        self.engine = make_engine()
+        self.db = sessionmaker(bind=self.engine)()
+        self.db.add_all(
+            [
+                User(id=1, username="inviter", hashed_password="x", enable=True),
+                User(id=2, username="friend1", hashed_password="x", enable=True),
+                User(id=3, username="friend2", hashed_password="x", enable=True),
+                User(id=4, username="friend3", hashed_password="x", enable=True),
+            ]
+        )
+        self.db.add_all(
+            [
+                Referral(inviter_id=1, friend_id=2, status="pending"),
+                Referral(inviter_id=1, friend_id=3, status="rewarded", rewarded_at=NOW),
+                Referral(inviter_id=1, friend_id=4, status="rewarded", rewarded_at=NOW),
+            ]
+        )
+        self.db.commit()
+
+    def tearDown(self):
+        self.db.close()
+        self.engine.dispose()
+
+    def test_invited_and_rewarded_counts(self):
+        self.assertEqual(invited_count(self.db, 1), 3)
+        self.assertEqual(rewarded_count(self.db, 1), 2)
+
+    def test_profile_reward_info_returns_bonus_and_current_level_points(self):
+        save_settings(self.db, default_settings().copy(update={"friend_bonus": 7}))
+
+        self.assertEqual(profile_reward_info(self.db, 1), (7, 5))
+
+        self.db.query(Referral).filter(Referral.friend_id == 2).update(
+            {"status": "rewarded", "rewarded_at": NOW}
+        )
+        self.db.commit()
+        self.assertEqual(profile_reward_info(self.db, 1), (7, 5))
 
 
 if __name__ == "__main__":

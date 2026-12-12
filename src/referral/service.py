@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -72,6 +72,14 @@ def rewarded_count(db: Session, inviter_id: int) -> int:
             Referral.status == ReferralStatus.rewarded.value,
         )
         .count()
+    )
+
+
+def profile_reward_info(db: Session, inviter_id: int) -> Tuple[int, int]:
+    settings = load_settings(db)
+    return (
+        settings.friend_bonus,
+        points_for(settings.levels, rewarded_count(db, inviter_id)),
     )
 
 

@@ -11,10 +11,9 @@ from telebot import types
 from telebot.apihelper import ApiTelegramException
 
 import src.accounts.service as account_service
-import src.club.service as club_service
 import src.commerce.service as commerce_service
 import src.users.service as user_service
-from src.referral.service import register_referral
+from src.referral.service import invited_count, register_referral
 from src import config
 from src.logger import logger
 from src.accounts.models import Account
@@ -265,9 +264,7 @@ def get_user_referral_count(telegram_user) -> int:
                 db=db, telegram_chat_id=telegram_user.id
             )
 
-            db_club_profile = club_service.get_club_profile(db, db_user.id)
-
-            return db_club_profile.total_subset
+            return invited_count(db, db_user.id)
     except Exception as error:
         logger.error(error)
 
