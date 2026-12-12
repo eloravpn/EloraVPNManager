@@ -32,3 +32,10 @@ export const limitFor = ({ hasPhoto = false, placeholders = 0 } = {}) => {
   const base = hasPhoto ? 1024 : 4096;
   return base - placeholders * 64;
 };
+
+// FastAPI sends `detail` as a string or as a list of validation errors. Never render it raw.
+export const errorDetail = (err, fallback) => {
+  const detail = err?.response?.data?.detail;
+  if (Array.isArray(detail)) return detail.map((item) => item.msg).join('. ') || fallback;
+  return typeof detail === 'string' && detail ? detail : fallback;
+};

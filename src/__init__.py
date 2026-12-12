@@ -35,6 +35,7 @@ from src.notification.router import notification_router
 from src.subscription.router import router as subscription_router
 from src.users.router import router as user_router
 from src.config_setting.router import router as config_setting_router
+from src.referral.router import referral_router
 from src.system.router import router as system_router
 from src.users.schemas import UserResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -96,6 +97,7 @@ app.include_router(notification_router, prefix="/api", tags=["Notification"])
 app.include_router(monitoring_router, prefix="/api", tags=["Monitoring"])
 app.include_router(club_user_router, prefix="/api", tags=["ClubUser"])
 app.include_router(config_setting_router, prefix="/api", tags=["ConfigSettings"])
+app.include_router(referral_router, prefix="/api", tags=["Referral"])
 app.include_router(payment_account_router, prefix="/api", tags=["PaymentAccounts"])
 
 app.include_router(system_router, prefix="/api", tags=["System"])

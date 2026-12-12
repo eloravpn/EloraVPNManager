@@ -1,5 +1,5 @@
-import { Add } from '@mui/icons-material';
-import { Typography } from '@mui/material';
+import { Add, PersonAdd } from '@mui/icons-material';
+import { Stack, Typography } from '@mui/material';
 import { Box } from '@mui/system';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -84,9 +84,14 @@ const Campaigns = () => {
         <Typography variant="h4" gutterBottom>
           {pageName}
         </Typography>
-        <Button sx={{ mb: 1 }} onClick={() => navigate('/campaigns/new')} icon={<Add />}>
-          New campaign
-        </Button>
+        <Stack direction="row" spacing={1} sx={{ mb: 1 }} flexWrap="wrap">
+          <Button onClick={() => navigate('/campaigns/new')} icon={<Add />}>
+            New campaign
+          </Button>
+          <Button onClick={() => navigate('/campaigns/invite')} icon={<PersonAdd />}>
+            Invite friends
+          </Button>
+        </Stack>
         <CustomGrid
           name="campaigns"
           url={url}

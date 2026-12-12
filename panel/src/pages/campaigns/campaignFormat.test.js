@@ -1,4 +1,15 @@
-import { SEGMENTS, segmentLabel, deliveryEstimate, limitFor } from './campaignFormat';
+import { SEGMENTS, segmentLabel, deliveryEstimate, limitFor, errorDetail } from './campaignFormat';
+
+describe('errorDetail', () => {
+  const response = (detail) => ({ response: { data: { detail } } });
+
+  test('always gives a string, whatever the server sends', () => {
+    expect(errorDetail(response('Bot blocked'), 'Failed')).toBe('Bot blocked');
+    expect(errorDetail(response([{ msg: 'a' }, { msg: 'b' }]), 'Failed')).toBe('a. b');
+    expect(errorDetail(response({ odd: 1 }), 'Failed')).toBe('Failed');
+    expect(errorDetail(new Error('offline'), 'Failed')).toBe('Failed');
+  });
+});
 
 describe('campaignFormat', () => {
   test('lists the seven segments, with days only where needed', () => {

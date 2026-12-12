@@ -18,6 +18,8 @@ const api = {
   hosts: 'hosts',
   middleware: 'middleware',
   settings: 'settings',
+  referralSettings: 'referral/settings',
+  campaignInvite: 'campaigns/invite',
   version: 'version',
   hostZones: 'host-zones',
   login: 'login',

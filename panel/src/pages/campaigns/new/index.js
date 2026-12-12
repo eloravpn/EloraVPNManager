@@ -27,7 +27,7 @@ import api from 'components/httpService/api';
 import Notification from 'components/toast';
 import { getAllServices } from 'services/servicesService';
 import { separateNum } from 'utils';
-import { SEGMENTS, limitFor, segmentLabel } from '../campaignFormat';
+import { SEGMENTS, limitFor, segmentLabel, errorDetail } from '../campaignFormat';
 import { visibleLength } from '../telegramHtml';
 import { keyboardToRows, rowsError, rowsToKeyboard } from '../keyboardBuilder';
 import ButtonBuilder from './ButtonBuilder';
@@ -188,7 +188,7 @@ const ComposerBody = ({ formik, initial }) => {
         }
       })
       .catch((err) => {
-        setTestError(err?.response?.data?.detail || 'Test send failed');
+        setTestError(errorDetail(err, 'Test send failed'));
       })
       .finally(() => setTesting(false));
   };

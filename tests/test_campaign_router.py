@@ -10,9 +10,11 @@ from telebot.apihelper import ApiTelegramException
 import src.campaign.router as router
 from src import app
 from src.admins.schemas import Admin
+from src.campaign.models import Campaign
 from src.campaign.schemas import (
     CampaignCreate,
     CampaignSegment,
+    CampaignStatus,
     SegmentCountRequest,
 )
 from src.users.models import User
@@ -124,6 +126,44 @@ class TestCampaignRouter(unittest.TestCase):
         with patch("src.campaign.router.list_campaigns", return_value=([], 0)) as lst:
             router.list_all(offset=0, limit=500, db=self.db, admin=self.admin)
         self.assertEqual(lst.call_args.args[2], 100)
+
+    def test_invite_route_is_registered(self):
+        self.assertIn("/api/campaigns/invite", app.openapi()["paths"])
+
+    def test_invite_without_bot_name_is_400(self):
+        body = SegmentCountRequest(segment=CampaignSegment.all)
+        with patch("src.config.BOT_USER_NAME", ""):
+            with self.assertRaises(HTTPException) as ctx:
+                router.create_invite(body, db=self.db, admin=self.admin)
+        self.assertEqual(ctx.exception.status_code, 400)
+
+    def test_invite_duplicate_is_409(self):
+        from src.campaign.service import DuplicateCampaignError
+
+        body = SegmentCountRequest(segment=CampaignSegment.all)
+        with patch(
+            "src.campaign.router.create_invite_campaign",
+            side_effect=DuplicateCampaignError("dup"),
+        ):
+            with self.assertRaises(HTTPException) as ctx:
+                router.create_invite(body, db=self.db, admin=self.admin)
+        self.assertEqual(ctx.exception.status_code, 409)
+
+    def test_invite_returns_pending_counts(self):
+        campaign = Campaign(
+            id=1,
+            name="Invite Friends",
+            segment=CampaignSegment.all,
+            message="{invite_link}",
+            total_recipients=3,
+            created_by="admin",
+            status=CampaignStatus.sending,
+        )
+        body = SegmentCountRequest(segment=CampaignSegment.all)
+        with patch("src.campaign.router.create_invite_campaign", return_value=campaign):
+            response = router.create_invite(body, db=self.db, admin=self.admin)
+        self.assertEqual(response.counts["pending"], 3)
+        self.assertEqual(response.message, "{invite_link}")
 
 
 if __name__ == "__main__":

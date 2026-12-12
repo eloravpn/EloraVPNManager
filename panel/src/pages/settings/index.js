@@ -1,4 +1,5 @@
 import { memo, useRef, useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import Tabs from 'components/tabs';
 import { Box } from '@mui/system';
 import { Alert, Grid, Tooltip, Typography } from '@mui/material';
@@ -7,6 +8,7 @@ import api from 'components/httpService/api';
 import Button from 'components/button';
 import { getAllSettings } from 'services/settingService';
 import TelgramSettings from './add_edit/Telegram';
+import InviteFriends from './add_edit/InviteFriends';
 import { useCallback } from 'react';
 import SSL from './add_edit/SSL';
 import Basic from './add_edit/Basic';
@@ -18,6 +20,7 @@ const tabs = [
   { id: 'basic', name: 'Basic' },
   { id: 'commerce', name: 'Commerce' },
   { id: 'telegram', name: 'Telegram Bot' },
+  { id: 'invite', name: 'Invite Friends' },
   { id: 'ssl', name: 'SSL' }
 ];
 
@@ -32,10 +35,17 @@ const Settings = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
-  const [activeTab, setActiveTab] = useState('basic');
+  const location = useLocation();
+  const [activeTab, setActiveTab] = useState(() =>
+    tabs.some((t) => t.id === location.state?.tab) ? location.state.tab : 'basic'
+  );
+
+  // Once opened, the invite form stays mounted so switching tabs keeps unsaved edits.
+  const [inviteOpened, setInviteOpened] = useState(activeTab === 'invite');
 
   const handleTabChange = (event, newValue) => {
     setActiveTab(newValue);
+    if (newValue === 'invite') setInviteOpened(true);
   };
 
   // Fetch settings from the backend
@@ -125,27 +135,47 @@ const Settings = () => {
       <Box>
         <Grid container spacing={12} rowSpacing={2}>
           <Grid item xs={12} md={3}>
-            <Typography variant="h4" gutterBottom>
+            <Typography variant="h4" component="h1" gutterBottom>
               {pageName}
             </Typography>
           </Grid>
-          <Grid item xs={12} md={9}>
-            <Alert severity="warning">
-              Every change made here needs to be saved. Please restart the panel to apply changes.
-            </Alert>
-          </Grid>
         </Grid>
 
-        <Box sx={{ m: 1 }}>
-          <RestartButton />
-        </Box>
-
         <Box sx={{ width: '100%' }}>
-          <Tabs name="form-tabs" value={activeTab} tabs={tabs} onChange={handleTabChange} />
+          <Tabs
+            name="form-tabs"
+            label="Settings sections"
+            panelId="settings-panel"
+            value={activeTab}
+            tabs={tabs}
+            onChange={handleTabChange}
+          />
 
-          <Box sx={{ mt: 1, p: 2 }}>
+          {/* Invite settings apply as soon as they are saved, no restart. */}
+          {activeTab !== 'invite' && (
+            <Box sx={{ mt: 2 }}>
+              <Alert severity="warning">
+                Every change made here needs to be saved. Please restart the panel to apply changes.
+              </Alert>
+              <Box sx={{ m: 1 }}>
+                <RestartButton />
+              </Box>
+            </Box>
+          )}
+
+          <Box
+            role="tabpanel"
+            id="settings-panel"
+            aria-labelledby={`settings-panel-${activeTab}`}
+            sx={{ mt: 1, p: 2 }}
+          >
             {activeTab === 'telegram' && (
               <TelgramSettings initial={settings} pageName={pageName} refrence={createRef} />
+            )}
+            {inviteOpened && (
+              <div hidden={activeTab !== 'invite'}>
+                <InviteFriends />
+              </div>
             )}
             {activeTab === 'ssl' && (
               <SSL initial={settings} pageName={pageName} refrence={createRef} />

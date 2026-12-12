@@ -5,7 +5,9 @@ from telebot.custom_filters import IsReplyFilter
 from telebot.types import ForceReply
 
 from src import config
+from src.database import GetDB
 from src.logger import logger
+from src.referral.service import profile_reward_info
 from src.commerce.exc import (
     MaxOpenOrderError,
     MaxPendingOrderError,
@@ -149,6 +151,13 @@ def my_profile(message):
     telegram_user = message.from_user
     user = utils.add_or_get_user(telegram_user=telegram_user)
 
+    friend_bonus, reward_points = 0, 0
+    try:
+        with GetDB() as db:
+            friend_bonus, reward_points = profile_reward_info(db, user.id)
+    except Exception as error:
+        logger.error(error)
+
     bot.reply_to(
         message,
         messages.MY_PROFILE.format(
@@ -157,6 +166,8 @@ def my_profile(message):
             full_name=user.full_name,
             balance=user.balance_readable if user.balance_readable else 0,
             referral_count=utils.get_user_referral_count(telegram_user=telegram_user),
+            friend_bonus=friend_bonus,
+            reward_points=reward_points,
         ),
         parse_mode="html",
     )
