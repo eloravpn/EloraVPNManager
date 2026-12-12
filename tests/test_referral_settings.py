@@ -1,0 +1,112 @@
+import unittest
+
+from pydantic import ValidationError
+from sqlalchemy.orm import sessionmaker
+
+from tests.campaign_db import make_engine
+from src.config_setting.models import ConfigSetting
+from src.config_setting.service import set_setting
+from src.referral.settings import (
+    ReferralLevel,
+    ReferralSettings,
+    default_settings,
+    load_settings,
+    save_settings,
+)
+
+
+def _valid_kwargs(**overrides):
+    kwargs = dict(
+        levels=[
+            ReferralLevel(from_count=0, points=5),
+            ReferralLevel(from_count=31, points=15),
+        ],
+        friend_bonus=5,
+        order_percent=5,
+        monthly_cap=50,
+        invite_message="سلام {first_name} {invite_link}",
+        share_text="بیا با هم",
+        button_label="اشتراک",
+    )
+    kwargs.update(overrides)
+    return kwargs
+
+
+class TestReferralSettings(unittest.TestCase):
+    def setUp(self):
+        self.engine = make_engine(extra_tables=[ConfigSetting.__table__])
+        self.db = sessionmaker(bind=self.engine)()
+
+    def tearDown(self):
+        self.db.close()
+        self.engine.dispose()
+
+    def test_defaults_when_nothing_stored(self):
+        settings = load_settings(self.db)
+        self.assertEqual(
+            settings.levels,
+            [
+                ReferralLevel(from_count=0, points=5),
+                ReferralLevel(from_count=31, points=15),
+                ReferralLevel(from_count=81, points=25),
+            ],
+        )
+        self.assertEqual(settings.friend_bonus, 5)
+        self.assertEqual(settings.monthly_cap, 50)
+
+    def test_save_then_load_roundtrip(self):
+        original = ReferralSettings(
+            **_valid_kwargs(
+                levels=[
+                    ReferralLevel(from_count=0, points=1),
+                    ReferralLevel(from_count=10, points=2),
+                    ReferralLevel(from_count=20, points=3),
+                    ReferralLevel(from_count=40, points=4),
+                ],
+                friend_bonus=7,
+                order_percent=9,
+                monthly_cap=0,
+            )
+        )
+        save_settings(self.db, original)
+        self.assertEqual(load_settings(self.db), original)
+
+    def test_levels_must_start_at_zero_and_ascend(self):
+        bad_levels = [
+            [ReferralLevel(from_count=1, points=5)],
+            [
+                ReferralLevel(from_count=0, points=5),
+                ReferralLevel(from_count=0, points=9),
+            ],
+            [
+                ReferralLevel(from_count=0, points=5),
+                ReferralLevel(from_count=10, points=9),
+                ReferralLevel(from_count=5, points=12),
+            ],
+            [],
+        ]
+        for levels in bad_levels:
+            with self.subTest(levels=levels):
+                with self.assertRaises(ValidationError):
+                    ReferralSettings(**_valid_kwargs(levels=levels))
+
+    def test_invite_message_requires_link_macro(self):
+        with self.assertRaises(ValidationError):
+            ReferralSettings(**_valid_kwargs(invite_message="no link here"))
+
+    def test_invite_message_within_campaign_length(self):
+        with self.assertRaises(ValidationError):
+            ReferralSettings(
+                **_valid_kwargs(invite_message="x" * 5000 + " {invite_link}")
+            )
+
+    def test_corrupt_stored_value_falls_back_to_default(self):
+        set_setting(self.db, "REFERRAL_LEVELS", "not json")
+        settings = load_settings(self.db)
+        self.assertEqual(settings.levels, default_settings().levels)
+        self.assertEqual(settings.friend_bonus, 5)
+        self.assertEqual(settings.monthly_cap, 50)
+
+
+if __name__ == "__main__":
+    unittest.main()
