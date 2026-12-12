@@ -253,7 +253,21 @@ class TestPayPendingReferrals(unittest.TestCase):
 
         self.assertEqual(self._balance(1), 0)
         self.assertEqual(self._balance(2), 5000)
+        self.assertEqual(self._statuses()[-1], "pending")
+
+    def test_capped_referral_pays_inviter_next_month_and_friend_once(self):
+        self._store_settings(monthly_cap=2)
+        self._add_rewarded(1, 100, NOW)
+        self._add_rewarded(1, 101, NOW)
+        register_referral(self.db, inviter_id=1, friend_id=2)
+        pay_pending_referrals(self.db, now=NOW)
+
+        paid = pay_pending_referrals(self.db, now=datetime(2027, 1, 1, 0, 1))
+
+        self.assertEqual(paid, 1)
         self.assertEqual(self._statuses()[-1], "rewarded")
+        self.assertEqual(self._balance(1), 5000)
+        self.assertEqual(self._balance(2), 5000)
 
     def test_monthly_cap_zero_is_unlimited(self):
         self._store_settings(monthly_cap=0)

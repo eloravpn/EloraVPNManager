@@ -158,24 +158,14 @@ def pay_pending_referrals(db: Session, now: Optional[datetime] = None) -> int:
             inviter_points = points_for(
                 settings.levels, rewarded_count(db, referral.inviter_id)
             )
-            if settings.monthly_cap > 0 and (
+            capped = settings.monthly_cap > 0 and (
                 _rewarded_this_month(db, referral.inviter_id, now)
                 >= settings.monthly_cap
-            ):
-                inviter_points = 0
+            )
 
             friend = db.query(User).filter(User.id == referral.friend_id).one()
             inviter = db.query(User).filter(User.id == referral.inviter_id).one()
-            _credit(
-                db,
-                referral,
-                referral.inviter_id,
-                INVITER_KEY,
-                inviter_points,
-                messages.REFERRAL_INVITER_REWARD_DESCRIPTION.format(
-                    full_name=html.escape(friend.full_name)
-                ),
-            )
+            # the friend bonus is idempotent, so a capped row can be retried safely
             _credit(
                 db,
                 referral,
@@ -184,6 +174,20 @@ def pay_pending_referrals(db: Session, now: Optional[datetime] = None) -> int:
                 settings.friend_bonus,
                 messages.REFERRAL_FRIEND_BONUS_DESCRIPTION.format(
                     full_name=html.escape(inviter.full_name)
+                ),
+            )
+            if capped:
+                # stays pending: the inviter is paid on a later run, next month
+                db.commit()
+                continue
+            _credit(
+                db,
+                referral,
+                referral.inviter_id,
+                INVITER_KEY,
+                inviter_points,
+                messages.REFERRAL_INVITER_REWARD_DESCRIPTION.format(
+                    full_name=html.escape(friend.full_name)
                 ),
             )
 
