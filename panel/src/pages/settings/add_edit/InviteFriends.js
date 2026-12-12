@@ -39,8 +39,8 @@ const validationSchema = yup.object({
     .number()
     .typeError(numberError)
     .integer(numberError)
-    .min(0, 'Must be 0 to 10000.')
-    .max(10000, 'Must be 0 to 10000.')
+    .min(0, 'Must be 0 to 1000000.')
+    .max(1000000, 'Must be 0 to 1000000.')
     .required('Required.'),
   order_percent: yup
     .number()
@@ -260,7 +260,7 @@ const InviteFriends = () => {
                           {...fieldProps(`levels[${index}].points`, 'Points paid to the inviter.')}
                           label={`Level ${index + 1}: points`}
                           type="number"
-                          inputProps={{ min: 0, max: 10000, step: 1 }}
+                          inputProps={{ min: 0, max: 1000000, step: 1 }}
                         />
                       </Grid>
                       <Grid item xs="auto">
@@ -295,7 +295,7 @@ const InviteFriends = () => {
                 )}
                 label="Friend bonus (points)"
                 type="number"
-                inputProps={{ min: 0, max: 10000, step: 1 }}
+                inputProps={{ min: 0, max: 1000000, step: 1 }}
               />
               <TextField
                 {...fieldProps(
