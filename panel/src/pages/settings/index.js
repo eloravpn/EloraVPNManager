@@ -40,8 +40,12 @@ const Settings = () => {
     tabs.some((t) => t.id === location.state?.tab) ? location.state.tab : 'basic'
   );
 
+  // Once opened, the invite form stays mounted so switching tabs keeps unsaved edits.
+  const [inviteOpened, setInviteOpened] = useState(activeTab === 'invite');
+
   const handleTabChange = (event, newValue) => {
     setActiveTab(newValue);
+    if (newValue === 'invite') setInviteOpened(true);
   };
 
   // Fetch settings from the backend
@@ -131,29 +135,48 @@ const Settings = () => {
       <Box>
         <Grid container spacing={12} rowSpacing={2}>
           <Grid item xs={12} md={3}>
-            <Typography variant="h4" gutterBottom>
+            <Typography variant="h4" component="h1" gutterBottom>
               {pageName}
             </Typography>
           </Grid>
-          <Grid item xs={12} md={9}>
-            <Alert severity="warning">
-              Every change made here needs to be saved. Please restart the panel to apply changes.
-            </Alert>
-          </Grid>
         </Grid>
 
-        <Box sx={{ m: 1 }}>
-          <RestartButton />
-        </Box>
-
         <Box sx={{ width: '100%' }}>
-          <Tabs name="form-tabs" value={activeTab} tabs={tabs} onChange={handleTabChange} />
+          <Tabs
+            name="form-tabs"
+            label="Settings sections"
+            panelId="settings-panel"
+            value={activeTab}
+            tabs={tabs}
+            onChange={handleTabChange}
+          />
 
-          <Box sx={{ mt: 1, p: 2 }}>
+          {/* Invite settings apply as soon as they are saved, no restart. */}
+          {activeTab !== 'invite' && (
+            <Box sx={{ mt: 2 }}>
+              <Alert severity="warning">
+                Every change made here needs to be saved. Please restart the panel to apply changes.
+              </Alert>
+              <Box sx={{ m: 1 }}>
+                <RestartButton />
+              </Box>
+            </Box>
+          )}
+
+          <Box
+            role="tabpanel"
+            id="settings-panel"
+            aria-labelledby={`settings-panel-${activeTab}`}
+            sx={{ mt: 1, p: 2 }}
+          >
             {activeTab === 'telegram' && (
               <TelgramSettings initial={settings} pageName={pageName} refrence={createRef} />
             )}
-            {activeTab === 'invite' && <InviteFriends />}
+            {inviteOpened && (
+              <div hidden={activeTab !== 'invite'}>
+                <InviteFriends />
+              </div>
+            )}
             {activeTab === 'ssl' && (
               <SSL initial={settings} pageName={pageName} refrence={createRef} />
             )}

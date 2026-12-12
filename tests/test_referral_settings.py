@@ -55,6 +55,18 @@ class TestReferralSettings(unittest.TestCase):
         self.assertEqual(settings.friend_bonus, 5)
         self.assertEqual(settings.monthly_cap, 50)
 
+    def test_share_text_must_fit_the_share_button(self):
+        # 322 Persian letters are the most the 2048 character button link holds
+        ReferralSettings(**_valid_kwargs(share_text="س" * 322))
+        with self.assertRaises(ValidationError):
+            ReferralSettings(**_valid_kwargs(share_text="س" * 323))
+
+    def test_stored_share_text_that_is_too_long_falls_back_to_default(self):
+        set_setting(self.db, "INVITE_SHARE_TEXT", "س" * 400)
+        self.assertEqual(
+            load_settings(self.db).share_text, default_settings().share_text
+        )
+
     def test_save_then_load_roundtrip(self):
         original = ReferralSettings(
             **_valid_kwargs(

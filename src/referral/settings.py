@@ -1,9 +1,10 @@
 from typing import List
+from urllib.parse import quote
 
 from pydantic import BaseModel, Field, ValidationError, validator
 from sqlalchemy.orm import Session
 
-from src.campaign.schemas import CampaignContent
+from src.campaign.schemas import MAX_URL_LENGTH, CampaignContent
 from src.config_setting import service as config_setting_service
 from src.config_setting.utils import get_config
 
@@ -25,6 +26,17 @@ DEFAULT_INVITE_MESSAGE = (
 )
 DEFAULT_SHARE_TEXT = "بیا با هم از Elora VPN استفاده کنیم! از این لینک وارد شو"
 DEFAULT_BUTTON_LABEL = "اشتراک‌گذاری با دوستان"
+
+
+# the longest invite link: a 32 character bot name and a 19 digit user id
+LONGEST_INVITE_LINK = f"https://t.me/{'x' * 32}?start={'9' * 19}"
+
+
+def share_url(link: str, share_text: str) -> str:
+    return (
+        "https://t.me/share/url"
+        f"?url={quote(link, safe='')}&text={quote(share_text, safe='')}"
+    )
 
 
 class ReferralLevel(BaseModel):
@@ -49,6 +61,13 @@ class ReferralSettings(BaseModel):
         if any(b <= a for a, b in zip(counts, counts[1:])):
             raise ValueError("level from_count values must strictly ascend")
         return levels
+
+    @validator("share_text")
+    def _share_text_fits(cls, text):
+        # percent-encoding makes one Persian letter six characters of the link
+        if len(share_url(LONGEST_INVITE_LINK, text)) > MAX_URL_LENGTH:
+            raise ValueError("share text is too long for the share button")
+        return text
 
     @validator("invite_message")
     def _invite_message_fits(cls, message):

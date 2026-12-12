@@ -1,4 +1,27 @@
-import { validateLevels, renderInvitePreview } from './inviteFriendsLogic';
+import {
+  validateLevels,
+  renderInvitePreview,
+  shareTextFits,
+  inviteMessageFits
+} from './inviteFriendsLogic';
+
+// The same limits the server applies, see src/referral/settings.py.
+describe('length limits', () => {
+  test('share text must fit in the share button link', () => {
+    expect(shareTextFits('س'.repeat(322))).toBe(true);
+    expect(shareTextFits('س'.repeat(323))).toBe(false);
+    // Python's quote encodes these, encodeURIComponent does not
+    expect(shareTextFits('!'.repeat(644))).toBe(true);
+    expect(shareTextFits('!'.repeat(645))).toBe(false);
+  });
+
+  test('invite message is measured with the longest link and name', () => {
+    expect(inviteMessageFits(`{invite_link}${'a'.repeat(4032)}`)).toBe(true);
+    expect(inviteMessageFits(`{invite_link}${'a'.repeat(4033)}`)).toBe(false);
+    expect(inviteMessageFits(`{first_name}{invite_link}${'a'.repeat(3840)}`)).toBe(true);
+    expect(inviteMessageFits(`{first_name}{invite_link}${'a'.repeat(3900)}`)).toBe(false);
+  });
+});
 
 describe('validateLevels', () => {
   test('rejects an empty list', () => {

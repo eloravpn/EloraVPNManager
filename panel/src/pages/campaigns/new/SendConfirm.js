@@ -86,7 +86,7 @@ const SendConfirm = forwardRef(
           {ready && !zero && (
             <>
               <Typography variant="body2">
-                {`${separateNum(state.count, ',', '')} recipients, about ${deliveryEstimate(state.count)}.`}
+                {`${separateNum(state.count, ',', '')} recipients, ${deliveryEstimate(state.count)} to send.`}
               </Typography>
               <Typography variant="body2" color="text.secondary">
                 Messages cannot be recalled once sent. You can cancel the ones still waiting from

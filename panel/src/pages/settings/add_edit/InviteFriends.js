@@ -1,4 +1,5 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { UNSAFE_NavigationContext } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -11,12 +12,17 @@ import {
   Typography
 } from '@mui/material';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
-import { Form, Formik, getIn } from 'formik';
+import { Form, Formik, getIn, useFormikContext } from 'formik';
 import * as yup from 'yup';
 import Http from 'components/httpService/Http';
 import Button from 'components/button';
 import { getReferralSettings, saveReferralSettings } from 'services/referralService';
-import { renderInvitePreview, validateLevels } from './inviteFriendsLogic';
+import {
+  renderInvitePreview,
+  validateLevels,
+  inviteMessageFits,
+  shareTextFits
+} from './inviteFriendsLogic';
 
 const PREVIEW_LINK = 'https://t.me/your_bot?start=123';
 const numberError = 'Enter a whole number.';
@@ -57,8 +63,21 @@ const validationSchema = yup.object({
       'has-link',
       'The message must contain {invite_link}.',
       (value) => !!value && value.includes('{invite_link}')
+    )
+    .test(
+      'fits',
+      'Too long for one Telegram message. Shorten it (about 4,000 characters fit).',
+      (value) => !value || inviteMessageFits(value)
     ),
-  share_text: yup.string().trim().required('Enter the share text.'),
+  share_text: yup
+    .string()
+    .trim()
+    .required('Enter the share text.')
+    .test(
+      'fits',
+      'Too long for the share button. About 300 Persian or 1,900 English characters fit.',
+      (value) => !value || shareTextFits(value)
+    ),
   button_label: yup.string().max(64, 'At most 64 characters.').required('Enter a button label.')
 });
 
@@ -75,29 +94,93 @@ const toPayload = (values) => ({
   button_label: values.button_label
 });
 
-const InviteFriends = () => {
-  const [initialValues, setInitialValues] = useState(null);
-  const [loadError, setLoadError] = useState(null);
+// Save sits far below most fields, so take the user to the first invalid one.
+const FocusFirstError = () => {
+  const { submitCount, isSubmitting } = useFormikContext();
+  const anchor = useRef(null);
 
   useEffect(() => {
+    if (!submitCount || isSubmitting) return;
+    const invalid = anchor.current
+      .closest('form')
+      .querySelector('#levels-error, [aria-invalid="true"]');
+    invalid?.focus();
+    invalid?.scrollIntoView({ block: 'center' });
+  }, [submitCount, isSubmitting]);
+
+  return <span ref={anchor} />;
+};
+
+// Reload and in-app links would drop unsaved edits without a word.
+// shortcut: the browser's Back button is not covered; needs a data router (useBlocker).
+const WarnOnLeave = () => {
+  const { dirty } = useFormikContext();
+  const { navigator } = useContext(UNSAFE_NavigationContext);
+
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warn = (event) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    const { push } = navigator;
+    navigator.push = (...args) => {
+      if (window.confirm('Leave without saving the invite settings?')) push.apply(navigator, args);
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => {
+      navigator.push = push;
+      window.removeEventListener('beforeunload', warn);
+    };
+  }, [dirty, navigator]);
+
+  return null;
+};
+
+const InviteFriends = () => {
+  const [initialValues, setInitialValues] = useState(null);
+  const [loadError, setLoadError] = useState(false);
+
+  const load = useCallback(() => {
+    setLoadError(false);
     getReferralSettings()
       .then((data) => setInitialValues(data))
       .catch((err) => {
-        setLoadError('Failed to load invite settings.');
+        setLoadError(true);
         Http.error(err);
       });
   }, []);
 
-  if (loadError) return <Alert severity="error">{loadError}</Alert>;
-  if (!initialValues) return <Typography>Loading...</Typography>;
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (loadError) {
+    return (
+      <Alert
+        severity="error"
+        action={
+          <Button variant="text" size="small" color="inherit" onClick={load}>
+            Retry
+          </Button>
+        }
+      >
+        Could not load the invite settings.
+      </Alert>
+    );
+  }
+  if (!initialValues) return <Typography>Loading settings…</Typography>;
 
   return (
     <Formik
       initialValues={initialValues}
       validationSchema={validationSchema}
-      onSubmit={(values, { setSubmitting }) => {
+      onSubmit={(values, { resetForm, setSubmitting }) => {
         saveReferralSettings(toPayload(values))
-          .then((res) => Http.success(res))
+          .then((res) => {
+            Http.success(res);
+            resetForm({ values });
+          })
           .catch((err) => Http.error(err))
           .finally(() => setSubmitting(false));
       }}
@@ -132,28 +215,33 @@ const InviteFriends = () => {
           // The first level always starts at 0, so promote the new first row.
           if (index === 0 && next.length) next[0] = { ...next[0], from_count: 0 };
           setFieldValue('levels', next);
+          // The pressed button goes away, so hand focus to the neighbouring level.
+          document.getElementById(`levels[${Math.min(index, next.length - 1)}].points`)?.focus();
         };
 
         return (
           <Form>
             <Stack spacing={3}>
               <Box>
-                <Typography variant="h6" gutterBottom>
+                <Typography variant="h6" component="h2" gutterBottom>
                   Reward levels
                 </Typography>
                 <Typography variant="body2" color="text.secondary" gutterBottom>
-                  An inviter earns the points of the highest level they have reached. 1 point equals
-                  the toman amount set in CLUB_SCORE_PRICE on the server.
+                  An inviter earns the points of the highest level they have reached. Each point is
+                  worth a fixed toman amount set on the server.
                 </Typography>
-                <Stack
-                  spacing={2}
+                <Box
+                  display="flex"
+                  flexDirection="column"
+                  gap={{ xs: 4, sm: 2 }}
+                  mt={3}
                   role="group"
                   aria-label="Reward levels"
                   aria-describedby={levelsError ? 'levels-error' : undefined}
                 >
                   {values.levels.map((_, index) => (
                     <Grid container spacing={2} alignItems="flex-start" key={index}>
-                      <Grid item xs={5}>
+                      <Grid item xs={12} sm={5}>
                         <TextField
                           {...fieldProps(
                             `levels[${index}].from_count`,
@@ -167,7 +255,7 @@ const InviteFriends = () => {
                           inputProps={{ min: 0, step: 1 }}
                         />
                       </Grid>
-                      <Grid item xs={5}>
+                      <Grid item xs sm={5}>
                         <TextField
                           {...fieldProps(`levels[${index}].points`, 'Points paid to the inviter.')}
                           label={`Level ${index + 1}: points`}
@@ -175,21 +263,21 @@ const InviteFriends = () => {
                           inputProps={{ min: 0, max: 10000, step: 1 }}
                         />
                       </Grid>
-                      <Grid item xs={2}>
+                      <Grid item xs="auto">
                         <IconButton
                           aria-label={`Remove level ${index + 1}`}
                           disabled={values.levels.length === 1}
                           onClick={() => removeLevel(index)}
-                          sx={{ mt: 1 }}
+                          sx={{ mt: 0.75, width: 44, height: 44 }}
                         >
                           <DeleteOutlineIcon />
                         </IconButton>
                       </Grid>
                     </Grid>
                   ))}
-                </Stack>
+                </Box>
                 {levelsError && (
-                  <FormHelperText id="levels-error" role="alert" error sx={{ mt: 1 }}>
+                  <FormHelperText id="levels-error" role="alert" tabIndex={-1} error sx={{ mt: 1 }}>
                     {levelsError}
                   </FormHelperText>
                 )}
@@ -233,13 +321,13 @@ const InviteFriends = () => {
                   "Must contain {invite_link}. Macros: {first_name} is the friend's first name, {invite_link} is their personal link."
                 )}
                 label="Invite message"
+                inputProps={{ dir: 'auto' }}
                 multiline
                 minRows={4}
               />
               <Box
                 role="region"
                 aria-label="Invite message preview"
-                dir="auto"
                 sx={{
                   border: 1,
                   borderColor: 'divider',
@@ -251,7 +339,7 @@ const InviteFriends = () => {
                 <Typography variant="caption" color="text.secondary" display="block" gutterBottom>
                   Preview (sample friend "Ali")
                 </Typography>
-                <Typography variant="body1">
+                <Typography variant="body1" dir="auto">
                   {renderInvitePreview(values.invite_message, {
                     firstName: 'Ali',
                     link: PREVIEW_LINK
@@ -261,13 +349,14 @@ const InviteFriends = () => {
               <TextField
                 {...fieldProps('share_text', 'Text shown when the inviter shares their link.')}
                 label="Share text"
+                inputProps={{ dir: 'auto' }}
                 multiline
                 minRows={2}
               />
               <TextField
                 {...fieldProps('button_label', 'Label of the share button (max 64 characters).')}
                 label="Button label"
-                inputProps={{ maxLength: 64 }}
+                inputProps={{ maxLength: 64, dir: 'auto' }}
               />
             </Stack>
             <DialogActions>
@@ -275,6 +364,8 @@ const InviteFriends = () => {
                 Save
               </Button>
             </DialogActions>
+            <FocusFirstError />
+            <WarnOnLeave />
           </Form>
         );
       }}

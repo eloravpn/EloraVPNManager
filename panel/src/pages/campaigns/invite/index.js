@@ -18,7 +18,7 @@ import api from 'components/httpService/api';
 import Notification from 'components/toast';
 import { getReferralSettings } from 'services/referralService';
 import { separateNum } from 'utils';
-import { SEGMENTS, segmentLabel } from '../campaignFormat';
+import { SEGMENTS, segmentLabel, errorDetail } from '../campaignFormat';
 import Preview from '../new/Preview';
 import SendConfirm from '../new/SendConfirm';
 import { sampleShareUrl } from './inviteFormat';
@@ -106,7 +106,7 @@ const InviteCampaign = () => {
         }
       })
       .catch((err) => {
-        setTestError(err?.response?.data?.detail || 'Test send failed');
+        setTestError(errorDetail(err, 'Test send failed'));
       })
       .finally(() => setTesting(false));
   };
@@ -136,7 +136,7 @@ const InviteCampaign = () => {
         <Chip
           size="small"
           color="error"
-          label="Could not count"
+          label="Could not count. Retry"
           onClick={() => setRetryCount((n) => n + 1)}
         />
       );
@@ -151,7 +151,9 @@ const InviteCampaign = () => {
 
   return (
     <Stack spacing={3} sx={{ p: { xs: 1, md: 2 }, maxWidth: 720 }}>
-      <Typography variant="h5">Invite friends campaign</Typography>
+      <Typography variant="h5" component="h1">
+        Invite friends campaign
+      </Typography>
       <Typography variant="body2" color="text.secondary">
         Each customer gets their own invite link and a share button. Sending this campaign starts
         the invite message for the audience below.
@@ -203,7 +205,7 @@ const InviteCampaign = () => {
                     />
                   )}
                 </Stack>
-                <Stack direction="row" alignItems="center" spacing={1}>
+                <Stack direction="row" alignItems="center" spacing={1} role="status">
                   {countChip()}
                 </Stack>
               </Stack>
@@ -213,7 +215,9 @@ const InviteCampaign = () => {
           <Card variant="outlined">
             <CardContent>
               <Stack spacing={2}>
-                <Typography variant="subtitle1">Message preview</Typography>
+                <Typography variant="subtitle1" component="h2">
+                  Message preview
+                </Typography>
                 <Preview message={message} photoUrl={null} rows={keyboard} withName />
                 <Alert severity="info">
                   This is the stored invite message. Each customer sees their own link in place of

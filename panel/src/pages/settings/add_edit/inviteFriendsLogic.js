@@ -1,3 +1,5 @@
+import { visibleLength } from '../../campaigns/telegramHtml';
+
 // Levels must start at 0, have strictly ascending from_count, and whole-number, non-negative points.
 export const validateLevels = (levels) => {
   if (!Array.isArray(levels) || levels.length === 0) return 'Add at least one level.';
@@ -30,3 +32,19 @@ export const renderInvitePreview = (template, { firstName, link }) =>
       return part;
     })
     .join('');
+
+// Mirrors src/referral/settings.py, so the form can say what is wrong before saving.
+// Python's quote also encodes !'()*, which encodeURIComponent leaves as they are.
+const encode = (value) =>
+  encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
+const longestLink = `https://t.me/${'x'.repeat(32)}?start=${'9'.repeat(19)}`;
+
+export const shareTextFits = (text) =>
+  `https://t.me/share/url?url=${encode(longestLink)}&text=${encode(text)}`.length <= 2048;
+
+export const inviteMessageFits = (message) => {
+  const sent = String(message).split('{invite_link}').join('x'.repeat(64));
+  const names = sent.split('{first_name}').length - 1;
+  // a name is at most 32 characters: 192 once escaped, 64 once visible
+  return [...sent].length + names * 180 <= 4096 && visibleLength(sent) <= 4096 - names * 64;
+};

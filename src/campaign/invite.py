@@ -1,6 +1,5 @@
 from datetime import datetime
 from typing import Optional, Tuple
-from urllib.parse import quote
 
 from sqlalchemy.orm import Session
 
@@ -9,7 +8,7 @@ from src.campaign.models import Campaign
 from src.campaign.schemas import CampaignCreate, CampaignSegment
 from src.campaign.service import create_campaign, render_message
 from src.exc import EloraApplicationError
-from src.referral.settings import ReferralSettings, load_settings
+from src.referral.settings import ReferralSettings, load_settings, share_url
 
 LINK_PLACEHOLDER = "{invite_link}"
 
@@ -20,13 +19,6 @@ class InviteNotConfiguredError(EloraApplicationError):
 
 def invite_link(bot_user_name: str, user_id: int) -> str:
     return f"https://t.me/{bot_user_name.lstrip('@')}?start={user_id}"
-
-
-def share_url(link: str, share_text: str) -> str:
-    return (
-        "https://t.me/share/url"
-        f"?url={quote(link, safe='')}&text={quote(share_text, safe='')}"
-    )
 
 
 def render_invite(
