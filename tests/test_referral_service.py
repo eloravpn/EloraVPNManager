@@ -5,6 +5,7 @@ from unittest import mock
 from sqlalchemy.orm import sessionmaker
 
 from tests.referral_db import make_engine
+from src.club.campaigns import OrderCampaign, ReferralCampaign
 from src.club.models import ClubScore
 from src.commerce.models import Order, Transaction
 from src.commerce.schemas import OrderStatus
@@ -25,6 +26,7 @@ from src.referral.settings import (
     ReferralSettings,
     save_settings,
 )
+from src.config_setting.service import set_setting
 from src.users.models import User
 
 NOW = datetime(2026, 12, 12, 10, 0)
@@ -278,6 +280,82 @@ class TestPayPendingReferrals(unittest.TestCase):
             )
         )
         self.db.commit()
+
+
+class TestClubCampaignWiring(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch("src.config.CLUB_SCORE_PRICE", 1000)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        self.engine = make_engine()
+        self.db = sessionmaker(bind=self.engine)()
+        self.addCleanup(self.engine.dispose)
+        self.addCleanup(self.db.close)
+
+        inviter = User(
+            id=1,
+            username="inviter",
+            first_name="Inviter",
+            hashed_password="x",
+            enable=True,
+            balance=0,
+        )
+        friend = User(
+            id=2,
+            username="friend",
+            first_name="Friend",
+            hashed_password="x",
+            enable=True,
+            balance=0,
+            referral_user_id=1,
+        )
+        self.db.add_all([inviter, friend])
+        self.db.commit()
+        self.db.add(
+            Order(
+                user_id=2,
+                status=OrderStatus.completed,
+                total=100000,
+                total_discount_amount=0,
+                host_zone_id=1,
+            )
+        )
+        self.db.commit()
+
+    def _balance(self, user_id):
+        self.db.expire_all()
+        return self.db.query(User).filter(User.id == user_id).one().balance
+
+    def test_order_campaign_uses_stored_order_percent(self):
+        set_setting(self.db, "REFERRAL_ORDER_SCORE_PERCENT", 10)
+
+        OrderCampaign().run_campaign(self.db)
+
+        score = (
+            self.db.query(ClubScore)
+            .filter(ClubScore.campaign_key == "OrderCampaign")
+            .one()
+        )
+        self.assertEqual(score.score, 10)
+        self.assertEqual(score.user_id, 1)
+        self.assertEqual(self._balance(1), 10000)
+
+    def test_referral_campaign_pays_both_sides(self):
+        register_referral(self.db, inviter_id=1, friend_id=2)
+
+        ReferralCampaign().run_campaign(self.db)
+
+        keys = sorted(
+            row.campaign_key
+            for row in self.db.query(ClubScore)
+            .filter(ClubScore.campaign_key.in_([INVITER_KEY, FRIEND_KEY]))
+            .all()
+        )
+        self.assertEqual(keys, sorted([INVITER_KEY, FRIEND_KEY]))
+        self.assertEqual(self.db.query(Referral).one().status, "rewarded")
+        self.assertEqual(self._balance(1), 5000)
+        self.assertEqual(self._balance(2), 5000)
 
 
 if __name__ == "__main__":
