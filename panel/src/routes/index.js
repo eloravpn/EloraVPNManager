@@ -19,6 +19,7 @@ import Zones from 'pages/zones';
 import Notifications from 'pages/notifications';
 import Campaigns from 'pages/campaigns';
 import CampaignComposer from 'pages/campaigns/new';
+import InviteCampaign from 'pages/campaigns/invite';
 
 const Routerr = () => {
   const PrivateRoute = ({ children }) => {
@@ -165,6 +166,14 @@ const Routerr = () => {
           element={
             <PrivateRoute>
               <CampaignComposer />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="campaigns/invite"
+          element={
+            <PrivateRoute>
+              <InviteCampaign />
             </PrivateRoute>
           }
         />
