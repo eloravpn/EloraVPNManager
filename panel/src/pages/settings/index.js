@@ -7,6 +7,7 @@ import api from 'components/httpService/api';
 import Button from 'components/button';
 import { getAllSettings } from 'services/settingService';
 import TelgramSettings from './add_edit/Telegram';
+import InviteFriends from './add_edit/InviteFriends';
 import { useCallback } from 'react';
 import SSL from './add_edit/SSL';
 import Basic from './add_edit/Basic';
@@ -18,6 +19,7 @@ const tabs = [
   { id: 'basic', name: 'Basic' },
   { id: 'commerce', name: 'Commerce' },
   { id: 'telegram', name: 'Telegram Bot' },
+  { id: 'invite', name: 'Invite Friends' },
   { id: 'ssl', name: 'SSL' }
 ];
 
@@ -147,6 +149,7 @@ const Settings = () => {
             {activeTab === 'telegram' && (
               <TelgramSettings initial={settings} pageName={pageName} refrence={createRef} />
             )}
+            {activeTab === 'invite' && <InviteFriends />}
             {activeTab === 'ssl' && (
               <SSL initial={settings} pageName={pageName} refrence={createRef} />
             )}
