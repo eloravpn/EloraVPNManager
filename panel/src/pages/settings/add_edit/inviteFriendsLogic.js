@@ -39,8 +39,25 @@ const encode = (value) =>
   encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
 const longestLink = `https://t.me/${'x'.repeat(32)}?start=${'9'.repeat(19)}`;
 
-export const shareTextFits = (text) =>
-  `https://t.me/share/url?url=${encode(longestLink)}&text=${encode(text)}`.length <= 2048;
+export const shareTextFits = (text) => {
+  const query = text.includes('{invite_link}')
+    ? `url=${encode(text.split('{invite_link}').join(longestLink))}`
+    : `url=${encode(longestLink)}&text=${encode(text)}`;
+  return `https://t.me/share/url?${query}`.length <= 2048;
+};
+
+export const shareTextPlacementError = (text) => {
+  if (!text.includes('{invite_link}')) return null;
+  if (/[\p{L}\p{N}_]\{invite_link\}|\{invite_link\}[\p{L}\p{N}_-]/u.test(text))
+    return 'Put a space or new line around {invite_link}.';
+  if (text.trimStart().startsWith('@'))
+    return 'With {invite_link}, the share text cannot start with @.';
+  return null;
+};
+
+// What lands in the friend's message box: Telegram puts the link first unless the macro places it.
+export const renderSharePreview = (text, link) =>
+  text.includes('{invite_link}') ? text.split('{invite_link}').join(link) : `${link}\n${text}`;
 
 export const inviteMessageFits = (message) => {
   const sent = String(message).split('{invite_link}').join('x'.repeat(64));
