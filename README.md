@@ -232,7 +232,7 @@ curl -fsSL https://raw.githubusercontent.com/eloravpn/EloraVPNManager/main/insta
   --db-name custom_db \
   --db-user custom_user \
   --db-pass your_password \
-  --jwt-secret your_jwt_secret
+  --jwt-secret "$(openssl rand -hex 32)"
 ```
 
 ## Installation Options
@@ -250,6 +250,8 @@ curl -fsSL https://raw.githubusercontent.com/eloravpn/EloraVPNManager/main/insta
 
 
 ## Updating
+> **Upgrading:** admin login is now disabled if `SUDO_PASSWORD` in `.env` is missing, empty or `admin`. Set a real password and restart the service. All admins must also log in again once.
+
 To update the application, use one of these commands:
 
 ```bash
@@ -620,9 +622,9 @@ sudo -u postgres psql -c "DROP USER elora;"
 ```
 
 ##### Admin username and password
-Default sudoer username and password is `admin`.
+The default sudoer username is `admin`. There is no default password: admin login stays disabled until `SUDO_PASSWORD` is set to something other than `admin`.
 
-The environment varaibles is SUDO_USERNAME and SUDO_PASSWORD
+The environment variables are `SUDO_USERNAME` and `SUDO_PASSWORD`. The installer generates a random password.
 
 #### The Web Panel Repository
 
