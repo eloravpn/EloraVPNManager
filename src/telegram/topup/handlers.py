@@ -76,10 +76,15 @@ def topup_start(message):
 @bot.callback_query_handler(func=lambda c: c.data.startswith("tu:dest:"), is_subscribed_user=True)
 def topup_pick(call):
     account_id = int(call.data.split(":")[2])
+    # only what topup_start offered: button data can be forged
+    user = utils.add_or_get_user(telegram_user=call.from_user)
+    offered = utils.get_available_payment_accounts(user_id=user.id)
+    account = next((a for a in offered if a.id == account_id), None)
+    if account is None:
+        return bot.answer_callback_query(call.id)
     with GetDB() as db:
         flow.set_step(db, call.message.chat.id, "customer", "ENTER_AMOUNT", {"account_id": account_id})
     bot.answer_callback_query(call.id)
-    account = utils.get_payment_account(account_id)
     messenger.send_html(call.message.chat.id, messages.account_details(account))
     messenger.send_text(call.message.chat.id, messages.ASK_AMOUNT)
 

@@ -389,11 +389,13 @@ def online_payment(call: types.CallbackQuery):
 def recharge_service_1(call: types.CallbackQuery):
     telegram_user = call.from_user
 
-    account_id = call.data.split(":")[1]
+    account = utils.get_own_account(telegram_user, call.data.split(":")[1])
+    if not account:
+        bot.answer_callback_query(callback_query_id=call.id)
+        return
+    account_id = account.id
 
-    account = utils.get_account(int(account_id))
-
-    service_detail = utils.service_detail(account)
+    service_detail = html.escape(utils.service_detail(account))
 
     available_services = utils.get_available_service()
 
@@ -479,6 +481,24 @@ def buy_service_step_2(call: types.CallbackQuery):
 
     user = utils.add_or_get_user(telegram_user=telegram_user)
 
+    # Button data can be forged: only enabled services (campaign buttons may link
+    # any of them), and the free test one keeps the same limit as its own button.
+    if not (service and service.enable):
+        bot.answer_callback_query(callback_query_id=call.id)
+        return
+    if int(service_id) == config.TEST_SERVICE_ID and not (
+        utils.allow_to_get_new_test_service(user_id=user.id)
+    ):
+        bot.send_message(
+            telegram_user.id,
+            messages.GET_TEST_SERVICE_NOT_ALLOWED.format(
+                day=config.TEST_ACCOUNT_LIMIT_INTERVAL_DAYS
+            ),
+            parse_mode="html",
+        )
+        bot.answer_callback_query(callback_query_id=call.id)
+        return
+
     try:
         order = utils.place_paid_order(
             chat_id=telegram_user.id,
@@ -555,7 +575,9 @@ def buy_service(call: types.CallbackQuery):
 @bot.message_handler(is_reply=True)
 def get_service_name(message: types.Message):
     key = f"{message.reply_to_message.message_id}:{message.chat.id}"
-    if key in change_account_name_message_ids:
+    if key in change_account_name_message_ids and utils.get_own_account(
+        message.from_user, change_account_name_message_ids[key]
+    ):
         db_account = utils.update_account_user_title(
             account_id=change_account_name_message_ids[key], title=message.text
         )
@@ -573,6 +595,10 @@ def get_service_name(message: types.Message):
 )
 def change_service_name(call: types.CallbackQuery):
     account_id = call.data.split(":")[1]
+    if not utils.get_own_account(call.from_user, account_id):
+        bot.answer_callback_query(callback_query_id=call.id)
+        return
+
     message = bot.send_message(
         call.from_user.id,
         messages.PLEASE_ENTER_NEW_SERVICE_NAME,
@@ -588,10 +614,12 @@ def change_service_name(call: types.CallbackQuery):
     func=lambda call: call.data.startswith("qrcode:"), is_subscribed_user=True
 )
 def account_qrcode(call: types.CallbackQuery):
-    account_id = call.data.split(":")[1]
-    account = utils.get_account(account_id)
+    account = utils.get_own_account(call.from_user, call.data.split(":")[1])
+    if not account:
+        bot.answer_callback_query(callback_query_id=call.id)
+        return
 
-    file_name = "./pyqrcode/" + account_id + ".png"
+    file_name = f"./pyqrcode/{account.id}.png"
 
     img = qrcode.make("{}/{}".format(config.SUBSCRIPTION_BASE_URL, account.uuid))
     type(img)  # qrcode.image.pil.PilImage
@@ -621,9 +649,10 @@ def account_qrcode(call: types.CallbackQuery):
 def account_detail(call: types.CallbackQuery):
     telegram_user = call.from_user
 
-    account_id = call.data.split(":")[1]
-
-    account = utils.get_account(account_id)
+    account = utils.get_own_account(telegram_user, call.data.split(":")[1])
+    if not account:
+        bot.answer_callback_query(callback_query_id=call.id)
+        return
 
     percent_traffic_usage = (
         round((account.used_traffic / account.data_limit) * 100, 2)
@@ -658,7 +687,7 @@ def account_detail(call: types.CallbackQuery):
                 captions.ENABLE if account.enable else captions.DISABLE,
                 account.email,
                 account.service_title,
-                account.user_title,
+                html.escape(str(account.user_title)),
                 reserved_service_detail,
                 expired_at,
                 utils.get_readable_size(account.used_traffic),
