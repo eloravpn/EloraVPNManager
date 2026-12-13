@@ -1,3 +1,4 @@
+import re
 from typing import List
 from urllib.parse import quote
 
@@ -33,6 +34,11 @@ LONGEST_INVITE_LINK = f"https://t.me/{'x' * 32}?start={'9' * 19}"
 
 
 def share_url(link: str, share_text: str) -> str:
+    # Telegram always puts `url` before `text`, so to place the link anywhere
+    # else the whole message has to travel as `url`
+    if "{invite_link}" in share_text:
+        message = share_text.replace("{invite_link}", link)
+        return f"https://t.me/share/url?url={quote(message, safe='')}"
     return (
         "https://t.me/share/url"
         f"?url={quote(link, safe='')}&text={quote(share_text, safe='')}"
@@ -71,6 +77,13 @@ class ReferralSettings(BaseModel):
         # percent-encoding makes one Persian letter six characters of the link
         if len(share_url(LONGEST_INVITE_LINK, text)) > MAX_URL_LENGTH:
             raise ValueError("share text is too long for the share button")
+        if "{invite_link}" in text:
+            # anything glued to the link becomes part of it, and the invite is lost
+            if re.search(r"\w\{invite_link\}|\{invite_link\}[\w-]", text):
+                raise ValueError("put a space or new line around {invite_link}")
+            # Telegram Desktop ignores a share link whose url starts with @
+            if text.lstrip().startswith("@"):
+                raise ValueError("share text with {invite_link} cannot start with @")
         return text
 
     @validator("invite_message")

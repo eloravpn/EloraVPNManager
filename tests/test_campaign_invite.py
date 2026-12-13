@@ -53,6 +53,22 @@ class TestInviteHelpers(unittest.TestCase):
         # the share button must pass the same validation as campaign buttons
         CampaignButton(**button)
 
+    def test_share_url_places_link_at_macro(self):
+        link = "https://t.me/elora_bot?start=7"
+        url = share_url(link, "قبل {invite_link}\n& {invite_link} بعد")
+        query = parse_qs(urlparse(url).query)
+        self.assertEqual(query, {"url": [f"قبل {link}\n& {link} بعد"]})
+
+    def test_render_invite_uses_macro_in_share_button(self):
+        settings = default_settings().copy(update={"share_text": "a {invite_link} b"})
+        _, keyboard = render_invite(settings, "elora_bot", 7, "Ali")
+        button = keyboard[0][0]
+        link = invite_link("elora_bot", 7)
+        self.assertEqual(
+            parse_qs(urlparse(button["url"]).query), {"url": [f"a {link} b"]}
+        )
+        CampaignButton(**button)
+
 
 class TestCreateInviteCampaign(unittest.TestCase):
     def setUp(self):
