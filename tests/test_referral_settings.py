@@ -77,6 +77,44 @@ class TestReferralSettings(unittest.TestCase):
             load_settings(self.db).share_text, default_settings().share_text
         )
 
+    def test_share_text_with_link_macro_must_fit_the_share_button(self):
+        # 1935 letters fit here, 1932 without the macro: there is no "&text="
+        ReferralSettings(**_valid_kwargs(share_text="{invite_link} " + "a" * 1935))
+        with self.assertRaises(ValidationError):
+            ReferralSettings(**_valid_kwargs(share_text="{invite_link} " + "a" * 1936))
+        with self.assertRaises(ValidationError):
+            ReferralSettings(
+                **_valid_kwargs(share_text="{invite_link} " * 2 + "س" * 320)
+            )
+
+    def test_share_text_macro_rejects_broken_placement(self):
+        for text in (
+            "join:{invite_link}now",
+            "join{invite_link}",
+            "{invite_link}را",
+            "{invite_link}_",
+            "{invite_link}/now",
+            "{invite_link}?ref=x",
+            "{invite_link}=1",
+            "{invite_link}.now",
+            "  @elora_bot {invite_link}",
+        ):
+            with self.subTest(text=text):
+                with self.assertRaises(ValidationError):
+                    ReferralSettings(**_valid_kwargs(share_text=text))
+
+    def test_share_text_macro_accepts_normal_placement(self):
+        for text in (
+            "{invite_link}",
+            "join: {invite_link}.",
+            "{invite_link}?",
+            "a\n{invite_link}\nb",
+        ):
+            ReferralSettings(**_valid_kwargs(share_text=text))
+
+    def test_share_text_without_macro_may_start_with_at(self):
+        ReferralSettings(**_valid_kwargs(share_text="@elora_bot join"))
+
     def test_save_then_load_roundtrip(self):
         original = ReferralSettings(
             **_valid_kwargs(

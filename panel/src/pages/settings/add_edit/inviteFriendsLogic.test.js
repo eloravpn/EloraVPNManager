@@ -2,7 +2,9 @@ import {
   validateLevels,
   renderInvitePreview,
   shareTextFits,
-  inviteMessageFits
+  inviteMessageFits,
+  shareTextPlacementError,
+  renderSharePreview
 } from './inviteFriendsLogic';
 
 // The same limits the server applies, see src/referral/settings.py.
@@ -13,6 +15,11 @@ describe('length limits', () => {
     // Python's quote encodes these, encodeURIComponent does not
     expect(shareTextFits('!'.repeat(644))).toBe(true);
     expect(shareTextFits('!'.repeat(645))).toBe(false);
+  });
+
+  test('share text with the macro is measured without the text parameter', () => {
+    expect(shareTextFits(`{invite_link} ${'a'.repeat(1935)}`)).toBe(true);
+    expect(shareTextFits(`{invite_link} ${'a'.repeat(1936)}`)).toBe(false);
   });
 
   test('invite message is measured with the longest link and name', () => {
@@ -99,5 +106,30 @@ describe('renderInvitePreview', () => {
     expect(
       renderInvitePreview('{first_name}|{invite_link}', { firstName: '{invite_link}', link: 'L' })
     ).toBe('{invite_link}|L');
+  });
+});
+
+describe('share text macro', () => {
+  test('rejects broken macro placement', () => {
+    [
+      'join:{invite_link}now',
+      'join{invite_link}',
+      '{invite_link}/now',
+      '{invite_link}?ref=x',
+      '{invite_link}=1',
+      '{invite_link}.now',
+      '{invite_link}را',
+      '  @elora {invite_link}'
+    ].forEach((text) => expect(shareTextPlacementError(text)).toEqual(expect.any(String)));
+    ['{invite_link}', 'join: {invite_link}.', '{invite_link}?', '@elora join'].forEach((text) =>
+      expect(shareTextPlacementError(text)).toBeNull()
+    );
+  });
+
+  test('share preview shows where the link lands', () => {
+    expect(renderSharePreview('a {invite_link} b {invite_link}', 'L')).toBe('a L b L');
+    expect(renderSharePreview('{invite-link} {first_name}', 'L')).toBe(
+      'L\n{invite-link} {first_name}'
+    );
   });
 });

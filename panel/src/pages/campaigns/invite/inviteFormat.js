@@ -3,4 +3,10 @@ export const sampleInviteLink = (botName) => `https://t.me/${botName || 'BOT_USE
 
 // Same URL the backend builds for each customer's share button.
 export const sampleShareUrl = (link, shareText) =>
-  `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(shareText)}`;
+  shareText.includes('{invite_link}')
+    ? `https://t.me/share/url?url=${encodeURIComponent(
+        shareText.split('{invite_link}').join(link)
+      )}`
+    : `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(
+        shareText
+      )}`;

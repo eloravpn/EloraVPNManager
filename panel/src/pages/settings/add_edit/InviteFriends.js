@@ -26,7 +26,9 @@ import {
   renderInvitePreview,
   validateLevels,
   inviteMessageFits,
-  shareTextFits
+  shareTextFits,
+  shareTextPlacementError,
+  renderSharePreview
 } from './inviteFriendsLogic';
 
 const numberError = 'Enter a whole number.';
@@ -81,7 +83,11 @@ const validationSchema = yup.object({
       'fits',
       'Too long for the share button. About 300 Persian or 1,900 English characters fit.',
       (value) => !value || shareTextFits(value)
-    ),
+    )
+    .test('placement', (value, context) => {
+      const message = value ? shareTextPlacementError(value) : null;
+      return message ? context.createError({ message }) : true;
+    }),
   button_label: yup.string().max(64, 'At most 64 characters.').required('Enter a button label.')
 });
 
@@ -359,12 +365,33 @@ const InviteFriends = () => {
                 </Typography>
               </Box>
               <TextField
-                {...fieldProps('share_text', 'Text shown when the inviter shares their link.')}
+                {...fieldProps(
+                  'share_text',
+                  'Sent by your customer to friends. Use {invite_link} to choose where the link goes; without it the link comes first.'
+                )}
                 label="Share text"
                 inputProps={{ dir: 'auto' }}
                 multiline
                 minRows={2}
               />
+              <Box
+                role="region"
+                aria-label="Share text preview"
+                sx={{
+                  border: 1,
+                  borderColor: 'divider',
+                  borderRadius: 2,
+                  p: 2,
+                  whiteSpace: 'pre-wrap'
+                }}
+              >
+                <Typography variant="caption" color="text.secondary" display="block" gutterBottom>
+                  What the friend receives
+                </Typography>
+                <Typography variant="body1" dir="auto">
+                  {renderSharePreview(values.share_text ?? '', sampleInviteLink(botName))}
+                </Typography>
+              </Box>
               <TextField
                 {...fieldProps('button_label', 'Label of the share button (max 64 characters).')}
                 label="Button label"
