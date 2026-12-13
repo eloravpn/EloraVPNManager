@@ -17,6 +17,7 @@ from src.commerce.exc import (
     PaymentPaidStatusError,
     OrderNotEditableError,
     OrderStatusConflictError,
+    AccountOwnershipError,
 )
 from src.commerce.models import Transaction, Order, Payment, Service, PaymentAccount
 from src.commerce.schemas import (
@@ -550,6 +551,14 @@ def _validate_order(
     modify: Optional[OrderModify] = None,
     allow_debt: Optional[bool] = False,
 ):
+    # Only a new or changed link: admins can move an account to another user,
+    # and orders already pointing at it must stay editable.
+    account_id = db_order.account_id if modify is None else modify.account_id
+    if account_id and (modify is None or account_id != db_order.account_id):
+        account = db.get(Account, account_id)
+        if account and account.user_id != db_user.id:
+            raise AccountOwnershipError
+
     if db_order.status in [OrderStatus.completed] or (
         modify
         and modify.status == OrderStatus.completed

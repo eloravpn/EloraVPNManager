@@ -15,6 +15,7 @@ from src.commerce.exc import (
     MaxOpenOrderError,
     MaxPendingOrderError,
     NoEnoughBalanceError,
+    AccountOwnershipError,
 )
 from src.commerce.schemas import OrderStatus
 from src.telegram import bot, utils
@@ -506,6 +507,9 @@ def buy_service_step_2(call: types.CallbackQuery):
             text=messages.NEW_ORDER_MAX_OPEN_ORDERS.format(total="1"),
             parse_mode="html",
         )
+    except AccountOwnershipError:
+        # Only a forged or outdated button can name someone else's account.
+        logger.warning(f"User {telegram_user.id} tried to recharge account {account_id}")
     except MaxPendingOrderError as error:
         bot.edit_message_text(
             message_id=call.message.message_id,

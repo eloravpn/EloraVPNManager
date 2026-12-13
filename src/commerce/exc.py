@@ -75,3 +75,11 @@ class PaymentPaidStatusError(EloraApplicationError, Exception):
     def __init__(self):
         self._message = f"Could not Modify PAID payment"
         super().__init__(self._message)
+
+
+class AccountOwnershipError(EloraApplicationError, Exception):
+    """Exception raised when an order is linked to another user's account"""
+
+    def __init__(self):
+        self._message = "This account does not belong to the order's user"
+        super().__init__(self._message)
