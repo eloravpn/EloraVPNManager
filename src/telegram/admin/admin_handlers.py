@@ -2,7 +2,7 @@ import datetime
 import logging
 
 import pytz
-from telebot import types, custom_filters
+from telebot import types, custom_filters, util
 from telebot.apihelper import ApiTelegramException
 
 from src import config
@@ -14,6 +14,7 @@ from src.notification.service import get_notification, update_status
 from src.telegram import bot, utils
 from src.telegram.admin import messages
 from src.telegram.admin.keyboard import BotAdminKeyboard
+from src.users.report import forward_report
 from src.users.service import get_user
 
 
@@ -34,45 +35,22 @@ class IsAdminUser(custom_filters.SimpleCustomFilter):
 bot.add_custom_filter(IsAdminUser())
 
 
-@bot.message_handler(is_admin=True, is_forwarded=True)
-def handle_froward_message(message: types.Message):
-    telegram_info = ""
-    account_details = ""
-    telegram_chat_id = 0
+bot.add_custom_filter(custom_filters.ForwardFilter())
 
-    payment_details = ""
 
-    if message.forward_from:
-        telegram_chat_id = message.forward_from.id
-        telegram_info = messages.USER_INFO.format(
-            id=message.forward_from.id,
-            full_name=message.forward_from.full_name,
-            username=message.forward_from.username,
-        )
-    elif message.forward_sender_name:
-        telegram_info = messages.USER_INFO.format(
-            id=message.forward_sender_name,
-            full_name=message.forward_sender_name,
-            username=message.forward_sender_name,
-        )
-
-    if telegram_chat_id > 0:
-        user = utils.get_user_by_chat_id(telegram_chat_id=telegram_chat_id)
-        if user:
-            for account in user.accounts:
-                account_details = account_details + messages.ACCOUNT_DETAIL.format(
-                    id=account.id,
-                    email=account.email,
-                    used_traffic_percent=account.used_traffic_percent,
-                    data_limit=utils.get_readable_size(account.data_limit),
-                    enable="✅" if account.enable else "❌",
-                )
-
-            payment_details = utils.get_user_payment_history(user.telegram_chat_id)
+@bot.message_handler(
+    is_admin=True,
+    is_forwarded=True,
+    chat_types=["private"],
+    content_types=util.content_type_media,
+)
+def handle_forward_message(message: types.Message):
+    with GetDB() as db:
+        text = forward_report(db, message.forward_from, message.forward_sender_name)
 
     bot.send_message(
         chat_id=message.from_user.id,
-        text=telegram_info + account_details + payment_details,
+        text=text,
         disable_web_page_preview=True,
         parse_mode="html",
     )

@@ -26,7 +26,8 @@ if TELEGRAM_API_TOKEN:
     @app.on_event("startup")
     def start_bot():
         logger.info("Start telegram bot")
-        handler = glob.glob(join(dirname(__file__), "**/**.py"), recursive=True)
+        # first matching handler wins: sorted keeps admin/ ahead of topup/ and user/
+        handler = sorted(glob.glob(join(dirname(__file__), "**/**.py"), recursive=True))
         for file in handler:
             name = basename(file).replace(".py", "")
 
