@@ -48,7 +48,7 @@ generate_password() {
 
 # Generate random string for JWT secret
 generate_jwt_secret() {
-    tr -dc 'A-Za-z0-9!"#$%&'\''()*+,-./:;<=>?@[\]^_`{|}~' </dev/urandom | head -c 50
+    tr -dc 'A-Za-z0-9' </dev/urandom | head -c 64
 }
 
 # Function to install packages non-interactively
@@ -196,6 +196,12 @@ update_env() {
     # If this is an update and .env exists, skip updating it
     if [ "$IS_UPDATE" = true ] && [ -f "$env_file" ]; then
         log "Update mode: Preserving existing .env configuration"
+        # The app refuses a missing, empty or "admin" password; say so here.
+        local sudo_pass
+        sudo_pass=$(sed -n 's/^[[:space:]]*SUDO_PASSWORD[[:space:]]*=//p' "$env_file" | tail -n 1 | tr -d "\"' \t\r")
+        if [ -z "$sudo_pass" ] || [ "$sudo_pass" = "admin" ]; then
+            warning "Admin login is disabled: set SUDO_PASSWORD in $env_file (not 'admin'), then restart the service."
+        fi
         return
     fi
 
@@ -469,6 +475,8 @@ setup_install_dir() {
     # Set proper permissions
     chown -R root:root "$INSTALL_DIR"
     chmod -R 755 "$INSTALL_DIR"
+    # .env holds secrets and updates keep it, so restore its mode.
+    if [ -f "$INSTALL_DIR/.env" ]; then chmod 600 "$INSTALL_DIR/.env"; fi
 }
 
 

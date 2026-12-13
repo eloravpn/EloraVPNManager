@@ -1,4 +1,5 @@
 import logging
+import secrets
 
 import requests
 from decouple import config
@@ -66,10 +67,31 @@ JWT_ACCESS_TOKEN_EXPIRE_MINUTES = config(
     "JWT_ACCESS_TOKEN_EXPIRE_MINUTES", cast=int, default=1440
 )
 
-# USERNAME: PASSWORD
-SUDOERS = {
-    config("SUDO_USERNAME", default="admin"): config("SUDO_PASSWORD", default="admin")
-}
+JWT_SECRET_KEY = config("JWT_SECRET_KEY", default="")
+# Short values are guessable (e.g. a placeholder copied from the docs).
+if len(JWT_SECRET_KEY) < 32:
+    # A random key keeps old installs booting; it never falls back to a known value.
+    logging.getLogger(__name__).warning(
+        "JWT_SECRET_KEY is unset or under 32 characters: using a random key, "
+        "so admin sessions end on every restart."
+    )
+    JWT_SECRET_KEY = secrets.token_hex(32)
+
+
+def build_sudoers(username: str, password: str) -> dict:
+    """USERNAME: PASSWORD. Empty for an unset or default password: no sudo login."""
+    if password in ("", "admin"):
+        logging.getLogger(__name__).warning(
+            "Admin login is disabled: set SUDO_PASSWORD in .env to something "
+            "other than 'admin' and restart."
+        )
+        return {}
+    return {username: password}
+
+
+SUDOERS = build_sudoers(
+    config("SUDO_USERNAME", default="admin"), config("SUDO_PASSWORD", default="")
+)
 
 SUBSCRIPTION_BASE_URL = get_setting(
     "SUBSCRIPTION_BASE_URL", default="https://localhost:8000/api/sub"

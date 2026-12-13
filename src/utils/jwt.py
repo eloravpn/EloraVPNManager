@@ -5,13 +5,8 @@ import sqlalchemy
 
 # from src import app
 # from src import app
-from src.config import JWT_ACCESS_TOKEN_EXPIRE_MINUTES
+from src.config import JWT_ACCESS_TOKEN_EXPIRE_MINUTES, JWT_SECRET_KEY
 from jose import JWTError, jwt
-
-global JWT_SECRET_KEY
-
-JWT_SECRET_KEY = "5c1aa9ebd8c25390fa309bcf3a187d4cd05d623484a88e60c30a48ede7770501"
-
 
 # @app.on_event("startup")
 
