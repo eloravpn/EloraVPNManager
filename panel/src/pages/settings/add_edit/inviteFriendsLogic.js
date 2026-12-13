@@ -48,7 +48,11 @@ export const shareTextFits = (text) => {
 
 export const shareTextPlacementError = (text) => {
   if (!text.includes('{invite_link}')) return null;
-  if (/[\p{L}\p{N}_]\{invite_link\}|\{invite_link\}[\p{L}\p{N}_-]/u.test(text))
+  if (
+    /[\p{L}\p{N}_]\{invite_link\}|\{invite_link\}(?:[\p{L}\p{N}_/=&#%+~-]|[.?][\p{L}\p{N}_])/u.test(
+      text
+    )
+  )
     return 'Put a space or new line around {invite_link}.';
   if (text.trimStart().startsWith('@'))
     return 'With {invite_link}, the share text cannot start with @.';

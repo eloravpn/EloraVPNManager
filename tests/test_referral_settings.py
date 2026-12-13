@@ -93,6 +93,10 @@ class TestReferralSettings(unittest.TestCase):
             "join{invite_link}",
             "{invite_link}را",
             "{invite_link}_",
+            "{invite_link}/now",
+            "{invite_link}?ref=x",
+            "{invite_link}=1",
+            "{invite_link}.now",
             "  @elora_bot {invite_link}",
         ):
             with self.subTest(text=text):
@@ -100,7 +104,12 @@ class TestReferralSettings(unittest.TestCase):
                     ReferralSettings(**_valid_kwargs(share_text=text))
 
     def test_share_text_macro_accepts_normal_placement(self):
-        for text in ("{invite_link}", "join: {invite_link}.", "a\n{invite_link}\nb"):
+        for text in (
+            "{invite_link}",
+            "join: {invite_link}.",
+            "{invite_link}?",
+            "a\n{invite_link}\nb",
+        ):
             ReferralSettings(**_valid_kwargs(share_text=text))
 
     def test_share_text_without_macro_may_start_with_at(self):

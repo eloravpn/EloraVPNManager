@@ -114,10 +114,14 @@ describe('share text macro', () => {
     [
       'join:{invite_link}now',
       'join{invite_link}',
+      '{invite_link}/now',
+      '{invite_link}?ref=x',
+      '{invite_link}=1',
+      '{invite_link}.now',
       '{invite_link}را',
       '  @elora {invite_link}'
     ].forEach((text) => expect(shareTextPlacementError(text)).toEqual(expect.any(String)));
-    ['{invite_link}', 'join: {invite_link}.', '@elora join'].forEach((text) =>
+    ['{invite_link}', 'join: {invite_link}.', '{invite_link}?', '@elora join'].forEach((text) =>
       expect(shareTextPlacementError(text)).toBeNull()
     );
   });

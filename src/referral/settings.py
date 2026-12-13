@@ -79,7 +79,9 @@ class ReferralSettings(BaseModel):
             raise ValueError("share text is too long for the share button")
         if "{invite_link}" in text:
             # anything glued to the link becomes part of it, and the invite is lost
-            if re.search(r"\w\{invite_link\}|\{invite_link\}[\w-]", text):
+            if re.search(
+                r"\w\{invite_link\}|\{invite_link\}(?:[\w/=&#%+~-]|[.?]\w)", text
+            ):
                 raise ValueError("put a space or new line around {invite_link}")
             # Telegram Desktop ignores a share link whose url starts with @
             if text.lstrip().startswith("@"):
