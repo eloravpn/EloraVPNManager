@@ -57,7 +57,7 @@ def handle_forward_message(message: types.Message):
 
 
 @bot.callback_query_handler(
-    func=lambda call: call.data.startswith("approve_notification:")
+    func=lambda call: call.data.startswith("approve_notification:"), is_admin=True
 )
 def approve_notification(call: types.CallbackQuery):
     telegram_user = call.from_user
@@ -103,7 +103,7 @@ def approve_notification(call: types.CallbackQuery):
 
 
 @bot.callback_query_handler(
-    func=lambda call: call.data.startswith("decline_notification:")
+    func=lambda call: call.data.startswith("decline_notification:"), is_admin=True
 )
 def decline_notification(call: types.CallbackQuery):
     telegram_user = call.from_user

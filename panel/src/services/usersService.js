@@ -1,10 +1,10 @@
 import HttpService from 'components/httpService';
 import api from 'components/httpService/api';
 
-export const getAllUsers = (params) => {
+export const lookupUsers = (params) => {
   return new Promise((res, rej) => {
     HttpService()
-      .get(api.users, { params })
+      .get(`${api.users}/lookup`, { params })
       .then(({ data }) => {
         res(data.users);
       })

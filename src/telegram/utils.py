@@ -451,6 +451,23 @@ def get_account(account_id: int):
         return account
 
 
+def get_own_account(telegram_user, account_id) -> Optional[Account]:
+    """The account, only if it belongs to the caller. Button data can be forged."""
+    with GetDB() as db:
+        db_user = user_service.get_user_by_telegram_chat_id(
+            db=db, telegram_chat_id=telegram_user.id
+        )
+        db_account = None
+        if str(account_id).isdecimal():
+            db_account = account_service.get_account(db, account_id=int(account_id))
+
+        if db_user and db_account and db_account.user_id == db_user.id:
+            return db_account
+
+    logger.warning(f"User {telegram_user.id} asked for account {account_id!r}")
+    return None
+
+
 def update_account_user_title(account_id: int, title: str):
     with GetDB() as db:
         db_account = account_service.get_account(db=db, account_id=account_id)

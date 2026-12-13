@@ -168,6 +168,27 @@ class UsersRouterTest(UsersListTest):
         self.assertEqual((u["active_accounts"], u["total_accounts"]), (1, 3))
         self.assertEqual((u["invited_count"], u["bonus_total"], u["total_spent"]), (2, 30_000, 100_000))
 
+    def test_router_lookup_is_lean_filtered_and_sorted(self):
+        import src.users.router as router
+        from src.users.schemas import UserLookupResponse
+
+        def lookup(**kw):
+            args = dict(q=None, sort="balance", segment=None, offset=0, limit=30)
+            args.update(kw)
+            body = router.lookup_users(db=self.db, admin=None, **args)
+            return UserLookupResponse(**body).dict()["users"]
+
+        rows = lookup()
+        self.assertEqual(rows[0]["id"], 2)  # lowest balance first
+        self.assertNotIn("accounts", rows[0])
+        self.assertEqual(
+            [u["id"] for u in lookup(segment=service.UserSegment.debt)], [2]
+        )
+        self.assertEqual(len(lookup(offset=3, limit=2)), 1)
+
+        paths = [r.path for r in router.router.routes]
+        self.assertLess(paths.index("/users/lookup"), paths.index("/users/{user_id}"))
+
     def test_router_edit_keeps_stats(self):
         import src.users.router as router
         from src.users.schemas import UserModify, UserResponse

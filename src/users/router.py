@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -14,6 +14,7 @@ from src.users.schemas import (
     UserModify,
     UsersResponse,
     UserSegmentsResponse,
+    UserLookupResponse,
 )
 
 router = APIRouter()
@@ -26,6 +27,41 @@ def get_user_segments(
     admin: Admin = Depends(Admin.get_current),
 ):
     return service.count_user_segments(db)
+
+
+def _parse_sort(sort: str) -> list:
+    opts = []
+    for opt in sort.strip(",").split(","):
+        try:
+            opts.append(service.UserSortingOptions[opt])
+        except KeyError:
+            raise HTTPException(
+                status_code=400, detail=f'"{opt}" is not a valid sort option'
+            )
+    return opts
+
+
+# Also declared before /users/{user_id}.
+@router.get("/users/lookup", tags=["User"], response_model=UserLookupResponse)
+def lookup_users(
+    q: str = None,
+    sort: str = "-modified",
+    segment: Optional[service.UserSegment] = None,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(30, ge=1, le=100),
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    users = service.get_users(
+        db=db,
+        q=q,
+        sort=_parse_sort(sort),
+        segment=segment,
+        offset=offset,
+        limit=limit,
+        return_with_count=False,
+    )
+    return {"users": users}
 
 
 @router.post("/users/", tags=["User"], response_model=UserResponse)
@@ -109,15 +145,7 @@ def get_users(
     admin: Admin = Depends(Admin.get_current),
 ):
     if sort is not None:
-        opts = sort.strip(",").split(",")
-        sort = []
-        for opt in opts:
-            try:
-                sort.append(service.UserSortingOptions[opt])
-            except KeyError:
-                raise HTTPException(
-                    status_code=400, detail=f'"{opt}" is not a valid sort option'
-                )
+        sort = _parse_sort(sort)
 
     # created_at is naive UTC; compare against naive UTC, not the session timezone.
     def _naive_utc(value: Optional[datetime]) -> Optional[datetime]:
