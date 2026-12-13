@@ -2,7 +2,8 @@ import datetime
 import html
 import random
 import string
-from typing import List
+import threading
+from typing import List, Optional
 
 import humanize as humanize
 import requests
@@ -16,6 +17,7 @@ import src.commerce.service as commerce_service
 import src.users.service as user_service
 from src.referral.service import invited_count, register_referral
 from src import config
+from src.exc import EloraApplicationError
 from src.logger import logger
 from src.accounts.models import Account
 from src.accounts.schemas import (
@@ -237,6 +239,30 @@ def get_service(service_id: int) -> Service:
     except Exception as err:
         logger.error(err)
         return None
+
+
+# shortcut: per process and forgotten on restart; a DB key if the bot gets more than one poller
+_used_purchase_buttons = set()
+_purchase_lock = threading.Lock()
+
+
+def place_paid_order_once(
+    chat_id: int, message_id: int, account_id: int, service_id: int
+) -> Optional[Order]:
+    """Buy once per confirmation message; None if this one is already used."""
+    button = (chat_id, message_id)
+    with _purchase_lock:
+        if button in _used_purchase_buttons:
+            return None
+        _used_purchase_buttons.add(button)
+    try:
+        return place_paid_order(
+            chat_id=chat_id, account_id=account_id, service_id=service_id
+        )
+    except EloraApplicationError:
+        # a refusal, so nothing was bought; any other error may come after the debit
+        _used_purchase_buttons.discard(button)
+        raise
 
 
 def place_paid_order(chat_id: int, account_id: int, service_id: int) -> Order:

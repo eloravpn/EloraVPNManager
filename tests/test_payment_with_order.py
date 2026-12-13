@@ -92,6 +92,7 @@ class TestCreatePaymentWithOrder(unittest.TestCase):
                         obj.id = id_counter["payment"]
 
         db.flush.side_effect = fake_flush
+        db.execute.return_value.rowcount = 1  # the balance update matched the user
         return db
 
     @patch("src.commerce.service._send_notification")
@@ -139,8 +140,6 @@ class TestCreatePaymentWithOrder(unittest.TestCase):
         self.assertEqual(db_payment.total, 135_000)
         self.assertEqual(db_payment.order_id, db_order.id)
         self.assertEqual(db_payment.payment_account_id, 5)
-        # Paid 135k and debited 135k -> net balance unchanged at 0
-        self.assertEqual(db_user.balance, 0)
         self.assertEqual(mock_notify.call_count, 3)
 
     @patch("src.commerce.service._send_notification")

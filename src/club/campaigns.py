@@ -95,7 +95,7 @@ class OrderCampaign(CampaignRegistryBaseClass):
                                 score=score,
                                 campaign_key=self.__class__.__name__,
                                 description=messages.REFERRAL_ORDER_BONUS_DESCRIPTION.format(
-                                    full_name=html.escape(db_order.user.full_name),
+                                    full_name=html.escape(db_order.user.plain_name),
                                     percent=percent,
                                 ),
                             )
@@ -105,6 +105,8 @@ class OrderCampaign(CampaignRegistryBaseClass):
                             )
 
             except Exception as error:
+                # the session is shared with the other campaigns
+                db.rollback()
                 logger.error(error)
 
 

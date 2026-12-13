@@ -479,11 +479,15 @@ def buy_service_step_2(call: types.CallbackQuery):
     user = utils.add_or_get_user(telegram_user=telegram_user)
 
     try:
-        order = utils.place_paid_order(
+        order = utils.place_paid_order_once(
             chat_id=telegram_user.id,
+            message_id=call.message.message_id,
             account_id=int(account_id),
             service_id=int(service_id),
         )
+        if order is None:  # a second tap on the same confirmation
+            bot.answer_callback_query(callback_query_id=call.id)
+            return
 
         if int(account_id) > 0:
             bot.edit_message_text(
