@@ -87,7 +87,7 @@ def approve_notification(call: types.CallbackQuery):
             )
 
             bot.edit_message_text(
-                text=f"Notification with id <code>{db_notification.id}</code> Approved and Sent to {db_user.full_name}!",
+                text=f"Notification with id <code>{db_notification.id}</code> Approved and Sent to {utils._html_name(db_user)}!",
                 chat_id=call.message.chat.id,
                 message_id=call.message.message_id,
                 parse_mode="html",
@@ -111,7 +111,12 @@ def decline_notification(call: types.CallbackQuery):
     notification_id = call.data.split(":")[1]
     with GetDB() as db:
         db_notification = get_notification(db=db, notification_id=notification_id)
-        db_account = get_account(db=db, account_id=db_notification.account_id)
+
+        if db_notification.account_id:
+            db_account = get_account(db=db, account_id=db_notification.account_id)
+            db_user = get_user(db=db, user_id=db_account.user_id)
+        elif db_notification.user_id:
+            db_user = get_user(db=db, user_id=db_notification.user_id)
 
         update_status(
             db=db,
@@ -121,7 +126,7 @@ def decline_notification(call: types.CallbackQuery):
         )
 
         bot.edit_message_text(
-            text=f"Notification with id <code>{db_notification.id}</code> Declined to sent to {db_account.user.full_name}!",
+            text=f"Notification with id <code>{db_notification.id}</code> Declined to sent to {utils._html_name(db_user)}!",
             chat_id=call.message.chat.id,
             message_id=call.message.message_id,
             parse_mode="html",
