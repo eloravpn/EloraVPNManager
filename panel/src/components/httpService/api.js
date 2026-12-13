@@ -20,6 +20,7 @@ const api = {
   settings: 'settings',
   referralSettings: 'referral/settings',
   campaignInvite: 'campaigns/invite',
+  campaignInviteBot: 'campaigns/invite/bot',
   version: 'version',
   hostZones: 'host-zones',
   login: 'login',

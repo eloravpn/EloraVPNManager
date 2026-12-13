@@ -1,4 +1,5 @@
 import datetime
+import html
 import random
 import string
 from typing import List
@@ -166,6 +167,11 @@ def edit_or_send(call, text: str, reply_markup, parse_mode: str = "html") -> Non
         )
 
 
+def _html_name(user: User) -> str:
+    # not User.full_name: that one is Markdown-escaped, these messages are HTML
+    return html.escape(" ".join(filter(None, [user.first_name, user.last_name])))
+
+
 def send_approval_message(account: Account, db_notification: Notification):
     keyboard = types.InlineKeyboardMarkup(row_width=2)
     keyboard.add(
@@ -179,7 +185,7 @@ def send_approval_message(account: Account, db_notification: Notification):
         ),
     )
     send_message_to_admin(
-        message=f"Send notification to {account.user.full_name}/ <code>{account.email}</code> \n"
+        message=f"Send notification to {_html_name(account.user)}/ <code>{account.email}</code> \n"
         + db_notification.message,
         keyboard=keyboard,
     )
@@ -200,7 +206,7 @@ def send_approval_message_to_admin_by_user(
         ),
     )
     send_message_to_admin(
-        message=f"Send notification to {db_user.full_name}/ <code>{db_user.telegram_chat_id}</code> \n"
+        message=f"Send notification to {_html_name(db_user)}/ <code>{db_user.telegram_chat_id}</code> \n"
         + db_notification.message,
         keyboard=keyboard,
     )

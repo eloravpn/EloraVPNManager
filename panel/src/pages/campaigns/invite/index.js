@@ -16,14 +16,13 @@ import HttpService from 'components/httpService';
 import Http from 'components/httpService/Http';
 import api from 'components/httpService/api';
 import Notification from 'components/toast';
-import { getReferralSettings } from 'services/referralService';
+import { getInviteBotName, getReferralSettings } from 'services/referralService';
 import { separateNum } from 'utils';
 import { SEGMENTS, segmentLabel, errorDetail } from '../campaignFormat';
 import Preview from '../new/Preview';
 import SendConfirm from '../new/SendConfirm';
-import { sampleShareUrl } from './inviteFormat';
+import { sampleInviteLink, sampleShareUrl } from './inviteFormat';
 
-const SAMPLE_LINK = 'https://t.me/your_bot?start=123';
 const COUNT_DEBOUNCE_MS = 400;
 
 const needsDays = (segment) => Boolean(SEGMENTS.find((s) => s.id === segment)?.needsDays);
@@ -53,8 +52,8 @@ const InviteCampaign = () => {
 
   const loadSettings = useCallback(() => {
     setSettings({ status: 'loading', data: null });
-    getReferralSettings()
-      .then((data) => setSettings({ status: 'ready', data }))
+    Promise.all([getReferralSettings(), getInviteBotName()])
+      .then(([data, botName]) => setSettings({ status: 'ready', data: { ...data, botName } }))
       .catch((err) => {
         Http.error(err);
         setSettings({ status: 'error', data: null });
@@ -86,12 +85,14 @@ const InviteCampaign = () => {
   }, [segment, days, retryCount]);
 
   const data = settings.data;
-  const message = data ? data.invite_message.split('{invite_link}').join(SAMPLE_LINK) : '';
+  const sampleLink = sampleInviteLink(data?.botName);
+  const message = data ? data.invite_message.split('{invite_link}').join(sampleLink) : '';
   // One row, one url button: the same share link each customer gets, with a sample link.
   const keyboard = data
-    ? [[{ text: data.button_label, url: sampleShareUrl(SAMPLE_LINK, data.share_text) }]]
+    ? [[{ text: data.button_label, url: sampleShareUrl(sampleLink, data.share_text) }]]
     : [];
-  const canSend = Boolean(data) && (!needsDays(segment) || daysValid(days));
+  const hasBot = Boolean(data?.botName);
+  const canSend = hasBot && (!needsDays(segment) || daysValid(days));
 
   const sendTest = () => {
     setTesting(true);
@@ -175,6 +176,11 @@ const InviteCampaign = () => {
 
       {data && (
         <>
+          {!hasBot && (
+            <Alert severity="warning">
+              The bot username is missing or invalid. Set it in Settings, Telegram, before sending.
+            </Alert>
+          )}
           <Card variant="outlined">
             <CardContent>
               <Stack spacing={2}>
@@ -249,7 +255,7 @@ const InviteCampaign = () => {
             <LoadingButton
               variant="outlined"
               loading={testing}
-              disabled={testing}
+              disabled={testing || !hasBot}
               onClick={sendTest}
             >
               Send test to me

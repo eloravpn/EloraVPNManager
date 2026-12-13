@@ -22,3 +22,8 @@ export const saveReferralSettings = (values) => {
       .catch((err) => rej(err));
   });
 };
+
+export const getInviteBotName = () =>
+  HttpService()
+    .get(api.campaignInviteBot)
+    .then(({ data }) => data.bot_user_name);
