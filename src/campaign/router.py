@@ -12,7 +12,11 @@ from src.campaign.schemas import (
     CampaignsResponse,
     SegmentCountRequest,
 )
-from src.campaign.invite import InviteNotConfiguredError, create_invite_campaign
+from src.campaign.invite import (
+    InviteNotConfiguredError,
+    bot_user_name,
+    create_invite_campaign,
+)
 from src.campaign.segments import count_recipients
 from src.campaign.service import (
     DuplicateCampaignError,
@@ -64,6 +68,13 @@ def create(
     except DuplicateCampaignError as error:
         raise HTTPException(status_code=409, detail=error.message())
     return _fresh_response(campaign)
+
+
+@campaign_router.get("/campaigns/invite/bot", tags=["Campaign"], response_model=dict)
+def invite_bot(
+    db: Session = Depends(get_db), admin: Admin = Depends(Admin.get_current)
+):
+    return {"bot_user_name": bot_user_name(db)}
 
 
 @campaign_router.post(

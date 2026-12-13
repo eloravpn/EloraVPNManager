@@ -1,3 +1,5 @@
+import html
+
 import qrcode as qrcode
 from telebot import types, custom_filters
 from telebot.apihelper import ApiTelegramException
@@ -5,6 +7,7 @@ from telebot.custom_filters import IsReplyFilter
 from telebot.types import ForceReply
 
 from src import config
+from src.campaign.invite import bot_user_name
 from src.database import GetDB
 from src.logger import logger
 from src.referral.service import profile_reward_info
@@ -152,8 +155,10 @@ def my_profile(message):
     user = utils.add_or_get_user(telegram_user=telegram_user)
 
     friend_bonus, reward_points = 0, 0
+    bot_name = config.BOT_USER_NAME  # kept if the database read below fails
     try:
         with GetDB() as db:
+            bot_name = bot_user_name(db)
             friend_bonus, reward_points = profile_reward_info(db, user.id)
     except Exception as error:
         logger.error(error)
@@ -162,8 +167,8 @@ def my_profile(message):
         message,
         messages.MY_PROFILE.format(
             user_id=user.id,
-            bot_user_name=config.BOT_USER_NAME,
-            full_name=user.full_name,
+            bot_user_name=bot_name,
+            full_name=html.escape(telegram_user.full_name),
             balance=user.balance_readable if user.balance_readable else 0,
             referral_count=utils.get_user_referral_count(telegram_user=telegram_user),
             friend_bonus=friend_bonus,
@@ -264,7 +269,8 @@ def get_test_service(message):
 
             utils.send_message_to_admin(
                 messages.GET_TEST_SERVICE_ADMIN_ALERT.format(
-                    chat_id=telegram_user.id, full_name=telegram_user.full_name
+                    chat_id=telegram_user.id,
+                    full_name=html.escape(telegram_user.full_name),
                 ),
                 disable_notification=True,
             )
@@ -273,7 +279,8 @@ def get_test_service(message):
             logger.error(error)
             utils.send_message_to_admin(
                 messages.GET_TEST_SERVICE_ERROR_ADMIN_ALERT.format(
-                    chat_id=telegram_user.id, full_name=telegram_user.full_name
+                    chat_id=telegram_user.id,
+                    full_name=html.escape(telegram_user.full_name),
                 ),
                 disable_notification=False,
             )

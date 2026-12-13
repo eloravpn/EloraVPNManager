@@ -16,7 +16,12 @@ import { Form, Formik, getIn, useFormikContext } from 'formik';
 import * as yup from 'yup';
 import Http from 'components/httpService/Http';
 import Button from 'components/button';
-import { getReferralSettings, saveReferralSettings } from 'services/referralService';
+import {
+  getInviteBotName,
+  getReferralSettings,
+  saveReferralSettings
+} from 'services/referralService';
+import { sampleInviteLink } from 'pages/campaigns/invite/inviteFormat';
 import {
   renderInvitePreview,
   validateLevels,
@@ -24,7 +29,6 @@ import {
   shareTextFits
 } from './inviteFriendsLogic';
 
-const PREVIEW_LINK = 'https://t.me/your_bot?start=123';
 const numberError = 'Enter a whole number.';
 
 const validationSchema = yup.object({
@@ -140,6 +144,7 @@ const WarnOnLeave = () => {
 const InviteFriends = () => {
   const [initialValues, setInitialValues] = useState(null);
   const [loadError, setLoadError] = useState(false);
+  const [botName, setBotName] = useState('');
 
   const load = useCallback(() => {
     setLoadError(false);
@@ -154,6 +159,13 @@ const InviteFriends = () => {
   useEffect(() => {
     load();
   }, [load]);
+
+  // only the preview needs it, so a failure must not block editing the settings
+  useEffect(() => {
+    getInviteBotName()
+      .then(setBotName)
+      .catch((err) => Http.error(err));
+  }, []);
 
   if (loadError) {
     return (
@@ -342,7 +354,7 @@ const InviteFriends = () => {
                 <Typography variant="body1" dir="auto">
                   {renderInvitePreview(values.invite_message, {
                     firstName: 'Ali',
-                    link: PREVIEW_LINK
+                    link: sampleInviteLink(botName)
                   })}
                 </Typography>
               </Box>

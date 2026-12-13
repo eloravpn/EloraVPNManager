@@ -112,6 +112,27 @@ class TestCreateInviteCampaign(unittest.TestCase):
         self.assertEqual(self.db.query(Campaign).count(), 0)
         self.assertEqual(self.db.query(Notification).count(), 0)
 
+    def test_bot_name_saved_in_settings_applies_without_restart(self):
+        self.db.add(
+            ConfigSetting(key="BOT_USER_NAME", value="@real_bot", value_type="str")
+        )
+        self.db.commit()
+        with patch.object(config, "BOT_USER_NAME", "old_bot"):
+            create_invite_campaign(
+                self.db, CampaignSegment.all, None, admin_username="admin"
+            )
+        for n in self.db.query(Notification).all():
+            self.assertIn(invite_link("real_bot", n.user_id), n.message)
+
+    def test_bot_name_that_is_not_a_username_is_refused(self):
+        for bad in ("https://t.me/elora_bot", "elora bot", "<b>elora_bot"):
+            with patch.object(config, "BOT_USER_NAME", bad):
+                with self.assertRaises(InviteNotConfiguredError):
+                    create_invite_campaign(
+                        self.db, CampaignSegment.all, None, admin_username="admin"
+                    )
+        self.assertEqual(self.db.query(Notification).count(), 0)
+
     def test_invite_twice_within_window_is_duplicate(self):
         with patch.object(config, "BOT_USER_NAME", "elora_bot"):
             create_invite_campaign(

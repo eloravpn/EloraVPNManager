@@ -17,6 +17,7 @@ from src.campaign.schemas import (
     CampaignStatus,
     SegmentCountRequest,
 )
+from src.config_setting.models import ConfigSetting
 from src.users.models import User
 from tests.campaign_db import make_engine
 
@@ -26,7 +27,7 @@ class TestCampaignRouter(unittest.TestCase):
     project does not install."""
 
     def setUp(self):
-        self.engine = make_engine()
+        self.engine = make_engine(extra_tables=[ConfigSetting.__table__])
         self.db = sessionmaker(bind=self.engine, expire_on_commit=False)()
         self.db.add(
             User(
@@ -129,6 +130,12 @@ class TestCampaignRouter(unittest.TestCase):
 
     def test_invite_route_is_registered(self):
         self.assertIn("/api/campaigns/invite", app.openapi()["paths"])
+
+    def test_invite_bot_returns_name_without_at_sign(self):
+        self.assertIn("/api/campaigns/invite/bot", app.openapi()["paths"])
+        with patch("src.config.BOT_USER_NAME", "@elora_bot"):
+            response = router.invite_bot(db=self.db, admin=self.admin)
+        self.assertEqual(response, {"bot_user_name": "elora_bot"})
 
     def test_invite_without_bot_name_is_400(self):
         body = SegmentCountRequest(segment=CampaignSegment.all)
