@@ -23,22 +23,11 @@ import AddEditNotification from 'pages/notifications/add_edit';
 import TextField from 'components/formik/textfield';
 import DatePicker from 'components/formik/date_picker';
 import UserSelect from 'pages/components/select/users';
+import SEGMENTS from './segments';
 import dayjs from 'dayjs';
 import { separateNum } from 'utils';
 
 const pageName = 'Users';
-
-// Quick-filter tabs; ids match UserSegment in EloraVPNManager src/users/service.py.
-const SEGMENTS = [
-  { id: 'all', name: 'All' },
-  { id: 'active', name: 'Active customers' },
-  { id: 'debt', name: 'In debt' },
-  { id: 'balance', name: 'Has balance' },
-  { id: 'referrers', name: 'Referrers' },
-  { id: 'no_accounts', name: 'No accounts' },
-  { id: 'new', name: 'New (7 days)' },
-  { id: 'disabled', name: 'Disabled / banned' }
-];
 
 const yesNoAll = [
   { id: null, name: 'All' },

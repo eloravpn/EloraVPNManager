@@ -91,6 +91,27 @@ class UsersResponse(BaseModel):
     total: int
 
 
+class UserLookup(BaseModel):
+    """A row of the panel's user picker: no accounts, no aggregates."""
+
+    id: int
+    username: Optional[str] = None
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    telegram_username: Optional[str] = None
+    phone_number: Optional[str] = None
+    balance: Optional[int] = 0
+    enable: Optional[bool] = True
+    banned: Optional[bool] = False
+
+    class Config:
+        orm_mode = True
+
+
+class UserLookupResponse(BaseModel):
+    users: List[UserLookup]
+
+
 class UserSegmentsResponse(BaseModel):
     all: int = 0
     active: int = 0

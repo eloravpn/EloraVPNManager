@@ -334,7 +334,8 @@ def get_users(
             )
         )
 
-    count = query.order_by(None).count()
+    # Counting repeats the whole search, so skip it for callers that don't need it.
+    count = query.order_by(None).count() if return_with_count else None
 
     if sort:
         query = query.order_by(*(opt.value for opt in sort), User.id.desc())

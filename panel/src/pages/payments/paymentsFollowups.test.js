@@ -9,11 +9,9 @@ import Select from 'components/formik/select';
 import DatePicker from 'components/formik/date_picker';
 import UserSelect from 'pages/components/select/users';
 
-jest.mock('hooks/useUsers', () => () => ({
-  getUsers: jest.fn(),
-  users: [],
-  isLoading: false,
-  setUsers: jest.fn()
+jest.mock('services/usersService', () => ({
+  getFullUser: jest.fn(),
+  lookupUsers: jest.fn()
 }));
 
 const VERIFY_OPTIONS = [
