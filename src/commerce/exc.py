@@ -65,6 +65,20 @@ class NoEnoughBalanceError(EloraApplicationError, Exception):
         super().__init__(self._message)
 
 
+class PaymentProcessingError(EloraApplicationError, Exception):
+    """Exception raised when a paid payment could not be credited
+
+    Attributes:
+        message -- explanation of the error
+    """
+
+    def __init__(self):
+        self._message = (
+            "Could not process the payment, check the balance before retrying"
+        )
+        super().__init__(self._message)
+
+
 class PaymentPaidStatusError(EloraApplicationError, Exception):
     """Exception raised when a PAID payment modified
 

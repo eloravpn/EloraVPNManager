@@ -181,7 +181,7 @@ class BuyServiceTest(unittest.TestCase):
         ), patch.object(
             utils, "add_or_get_user"
         ), patch.object(
-            utils, "place_paid_order"
+            utils, "place_paid_order_once"
         ) as place:
             place.return_value = SimpleNamespace(id=5)
             user.buy_service_step_2(call)

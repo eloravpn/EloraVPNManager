@@ -3,8 +3,7 @@ import traceback
 from enum import Enum
 from typing import List, Tuple, Optional
 
-from sqlalchemy import or_, String, cast, and_, func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import or_, String, cast, and_, func, update
 from sqlalchemy.orm import Session
 
 import src.users.service as user_service
@@ -15,6 +14,7 @@ from src.commerce.exc import (
     MaxPendingOrderError,
     NoEnoughBalanceError,
     PaymentPaidStatusError,
+    PaymentProcessingError,
     OrderNotEditableError,
     OrderStatusConflictError,
     AccountOwnershipError,
@@ -99,6 +99,16 @@ PaymentSortingOptions = Enum(
 )
 
 
+def _refresh_committed(db: Session, *rows):
+    """Reload after a commit. The money has moved, so a failure here is only logged."""
+    try:
+        for row in rows:
+            db.refresh(row)
+    except Exception as error:
+        traceback.print_exception(type(error), error, error.__traceback__)
+        db.rollback()
+
+
 # Transaction CRUDs
 
 
@@ -108,6 +118,7 @@ def create_transaction(
     transaction: TransactionCreate,
     db_order: Optional[Order] = None,
     db_payment: Optional[Payment] = None,
+    require_funds: bool = False,
 ):
     db_transaction = Transaction(
         user_id=db_user.id,
@@ -118,17 +129,20 @@ def create_transaction(
         type=transaction.type,
     )
 
-    balance = db_user.balance if db_user.balance else 0
-
-    db_user.balance = balance + db_transaction.amount
+    amount = db_transaction.amount
+    if require_funds and amount < 0:
+        if not _change_balance(db, db_user.id, amount, minimum=-amount):
+            raise NoEnoughBalanceError(total=-amount)
+    else:
+        # added in SQL: db_user may be stale (long job sessions), and the balance is never recomputed
+        db_user.balance = func.coalesce(User.balance, 0) + amount
 
     db.add(db_transaction)
     db.commit()
 
-    db.refresh(db_transaction)
-    db.refresh(db_user)
+    _refresh_committed(db, db_transaction, db_user)
 
-    if db_transaction.amount > 0:
+    if amount > 0:
         _send_notification(
             db=db,
             db_user=db_user,
@@ -139,7 +153,7 @@ def create_transaction(
             + messages.USER_BALANCE.format(balance=db_user.balance_readable),
             send_to_admin=True,
         )
-    elif db_transaction.amount < 0:
+    elif amount < 0:
         _send_notification(
             db=db,
             db_user=db_user,
@@ -152,6 +166,20 @@ def create_transaction(
         )
 
     return db_transaction
+
+
+def _change_balance(
+    db: Session, user_id: int, delta: int, minimum: Optional[int] = None
+) -> bool:
+    """Add delta in one UPDATE; with minimum, only if the balance still covers it."""
+    statement = update(User).where(User.id == user_id)
+    if minimum is not None:
+        statement = statement.where(func.coalesce(User.balance, 0) >= minimum)
+    statement = statement.values(
+        balance=func.coalesce(User.balance, 0) + delta
+    ).execution_options(synchronize_session=False)
+
+    return db.execute(statement).rowcount == 1
 
 
 # TODO
@@ -168,14 +196,14 @@ def create_transaction(
 
 
 def remove_transaction(db: Session, db_user: User, db_transaction: Transaction):
-    balance = db_user.balance if db_user.balance else 0
+    amount = db_transaction.amount
 
-    db.delete(db_transaction)
+    # only the request that really deletes the row takes the money back
+    deleted = db.query(Transaction).filter(Transaction.id == db_transaction.id).delete()
+    if deleted == 1:
+        _change_balance(db, db_user.id, -amount)
     db.commit()
-
-    user_service.update_user_balance(
-        db=db, db_user=db_user, new_balance=balance - db_transaction.amount
-    )
+    _refresh_committed(db, db_user)
 
     return db_transaction
 
@@ -389,10 +417,19 @@ def create_order(
     _validate_order(db=db, db_user=db_user, db_order=db_order, allow_debt=order.is_debt)
 
     db.add(db_order)
-    db.commit()
-    db.refresh(db_order)
-
-    _process_order(db=db, db_user=db_user, db_order=db_order, db_service=db_service)
+    try:
+        db.flush()
+        _process_order(
+            db=db,
+            db_user=db_user,
+            db_order=db_order,
+            db_service=db_service,
+            require_funds=not order.is_debt,
+        )
+    except Exception:
+        db.rollback()
+        raise
+    _refresh_committed(db, db_order)
 
     return db_order
 
@@ -403,6 +440,17 @@ def update_order(db: Session, db_order: Order, modify: OrderModify):
 
     _validate_order(db=db, db_user=db_user, db_order=db_order, modify=modify)
 
+    # claim the status first, so two requests cannot both pay the same order
+    claimed = db.execute(
+        update(Order)
+        .where(Order.id == db_order.id, Order.status == db_order.status)
+        .values(status=modify.status)
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    if claimed != 1:
+        db.rollback()
+        raise OrderStatusConflictError
+
     db_order.status = modify.status
     db_order.account_id = modify.account_id
     db_order.duration = modify.duration
@@ -411,10 +459,19 @@ def update_order(db: Session, db_order: Order, modify: OrderModify):
     db_order.total = modify.total
     db_order.total_discount_amount = modify.total_discount_amount
 
-    db.commit()
-    db.refresh(db_order)
-
-    _process_order(db=db, db_user=db_user, db_order=db_order, db_service=db_service)
+    try:
+        db.flush()
+        _process_order(
+            db=db,
+            db_user=db_user,
+            db_order=db_order,
+            db_service=db_service,
+            require_funds=True,
+        )
+    except Exception:
+        db.rollback()
+        raise
+    _refresh_committed(db, db_order)
 
     return db_order
 
@@ -501,7 +558,13 @@ def get_order(db: Session, order_id: int):
     return db.query(Order).filter(Order.id == order_id).first()
 
 
-def _process_order(db: Session, db_order: Order, db_user: User, db_service: Service):
+def _process_order(
+    db: Session,
+    db_order: Order,
+    db_user: User,
+    db_service: Service,
+    require_funds: bool,
+):
     sub_total = db_order.total - db_order.total_discount_amount
 
     order_title = ""
@@ -519,9 +582,16 @@ def _process_order(db: Session, db_order: Order, db_user: User, db_service: Serv
         )
 
         create_transaction(
-            db, db_order=db_order, db_user=db_user, transaction=transaction
+            db,
+            db_order=db_order,
+            db_user=db_user,
+            transaction=transaction,
+            require_funds=require_funds,
         )
+    else:
+        db.commit()
 
+    if db_order.status == OrderStatus.paid and sub_total > 0:
         _send_notification(
             db=db,
             db_user=db_user,
@@ -550,6 +620,7 @@ def _validate_order(
     db_order: Order,
     modify: Optional[OrderModify] = None,
     allow_debt: Optional[bool] = False,
+    credit: int = 0,
 ):
     # Only a new or changed link: admins can move an account to another user,
     # and orders already pointing at it must stay editable.
@@ -597,7 +668,7 @@ def _validate_order(
         total = db_order.total - db_order.total_discount_amount
 
         if (
-            (db_user.balance is None or db_user.balance < total)
+            (db_user.balance or 0) + credit < total
             and ((modify and not modify.is_debt) or not allow_debt)
             and total != 0
         ):
@@ -651,17 +722,17 @@ def create_payment(
     )
 
     db.add(db_payment)
-    db.commit()
-    db.refresh(db_payment)
+    db.flush()
 
-    if db_payment.status == PaymentStatus.paid:
-        try:
-            process_payment(db=db, db_payment=db_payment, db_user=db_user)
-        except Exception:
-            db_payment.status = PaymentStatus.pending
-            db.commit()
-            db.refresh(db_payment)
-            raise IntegrityError
+    try:
+        # commits the payment together with its credit
+        process_payment(db=db, db_payment=db_payment, db_user=db_user)
+        db.commit()
+    except Exception as error:
+        db.rollback()
+        traceback.print_exception(type(error), error, error.__traceback__)
+        raise PaymentProcessingError
+    _refresh_committed(db, db_payment)
 
     return db_payment
 
@@ -713,18 +784,15 @@ def create_payment_with_order(
     sub_total = db_order.total - db_order.total_discount_amount
 
     try:
-        original_balance = db_user.balance if db_user.balance else 0
         payment_credit = (
             totals["final_payable"] if payload.status == PaymentStatus.paid else 0
         )
-        if payment_credit > 0:
-            db_user.balance = original_balance + payment_credit
-
         _validate_order(
             db=db,
             db_user=db_user,
             db_order=db_order,
             allow_debt=payload.is_debt,
+            credit=payment_credit,
         )
 
         db.add(db_order)
@@ -760,9 +828,10 @@ def create_payment_with_order(
                 )
             )
 
+        debit = 0
         if db_order.status == OrderStatus.paid and sub_total > 0:
+            debit = sub_total
             order_tx_desc = messages.ORDER_PAID_DESCRIPTION.format(id=db_order.id)
-            db_user.balance = (db_user.balance or 0) - sub_total
             db.add(
                 Transaction(
                     user_id=db_user.id,
@@ -773,13 +842,22 @@ def create_payment_with_order(
                 )
             )
 
+        if payment_credit or debit:
+            if not _change_balance(
+                db,
+                db_user.id,
+                payment_credit - debit,
+                minimum=(
+                    debit - payment_credit if debit and not payload.is_debt else None
+                ),
+            ):
+                raise NoEnoughBalanceError(total=sub_total)
+
         db.commit()
-        db.refresh(db_order)
-        db.refresh(db_payment)
-        db.refresh(db_user)
     except Exception:
         db.rollback()
         raise
+    _refresh_committed(db, db_order, db_payment, db_user)
 
     if payment_tx_desc:
         _send_notification(
@@ -823,20 +901,35 @@ def update_payment(db: Session, db_payment: Payment, modify: PaymentModify):
 
     _validate_payment(db_payment=db_payment)
 
+    # claim the row as it was read: a stale request must not credit it twice,
+    # or move a paid payment back to a status that can be approved again
+    claimed = db.execute(
+        update(Payment)
+        .where(Payment.id == db_payment.id, Payment.status == db_payment.status)
+        .values(status=modify.status, total=modify.total)
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    if claimed != 1:
+        db.rollback()
+        raise PaymentPaidStatusError
+
     db_payment.status = modify.status
-    db_payment.payment_account_id = (
-        db_payment_account.id if db_payment_account is not None else 0
-    )
+    # none given keeps the current one: a bot top-up cannot be approved without it
+    if db_payment_account is not None:
+        db_payment.payment_account_id = db_payment_account.id
     db_payment.paid_at = modify.paid_at
     db_payment.verify = modify.verify
     db_payment.total = modify.total
 
     if db_payment.status == PaymentStatus.paid:
         try:
+            db.flush()
             process_payment(db=db, db_payment=db_payment, db_user=db_user)
-        except Exception:
+        except Exception as error:
             db.rollback()
-            raise IntegrityError
+            traceback.print_exception(type(error), error, error.__traceback__)
+            raise PaymentProcessingError
+        _refresh_committed(db, db_payment)
     else:
         db.commit()
         db.refresh(db_payment)
@@ -1077,3 +1170,5 @@ def _send_notification(
         )
     except Exception as ex:
         traceback.print_exception(type(ex), ex, ex.__traceback__)
+        # every caller has committed by now; leave the session usable for them
+        db.rollback()

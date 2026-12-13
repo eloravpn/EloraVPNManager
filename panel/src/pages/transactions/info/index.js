@@ -4,6 +4,7 @@ import Button from 'components/button';
 import { Typography } from '@mui/material';
 import UserInfo from 'pages/components/user_info';
 import { isPositive, separateNum } from 'utils';
+import { sanitizeTelegramHtml } from 'pages/campaigns/telegramHtml';
 
 const InfoTransaction = ({ refrence, pageName, initial }) => {
   return (
@@ -30,7 +31,10 @@ const InfoTransaction = ({ refrence, pageName, initial }) => {
         >
           {separateNum(initial.amount)}
         </Typography>
-        <>{<div dangerouslySetInnerHTML={{ __html: initial.description }} />}</>
+        {/* holds customer names, and rows stored before the server escaped them */}
+        <div
+          dangerouslySetInnerHTML={{ __html: sanitizeTelegramHtml(initial.description || '') }}
+        />
       </UserInfo>
     </Modal>
   );

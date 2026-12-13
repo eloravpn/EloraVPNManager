@@ -71,11 +71,14 @@ class User(Base):
         return username
 
     @property
+    def plain_name(self):
+        # first_name is nullable
+        return " ".join(filter(None, [self.first_name, self.last_name]))
+
+    @property
     def full_name(self):
-        full_name = self.first_name
-        if self.last_name:
-            full_name += " {0}".format(self.last_name)
-        return escape_markdown(full_name)
+        # Markdown-escaped; HTML messages use plain_name
+        return escape_markdown(self.plain_name)
 
     @property
     def telegram_profile_full(self):

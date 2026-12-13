@@ -165,7 +165,7 @@ def pay_pending_referrals(db: Session, now: Optional[datetime] = None) -> int:
                 FRIEND_KEY,
                 settings.friend_bonus,
                 messages.REFERRAL_FRIEND_BONUS_DESCRIPTION.format(
-                    full_name=html.escape(inviter.full_name)
+                    full_name=html.escape(inviter.plain_name)
                 ),
             )
             if capped:
@@ -179,7 +179,7 @@ def pay_pending_referrals(db: Session, now: Optional[datetime] = None) -> int:
                 INVITER_KEY,
                 inviter_points,
                 messages.REFERRAL_INVITER_REWARD_DESCRIPTION.format(
-                    full_name=html.escape(friend.full_name)
+                    full_name=html.escape(friend.plain_name)
                 ),
             )
 
