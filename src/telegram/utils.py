@@ -277,34 +277,6 @@ def get_user_referral_count(telegram_user) -> int:
     return 0
 
 
-def get_user_by_chat_id(telegram_chat_id: int) -> UserResponse:
-    with GetDB() as db:
-        db_user = user_service.get_user_by_telegram_chat_id(
-            db=db, telegram_chat_id=telegram_chat_id
-        )
-        if db_user:
-            return UserResponse.from_orm(db_user)
-        else:
-            return None
-
-
-def get_user_payment_history(telegram_chat_id: int):
-    with GetDB() as db:
-        db_user = user_service.get_user_by_telegram_chat_id(
-            db=db, telegram_chat_id=telegram_chat_id
-        )
-
-        payment_details = messages.USER_PAYMENT_DETAILS.format(
-            balance=get_price_readable(db_user.balance),
-            total=get_price_readable(get_total_payment(user_id=db_user.id)),
-        )
-
-        if db_user:
-            return payment_details
-        else:
-            return ""
-
-
 def add_or_get_user(telegram_user, referral_user: User = None) -> UserResponse:
     try:
         with GetDB() as db:
@@ -383,19 +355,6 @@ def get_accounts(enable: bool, test_account: bool):
         return account_service.get_accounts(
             db=db, filter_enable=True, enable=enable, test_account=test_account
         )
-
-
-def get_total_payment(user_id: int):
-    with GetDB() as db:
-        payments, count = commerce_service.get_payments(
-            db=db, status=PaymentStatus.paid, user_id=user_id
-        )
-        total = 0
-
-        for payment in payments:
-            total += payment.total
-
-        return total
 
 
 def get_available_payment_accounts(user_id: int) -> List[PaymentAccount]:
