@@ -211,7 +211,7 @@ def process_pending_notifications():
 
                 if db_notification.send_to_admin:
                     try:
-                        # built here: telegram_profile_full fails for users with no first_name
+                        # built here: a failure in it must not mark the sent message as failed
                         admin_message = messages.ADMIN_NOTIFICATION.format(
                             type=db_notification.type.value,
                             user_detail=f"{db_user.telegram_profile_full}",

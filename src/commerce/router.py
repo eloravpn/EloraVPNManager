@@ -314,6 +314,8 @@ def add_payment(
         )
     except IntegrityError:
         raise HTTPException(status_code=409, detail="Payment already exists")
+    except EloraApplicationError as error:
+        raise HTTPException(status_code=409, detail=error.message())
 
     return db_payment
 
@@ -382,6 +384,10 @@ def modify_payment(
     db_payment = commerce_service.get_payment(db, payment_id=payment_id)
     if not db_payment:
         raise HTTPException(status_code=404, detail="Payment not found")
+
+    if payment.payment_account_id and payment.payment_account_id > 0:
+        if not commerce_service.get_payment_account(db, payment.payment_account_id):
+            raise HTTPException(status_code=404, detail="Payment account not found")
 
     try:
         db_payment = commerce_service.update_payment(

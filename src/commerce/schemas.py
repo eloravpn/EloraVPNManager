@@ -73,11 +73,12 @@ class PaymentBase(BaseModel):
 
 
 class PaymentCreate(PaymentBase):
-    pass
+    # a negative payment would debit past zero; responses stay lenient for old rows
+    total: int = Field(..., ge=0)
 
 
 class PaymentModify(PaymentBase):
-    pass
+    total: int = Field(..., ge=0)
 
 
 class PaymentBase(PaymentBase):

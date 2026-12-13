@@ -215,9 +215,7 @@ class TestPayPendingReferrals(unittest.TestCase):
         inviter_score = (
             self.db.query(ClubScore).filter(ClubScore.campaign_key == INVITER_KEY).one()
         )
-        # full_name is markdown-escaped first, which adds a backslash before ">"
-        self.assertIn("&lt;b", inviter_score.description)
-        self.assertIn("&amp;", inviter_score.description)
+        self.assertIn("&lt;b&gt;&amp;", inviter_score.description)
         self.assertNotIn("<b", inviter_score.description)
 
     def test_levels_boundaries(self):
