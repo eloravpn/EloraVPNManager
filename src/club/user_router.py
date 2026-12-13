@@ -15,8 +15,6 @@ async def profile(request: Request):
         token=config.TELEGRAM_API_TOKEN, raw_init_data=data["initData"]
     )
 
-    print(f"Init Data: {init_data}")
-
     if init_data is False:
         return False
 

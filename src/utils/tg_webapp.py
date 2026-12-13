@@ -21,6 +21,9 @@ def parse_init_data(token: str, raw_init_data: str):
 
 
 def validate_init_data(token, raw_init_data):
+    # With no bot token the HMAC key is public, so anything could be signed.
+    if not token:
+        return False
     try:
         parsed_data = dict(parse_qsl(raw_init_data))
     except ValueError:
@@ -34,7 +37,5 @@ def validate_init_data(token, raw_init_data):
     )
     secret_key = hmac.new(key=b"WebAppData", msg=token.encode(), digestmod=sha256)
 
-    return (
-        hmac.new(secret_key.digest(), data_check_string.encode(), sha256).hexdigest()
-        == init_data_hash
-    )
+    expected = hmac.new(secret_key.digest(), data_check_string.encode(), sha256)
+    return hmac.compare_digest(expected.hexdigest().encode(), init_data_hash.encode())

@@ -41,8 +41,5 @@ class Admin(BaseModel):
         if payload["username"] in SUDOERS and payload["is_sudo"] is True:
             return cls(username=payload["username"], is_sudo=True)
 
-        # dbadmin = crud.get_admin(db, payload['username'])
-        # if not dbadmin:
-        #     raise exc
-
-        # return cls.from_orm(dbadmin)
+        # Returning None here would let the request through the dependency.
+        raise exc
