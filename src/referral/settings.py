@@ -1,5 +1,5 @@
 import re
-from typing import List
+from typing import List, Literal
 from urllib.parse import quote
 
 from pydantic import BaseModel, Field, ValidationError, validator
@@ -12,6 +12,7 @@ from src.config_setting.utils import get_config
 SETTING_KEYS = {
     "levels": "REFERRAL_LEVELS",
     "friend_bonus": "REFERRAL_FRIEND_BONUS",
+    "friend_pay_on": "REFERRAL_FRIEND_PAY_ON",
     "order_percent": "REFERRAL_ORDER_SCORE_PERCENT",
     "monthly_cap": "REFERRAL_MONTHLY_CAP",
     "invite_message": "INVITE_MESSAGE_TEMPLATE",
@@ -49,14 +50,20 @@ def share_url(link: str, share_text: str) -> str:
 MAX_POINTS = 1_000_000
 
 
+# "join": the friend is in the channel; "purchase": their first paid order completed
+PayOn = Literal["join", "purchase"]
+
+
 class ReferralLevel(BaseModel):
     from_count: int = Field(..., ge=0)
     points: int = Field(..., ge=0, le=MAX_POINTS)
+    pay_on: PayOn = "purchase"
 
 
 class ReferralSettings(BaseModel):
     levels: List[ReferralLevel] = Field(..., min_items=1)
     friend_bonus: int = Field(..., ge=0, le=MAX_POINTS)
+    friend_pay_on: PayOn = "purchase"
     order_percent: int = Field(..., ge=0, le=100)
     monthly_cap: int = Field(..., ge=0, le=100000)
     invite_message: str = Field(..., min_length=1)

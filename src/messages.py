@@ -25,13 +25,13 @@ REFERRAL_ORDER_BONUS_DESCRIPTION = """
 """
 
 REFERRAL_INVITER_REWARD_DESCRIPTION = """
-🎁 هدیه دعوت دوستت {full_name} که اولین خریدش رو انجام داد.
+🎁 هدیه دعوت دوستت {full_name}.
 
 ✳️ دوستان بیشتری دعوت کن تا هدیه های بیشتری دریافت کنی!
 """
 
 REFERRAL_FRIEND_BONUS_DESCRIPTION = """
-🎁 هدیه خوش‌آمدگویی به خاطر ورود با دعوت {full_name} و اولین خرید شما.
+🎁 هدیه خوش‌آمدگویی به خاطر ورود با دعوت {full_name}.
 """
 
 PAYMENT_METHODS = {

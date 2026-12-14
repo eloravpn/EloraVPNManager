@@ -13,6 +13,27 @@ from src.users import service as user_service
 from src.commerce import service as commerce_service
 from src.referral.service import pay_pending_referrals
 from src.referral.settings import load_settings
+from src.telegram import bot
+from src.users.models import User
+
+
+def is_channel_member(db_user: User) -> bool:
+    result = bot.get_chat_member(
+        chat_id=f"@{config.TELEGRAM_CHANNEL}", user_id=db_user.telegram_chat_id
+    )
+    return result.status in ["administrator", "creator", "member"]
+
+
+def _has_joined(friend: User) -> bool:
+    """With no channel configured, opening the bot through the link is joining."""
+    if not config.TELEGRAM_CHANNEL:
+        return True
+    try:
+        return is_channel_member(friend)
+    except Exception as error:
+        # unknown means not yet: the next run asks again, and purchases still pay
+        logger.error(error)
+        return False
 
 
 class CampaignRegistryBase(type):
@@ -114,5 +135,5 @@ class ReferralCampaign(CampaignRegistryBaseClass):
 
     def run_campaign(self, db: Session):
         logger.info(f"Run {self.__class__.__name__}")
-        count = pay_pending_referrals(db)
+        count = pay_pending_referrals(db, is_joined=_has_joined)
         logger.info(f"{self.__class__.__name__} paid {count} referral(s)")

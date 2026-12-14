@@ -28,6 +28,7 @@ from src.referral.settings import (
     ReferralLevel,
     ReferralSettings,
     default_settings,
+    load_settings,
     save_settings,
 )
 from src.config_setting.service import set_setting
@@ -313,6 +314,116 @@ class TestPayPendingReferrals(unittest.TestCase):
         self.db.commit()
 
 
+class TestPayOnJoin(unittest.TestCase):
+    setUp = TestPayPendingReferrals.setUp
+    _user = TestPayPendingReferrals._user
+    _add_order = TestPayPendingReferrals._add_order
+    _store_settings = TestPayPendingReferrals._store_settings
+    _balance = TestPayPendingReferrals._balance
+    _statuses = TestPayPendingReferrals._statuses
+
+    def _invite(self, inviter="purchase", friend="purchase", **overrides):
+        """Friend 3 has bought nothing."""
+        self._store_settings(
+            levels=[ReferralLevel(from_count=0, points=5, pay_on=inviter)],
+            friend_pay_on=friend,
+            **overrides,
+        )
+        self.db.add(self._user(3, "newcomer"))
+        self.db.commit()
+        register_referral(self.db, inviter_id=1, friend_id=3)
+
+    def _run(self, joined=True):
+        return pay_pending_referrals(self.db, now=NOW, is_joined=lambda user: joined)
+
+    def test_both_on_join_pay_without_a_purchase(self):
+        self._invite("join", "join")
+
+        self.assertEqual(self._run(), 1)
+        self.assertEqual(self._run(), 0)
+
+        self.assertEqual((self._balance(1), self._balance(3)), (5000, 5000))
+        self.assertEqual(self._statuses(), ["rewarded"])
+
+    def test_on_join_waits_until_the_friend_has_joined(self):
+        self._invite("join", "join")
+
+        self.assertEqual(self._run(joined=False), 0)
+
+        self.assertEqual((self._balance(1), self._balance(3)), (0, 0))
+        self.assertEqual(self._statuses(), ["pending"])
+
+    def test_without_a_join_check_nothing_is_paid_on_join(self):
+        self._invite("join", "join")
+
+        self.assertEqual(pay_pending_referrals(self.db, now=NOW), 0)
+
+        self.assertEqual(self.db.query(ClubScore).count(), 0)
+
+    def test_a_purchase_also_proves_the_friend_joined(self):
+        self._invite("join", "join")
+        self._add_order(3)
+
+        self.assertEqual(self._run(joined=False), 1)
+
+    def test_friend_on_join_inviter_after_purchase(self):
+        self._invite(inviter="purchase", friend="join")
+
+        self.assertEqual(self._run(), 0)
+        self.assertEqual((self._balance(1), self._balance(3)), (0, 5000))
+
+        self._add_order(3)
+        self.assertEqual(self._run(), 1)
+        self.assertEqual((self._balance(1), self._balance(3)), (5000, 5000))
+        self.assertEqual(self._statuses(), ["rewarded"])
+
+    def test_inviter_on_join_friend_after_purchase(self):
+        self._invite(inviter="join", friend="purchase")
+
+        self.assertEqual(self._run(), 1)
+        self.assertEqual(self._run(), 0)
+        self.assertEqual((self._balance(1), self._balance(3)), (5000, 0))
+        self.assertEqual(self._statuses(), ["pending"])
+        self.assertEqual(rewarded_count(self.db, 1), 1)
+
+        self._add_order(3)
+        self.assertEqual(self._run(), 0)
+        self.assertEqual((self._balance(1), self._balance(3)), (5000, 5000))
+        self.assertEqual(self._statuses(), ["rewarded"])
+
+    def test_inviter_paid_on_a_half_settled_row_counts_toward_the_cap(self):
+        self._invite(inviter="join", friend="purchase", monthly_cap=1)
+        self._run()
+        self.db.add(self._user(4, "second"))
+        self.db.commit()
+        register_referral(self.db, inviter_id=1, friend_id=4)
+
+        self.assertEqual(self._run(), 0)
+
+        self.assertEqual(self._balance(1), 5000)
+
+    def test_older_rewarded_and_legacy_rows_are_never_back_paid(self):
+        self._store_settings(friend_pay_on="join")
+        self.db.add_all([self._user(3, "old"), self._user(4, "older")])
+        self.db.add_all(
+            [
+                Referral(inviter_id=1, friend_id=3, status="rewarded"),
+                Referral(inviter_id=1, friend_id=4, status="legacy"),
+            ]
+        )
+        self.db.commit()
+
+        self.assertEqual(self._run(), 0)
+
+        self.assertEqual(self.db.query(ClubScore).count(), 0)
+
+    def test_levels_stored_without_pay_on_wait_for_a_purchase(self):
+        set_setting(self.db, "REFERRAL_LEVELS", [{"from_count": 0, "points": 9}])
+
+        self.assertEqual(load_settings(self.db).levels[0].pay_on, "purchase")
+        self.assertEqual(load_settings(self.db).levels[0].points, 9)
+
+
 class TestClubCampaignWiring(unittest.TestCase):
     def setUp(self):
         patcher = mock.patch("src.config.CLUB_SCORE_PRICE", 1000)
@@ -403,6 +514,38 @@ class TestClubCampaignWiring(unittest.TestCase):
         self.assertEqual(self._balance(1), 5000)
         self.assertEqual(self._balance(2), 5000)
 
+    def _join_campaign(self, member_status):
+        self.db.query(Order).delete()
+        self.db.query(User).filter(User.id == 2).update({"telegram_chat_id": 222})
+        self.db.commit()
+        save_settings(
+            self.db,
+            default_settings().copy(
+                update={
+                    "levels": [ReferralLevel(from_count=0, points=5, pay_on="join")],
+                    "friend_pay_on": "join",
+                }
+            ),
+        )
+        register_referral(self.db, inviter_id=1, friend_id=2)
+        with mock.patch("src.config.TELEGRAM_CHANNEL", "elora"), mock.patch(
+            "src.club.campaigns.bot"
+        ) as bot:
+            bot.get_chat_member.return_value.status = member_status
+            ReferralCampaign().run_campaign(self.db)
+        bot.get_chat_member.assert_called_once_with(chat_id="@elora", user_id=222)
+
+    def test_referral_campaign_pays_a_channel_member_on_join(self):
+        self._join_campaign("member")
+
+        self.assertEqual((self._balance(1), self._balance(2)), (5000, 5000))
+
+    def test_referral_campaign_ignores_a_non_member(self):
+        self._join_campaign("left")
+
+        self.assertFalse(self._balance(1))
+        self.assertFalse(self._balance(2))
+
 
 class TestReferralCounts(unittest.TestCase):
     def setUp(self):
@@ -438,13 +581,17 @@ class TestReferralCounts(unittest.TestCase):
     def test_profile_reward_info_returns_bonus_and_current_level_points(self):
         save_settings(self.db, default_settings().copy(update={"friend_bonus": 7}))
 
-        self.assertEqual(profile_reward_info(self.db, 1), (7, 5))
+        self.assertEqual(
+            profile_reward_info(self.db, 1), (7, 5, "purchase", "purchase")
+        )
 
         self.db.query(Referral).filter(Referral.friend_id == 2).update(
             {"status": "rewarded", "rewarded_at": NOW}
         )
         self.db.commit()
-        self.assertEqual(profile_reward_info(self.db, 1), (7, 5))
+        self.assertEqual(
+            profile_reward_info(self.db, 1), (7, 5, "purchase", "purchase")
+        )
 
 
 if __name__ == "__main__":
