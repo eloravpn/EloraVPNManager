@@ -6,12 +6,11 @@ from apscheduler.triggers.cron import CronTrigger
 from telebot.apihelper import ApiTelegramException
 
 from src import scheduler, config, logger
-from src.club.campaigns import CampaignRegistryBase
+from src.club.campaigns import CampaignRegistryBase, is_channel_member
 from src.club.schemas import ClubProfileCreate
 from src.database import GetDB
 import src.users.service as user_service
 import src.club.service as club_service
-from src.telegram import bot
 from src.users.models import User
 
 
@@ -93,22 +92,11 @@ def create_new_club_profiles():
                 logger.error(error)
 
 
-def _is_channel_member(db_user: User):
-    result = bot.get_chat_member(
-        chat_id=f"@{config.TELEGRAM_CHANNEL}", user_id=db_user.telegram_chat_id
-    )
-    if result.status in ["administrator", "creator", "member"]:
-        logger.info(f"User {db_user.full_name} is channel member")
-        return True
-    else:
-        return False
-
-
 def _calculate_referral_count(users: List[User]):
     count = 0
     for db_user in users:
         try:
-            if _is_channel_member(db_user=db_user):
+            if is_channel_member(db_user):
                 count += 1
         except ApiTelegramException:
             pass

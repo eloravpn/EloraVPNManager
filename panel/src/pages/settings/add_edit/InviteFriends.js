@@ -7,6 +7,7 @@ import {
   FormHelperText,
   Grid,
   IconButton,
+  MenuItem,
   Stack,
   TextField,
   Typography
@@ -32,6 +33,15 @@ import {
 } from './inviteFriendsLogic';
 
 const numberError = 'Enter a whole number.';
+
+const payOnOptions = [
+  <MenuItem key="purchase" value="purchase">
+    After first purchase
+  </MenuItem>,
+  <MenuItem key="join" value="join">
+    On joining
+  </MenuItem>
+];
 
 const validationSchema = yup.object({
   levels: yup.array().test({
@@ -92,11 +102,13 @@ const validationSchema = yup.object({
 });
 
 const toPayload = (values) => ({
-  levels: values.levels.map(({ from_count: fromCount, points }) => ({
+  levels: values.levels.map(({ from_count: fromCount, points, pay_on: payOn }) => ({
     from_count: Number(fromCount),
-    points: Number(points)
+    points: Number(points),
+    pay_on: payOn
   })),
   friend_bonus: Number(values.friend_bonus),
+  friend_pay_on: values.friend_pay_on,
   order_percent: Number(values.order_percent),
   monthly_cap: Number(values.monthly_cap),
   invite_message: values.invite_message,
@@ -224,7 +236,7 @@ const InviteFriends = () => {
           const last = values.levels[values.levels.length - 1];
           setFieldValue('levels', [
             ...values.levels,
-            { from_count: (Number(last?.from_count) || 0) + 1, points: 0 }
+            { from_count: (Number(last?.from_count) || 0) + 1, points: 0, pay_on: 'purchase' }
           ]);
         };
 
@@ -246,7 +258,9 @@ const InviteFriends = () => {
                 </Typography>
                 <Typography variant="body2" color="text.secondary" gutterBottom>
                   An inviter earns the points of the highest level they have reached. Each point is
-                  worth a fixed toman amount set on the server.
+                  worth a fixed toman amount set on the server. “On joining” pays once the friend is
+                  in your channel (or has opened the bot, if no channel is set), within the next
+                  scheduled run.
                 </Typography>
                 <Box
                   display="flex"
@@ -259,7 +273,7 @@ const InviteFriends = () => {
                 >
                   {values.levels.map((_, index) => (
                     <Grid container spacing={2} alignItems="flex-start" key={index}>
-                      <Grid item xs={12} sm={5}>
+                      <Grid item xs={12} sm={4}>
                         <TextField
                           {...fieldProps(
                             `levels[${index}].from_count`,
@@ -273,13 +287,22 @@ const InviteFriends = () => {
                           inputProps={{ min: 0, step: 1 }}
                         />
                       </Grid>
-                      <Grid item xs sm={5}>
+                      <Grid item xs={12} sm={3}>
                         <TextField
                           {...fieldProps(`levels[${index}].points`, 'Points paid to the inviter.')}
                           label={`Level ${index + 1}: points`}
                           type="number"
                           inputProps={{ min: 0, max: 1000000, step: 1 }}
                         />
+                      </Grid>
+                      <Grid item xs sm={4}>
+                        <TextField
+                          {...fieldProps(`levels[${index}].pay_on`, 'When the inviter is paid.')}
+                          label={`Level ${index + 1}: pay`}
+                          select
+                        >
+                          {payOnOptions}
+                        </TextField>
                       </Grid>
                       <Grid item xs="auto">
                         <IconButton
@@ -307,14 +330,18 @@ const InviteFriends = () => {
               </Box>
 
               <TextField
-                {...fieldProps(
-                  'friend_bonus',
-                  "Points the new friend receives. Paid when the friend's first purchase completes."
-                )}
+                {...fieldProps('friend_bonus', 'Points the new friend receives.')}
                 label="Friend bonus (points)"
                 type="number"
                 inputProps={{ min: 0, max: 1000000, step: 1 }}
               />
+              <TextField
+                {...fieldProps('friend_pay_on', 'When the new friend is paid.')}
+                label="Friend bonus: pay"
+                select
+              >
+                {payOnOptions}
+              </TextField>
               <TextField
                 {...fieldProps(
                   'order_percent',

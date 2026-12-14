@@ -1,7 +1,8 @@
 import html
 from datetime import datetime
-from typing import List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple
 
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -44,12 +45,13 @@ def register_referral(
     return row
 
 
+def level_for(levels: List[ReferralLevel], rewarded_count: int) -> ReferralLevel:
+    # settings guarantee ascending levels that start at 0
+    return [level for level in levels if level.from_count <= rewarded_count][-1]
+
+
 def points_for(levels: List[ReferralLevel], rewarded_count: int) -> int:
-    points = 0
-    for level in sorted(levels, key=lambda lv: lv.from_count):
-        if level.from_count <= rewarded_count:
-            points = level.points
-    return points
+    return level_for(levels, rewarded_count).points
 
 
 def invited_count(db: Session, inviter_id: int) -> int:
@@ -58,22 +60,25 @@ def invited_count(db: Session, inviter_id: int) -> int:
 
 
 def rewarded_count(db: Session, inviter_id: int) -> int:
+    # rewarded_at marks a paid inviter; the row stays pending while the friend is owed
     return (
         db.query(Referral)
         .filter(
             Referral.inviter_id == inviter_id,
-            Referral.status == ReferralStatus.rewarded.value,
+            or_(
+                Referral.status == ReferralStatus.rewarded.value,
+                Referral.rewarded_at.isnot(None),
+            ),
         )
         .count()
     )
 
 
-def profile_reward_info(db: Session, inviter_id: int) -> Tuple[int, int]:
+def profile_reward_info(db: Session, inviter_id: int) -> Tuple[int, int, str, str]:
+    """Friend bonus, inviter points, then when each of the two is paid."""
     settings = load_settings(db)
-    return (
-        settings.friend_bonus,
-        points_for(settings.levels, rewarded_count(db, inviter_id)),
-    )
+    level = level_for(settings.levels, rewarded_count(db, inviter_id))
+    return (settings.friend_bonus, level.points, settings.friend_pay_on, level.pay_on)
 
 
 def _rewarded_this_month(db: Session, inviter_id: int, now: datetime) -> int:
@@ -83,7 +88,6 @@ def _rewarded_this_month(db: Session, inviter_id: int, now: datetime) -> int:
         db.query(Referral)
         .filter(
             Referral.inviter_id == inviter_id,
-            Referral.status == ReferralStatus.rewarded.value,
             Referral.rewarded_at >= month_start,
         )
         .count()
@@ -131,7 +135,12 @@ def _credit(
     )
 
 
-def pay_pending_referrals(db: Session, now: Optional[datetime] = None) -> int:
+def pay_pending_referrals(
+    db: Session,
+    now: Optional[datetime] = None,
+    is_joined: Callable[[User], bool] = lambda friend: False,
+) -> int:
+    """Pay every side that is due; returns how many inviters were paid."""
     now = now or datetime.utcnow()
     settings = load_settings(db)
     pending = (
@@ -144,49 +153,68 @@ def pay_pending_referrals(db: Session, now: Optional[datetime] = None) -> int:
     paid = 0
     for referral in pending:
         try:
-            if not _has_qualifying_order(db, referral.friend_id):
-                continue
-
-            inviter_points = points_for(
-                settings.levels, rewarded_count(db, referral.inviter_id)
+            level = level_for(settings.levels, rewarded_count(db, referral.inviter_id))
+            inviter_owed = referral.rewarded_at is None
+            friend_owed = settings.friend_bonus > 0 and not (
+                club_service.get_club_score_by_unique_id(
+                    db=db, unique_id=str(referral.id), campaign_key=FRIEND_KEY
+                )
             )
+            friend = db.query(User).filter(User.id == referral.friend_id).one()
+
+            # a purchase proves the friend joined, so the channel is asked only without one
+            bought = _has_qualifying_order(db, referral.friend_id)
+            joined = bought or (
+                (
+                    (inviter_owed and level.pay_on == "join")
+                    or (friend_owed and settings.friend_pay_on == "join")
+                )
+                and is_joined(friend)
+            )
+
+            if friend_owed and (
+                bought or (settings.friend_pay_on == "join" and joined)
+            ):
+                inviter = db.query(User).filter(User.id == referral.inviter_id).one()
+                _credit(
+                    db,
+                    referral,
+                    referral.friend_id,
+                    FRIEND_KEY,
+                    settings.friend_bonus,
+                    messages.REFERRAL_FRIEND_BONUS_DESCRIPTION.format(
+                        full_name=html.escape(inviter.plain_name)
+                    ),
+                )
+                friend_owed = False
+
+            # a capped inviter stays owed and is paid on a later run, next month
             capped = settings.monthly_cap > 0 and (
                 _rewarded_this_month(db, referral.inviter_id, now)
                 >= settings.monthly_cap
             )
+            if (
+                inviter_owed
+                and not capped
+                and (bought or (level.pay_on == "join" and joined))
+            ):
+                _credit(
+                    db,
+                    referral,
+                    referral.inviter_id,
+                    INVITER_KEY,
+                    level.points,
+                    messages.REFERRAL_INVITER_REWARD_DESCRIPTION.format(
+                        full_name=html.escape(friend.plain_name)
+                    ),
+                )
+                referral.rewarded_at = now
+                inviter_owed = False
+                paid += 1
 
-            friend = db.query(User).filter(User.id == referral.friend_id).one()
-            inviter = db.query(User).filter(User.id == referral.inviter_id).one()
-            # the friend bonus is idempotent, so a capped row can be retried safely
-            _credit(
-                db,
-                referral,
-                referral.friend_id,
-                FRIEND_KEY,
-                settings.friend_bonus,
-                messages.REFERRAL_FRIEND_BONUS_DESCRIPTION.format(
-                    full_name=html.escape(inviter.plain_name)
-                ),
-            )
-            if capped:
-                # stays pending: the inviter is paid on a later run, next month
-                db.commit()
-                continue
-            _credit(
-                db,
-                referral,
-                referral.inviter_id,
-                INVITER_KEY,
-                inviter_points,
-                messages.REFERRAL_INVITER_REWARD_DESCRIPTION.format(
-                    full_name=html.escape(friend.plain_name)
-                ),
-            )
-
-            referral.status = ReferralStatus.rewarded.value
-            referral.rewarded_at = now
+            if not inviter_owed and not friend_owed:
+                referral.status = ReferralStatus.rewarded.value
             db.commit()
-            paid += 1
         except Exception as error:
             logger.error(f"Referral {referral.id} payout failed: {error}")
             db.rollback()

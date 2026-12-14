@@ -156,11 +156,14 @@ def my_profile(message):
     user = utils.add_or_get_user(telegram_user=telegram_user)
 
     friend_bonus, reward_points = 0, 0
+    friend_pay_on = reward_pay_on = "purchase"
     bot_name = config.BOT_USER_NAME  # kept if the database read below fails
     try:
         with GetDB() as db:
             bot_name = bot_user_name(db)
-            friend_bonus, reward_points = profile_reward_info(db, user.id)
+            friend_bonus, reward_points, friend_pay_on, reward_pay_on = (
+                profile_reward_info(db, user.id)
+            )
     except Exception as error:
         logger.error(error)
 
@@ -174,6 +177,8 @@ def my_profile(message):
             referral_count=utils.get_user_referral_count(telegram_user=telegram_user),
             friend_bonus=friend_bonus,
             reward_points=reward_points,
+            friend_when=messages.REWARD_WHEN[friend_pay_on],
+            reward_when=messages.REWARD_WHEN[reward_pay_on],
         ),
         parse_mode="html",
     )
@@ -533,7 +538,9 @@ def buy_service_step_2(call: types.CallbackQuery):
         )
     except AccountOwnershipError:
         # Only a forged or outdated button can name someone else's account.
-        logger.warning(f"User {telegram_user.id} tried to recharge account {account_id}")
+        logger.warning(
+            f"User {telegram_user.id} tried to recharge account {account_id}"
+        )
     except MaxPendingOrderError as error:
         bot.edit_message_text(
             message_id=call.message.message_id,
