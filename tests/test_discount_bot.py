@@ -77,6 +77,7 @@ class BotCase(DiscountTestCase):
         self.channel = patch.object(utils, "check_channel", return_value=True)
         self.check_channel = self.channel.start()
         self.addCleanup(self.channel.stop)
+        purchase._misses.clear()
         self.customer = self.make_user(balance=1_000_000)
         self.chat = self.customer.telegram_chat_id
         self.service = self.make_service(price=500_000)
@@ -184,6 +185,102 @@ class ConfirmationTest(BotCase):
         _, markup = purchase.confirmation(self.chat, self.service, 0)
         urls = [b.url for row in markup.keyboard for b in row if b.url]
         self.assertEqual(urls, ["https://t.me/mychannel"])
+
+
+class GuessLimitTest(BotCase):
+    def miss(self, n, chat=None):
+        for i in range(n):
+            ok, text = purchase.try_save(chat or self.chat, f"WRONG{i}")
+            self.assertFalse(ok)
+            self.assertNotIn(discount_messages.TOO_MANY_TRIES, text)
+
+    def blocked(self, text, chat=None):
+        with patch.object(purchase.discount_service, "save_code") as lookup:
+            ok, answer = purchase.try_save(chat or self.chat, text)
+        return ok, answer, lookup.called
+
+    def test_the_eleventh_different_wrong_code_is_refused_without_a_lookup(self):
+        self.miss(10)
+        ok, answer, looked = self.blocked("WRONG10")
+        self.assertEqual((ok, answer, looked), (False, discount_messages.TOO_MANY_TRIES, False))
+
+    def test_a_valid_code_is_refused_too_while_blocked(self):
+        self.make_code(self.make_offer(), "REAL20")
+        self.db.commit()
+        self.miss(10)
+        ok, answer, looked = self.blocked("REAL20")
+        self.assertEqual((ok, answer, looked), (False, discount_messages.TOO_MANY_TRIES, False))
+        self.assertIsNone(self.saved_row())
+
+    def test_the_same_wrong_code_repeated_does_not_block(self):
+        for _ in range(20):
+            purchase.try_save(self.chat, "wrong")
+            purchase.try_save(self.chat, " WRONG ")
+        self.make_code(self.make_offer(), "REAL20")
+        self.db.commit()
+        self.assertTrue(purchase.try_save(self.chat, "REAL20")[0])
+
+    def test_other_refusals_and_successes_do_not_count(self):
+        offer = self.make_offer(active=False)
+        self.make_code(offer, "PAUSED20")
+        good = self.make_code(self.make_offer(), "GOOD20")
+        self.db.commit()
+        for _ in range(15):
+            self.assertFalse(purchase.try_save(self.chat, "PAUSED20")[0])
+            self.assertTrue(purchase.try_save(self.chat, "GOOD20")[0])
+        self.assertEqual(purchase._misses, {})
+        self.assertIsNotNone(good)
+
+    def test_another_chat_is_unaffected(self):
+        self.miss(10)
+        other = self.make_user()
+        self.make_code(self.make_offer(), "REAL20")
+        self.db.commit()
+        self.assertTrue(purchase.try_save(other.telegram_chat_id, "REAL20")[0])
+
+    def test_it_works_again_when_the_oldest_miss_is_ten_minutes_old(self):
+        self.make_code(self.make_offer(), "REAL20")
+        self.db.commit()
+        start = 1_000_000.0
+        with patch.object(purchase, "_now", return_value=start):
+            self.miss(10)
+            self.assertTrue(self.blocked("REAL20")[0] is False)
+        with patch.object(purchase, "_now", return_value=start + 601):
+            self.assertTrue(purchase.try_save(self.chat, "REAL20")[0])
+        self.assertEqual(purchase._misses, {})
+
+    def test_stored_texts_are_short_and_old_ones_dropped(self):
+        purchase.try_save(self.chat, "x" * 5000)
+        (stored,) = purchase._misses[self.chat]
+        self.assertEqual(len(stored), purchase.MISS_TEXT_MAX)
+        with patch.object(purchase, "_now", return_value=purchase._now() + 700):
+            purchase._blocked(self.chat)
+        self.assertNotIn(self.chat, purchase._misses)
+
+    def test_a_saved_code_still_buys_while_blocked(self):
+        self.save()
+        self.miss(10)
+        self.assertTrue(self.blocked("X")[0] is False)
+        self.press_buy(shown=400_000)
+        self.assertEqual(self.balance(), 600_000)
+
+
+class HtmlAndButtonTest(BotCase):
+    def test_a_service_name_is_escaped_without_a_code(self):
+        self.service.name = "<b>Pro & co"
+        self.db.commit()
+        text, _ = purchase.confirmation(self.chat, self.service, 0)
+        self.assertIn("&lt;b&gt;Pro &amp; co", text)
+        self.assertNotIn("<b>Pro", text)
+
+    def test_a_superscript_digit_in_the_shown_amount_is_ignored(self):
+        call = self.call(f"buy_service_step_2:{self.service.id}:0:²")
+        with patch.object(
+            utils,
+            "add_or_get_user",
+            return_value=SimpleNamespace(balance_readable="1", id=self.customer.id),
+        ):
+            self.user.buy_service_step_2(call)  # must not raise ValueError
 
 
 class SaveFromLinkTest(BotCase):

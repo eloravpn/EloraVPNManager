@@ -535,7 +535,7 @@ def buy_service_step_2(call: types.CallbackQuery):
     service_id = parts[1]
     account_id = parts[2]
     # the amount the customer saw; old buttons have none and never use a code
-    shown = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else None
+    shown = int(parts[3]) if len(parts) > 3 and parts[3].isdecimal() else None
 
     service = utils.get_service(service_id=int(service_id))
 

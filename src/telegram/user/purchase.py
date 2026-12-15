@@ -3,6 +3,8 @@ loaded once each by src.telegram, so shared code lives in a module without any."
 
 import html
 import re
+import threading
+import time
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Optional, Tuple
@@ -14,6 +16,7 @@ from src.discount import service as discount_service
 from src.discount.exc import DiscountRefused
 from src.discount.models import DiscountUse
 from src.discount.rules import check_customer, check_order
+from src.discount.schemas import DiscountReason, normalize_code
 from src.logger import logger
 from src.telegram import utils
 from src.telegram.user import captions, discount_messages as dm
@@ -46,8 +49,54 @@ def reason_text(refused: DiscountRefused) -> str:
     return dm.REASONS[refused.reason]
 
 
+# Guessing limit: a chat that gets MAX_MISSES different texts refused as unknown
+# within WINDOW seconds is refused everything, without a lookup, until the oldest
+# one ages out. Distinct texts, because one message runs try_save several times.
+# shortcut: kept in this process's memory, so each worker counts on its own and a
+# restart forgets; move to the database if the bot runs as many processes.
+MAX_MISSES = 10
+WINDOW = 600
+MISS_TEXT_MAX = 64
+_misses = {}  # chat_id -> {normalized text: time of the miss}
+_misses_lock = threading.Lock()
+
+
+def _now() -> float:
+    return time.time()
+
+
+def _live_misses(chat_id: int, now: float) -> dict:
+    """The chat's unexpired misses; caller holds the lock."""
+    live = {
+        text: at for text, at in _misses.get(chat_id, {}).items() if now - at <= WINDOW
+    }
+    if live:
+        _misses[chat_id] = live
+    else:
+        _misses.pop(chat_id, None)
+    if len(_misses) > 10_000:  # chats that never come back
+        for other in list(_misses):
+            _live_misses(other, now)
+    return live
+
+
+def _blocked(chat_id: int) -> bool:
+    with _misses_lock:
+        return len(_live_misses(chat_id, _now())) >= MAX_MISSES
+
+
+def _record_miss(chat_id: int, text: str) -> None:
+    now = _now()
+    with _misses_lock:
+        live = _live_misses(chat_id, now)
+        live[normalize_code(text)[:MISS_TEXT_MAX]] = now
+        _misses[chat_id] = live
+
+
 def try_save(chat_id: int, text: str) -> Tuple[bool, str]:
     """Remember a code for this customer. HTML text says what happened."""
+    if _blocked(chat_id):
+        return False, dm.TOO_MANY_TRIES
     try:
         with utils.GetDB() as db:
             user = user_service.get_user_by_telegram_chat_id(db, chat_id)
@@ -56,6 +105,8 @@ def try_save(chat_id: int, text: str) -> Tuple[bool, str]:
                 code=html.escape(code.code), offer=html.escape(offer.name)
             )
     except DiscountRefused as refused:
+        if refused.reason == DiscountReason.not_found:
+            _record_miss(chat_id, text)
         return False, dm.NOT_SAVED.format(reason=reason_text(refused))
     except Exception as error:
         logger.error(error)
@@ -138,7 +189,7 @@ def confirmation(
         text, payable = "\n".join(lines), quote.payable
     else:
         text = messages.BUY_NEW_SERVICE_CONFIRMATION.format(
-            service.name, service.price_readable
+            html.escape(service.name), service.price_readable
         )
         payable = look.base
         if look.refused is not None:
