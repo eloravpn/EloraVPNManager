@@ -4,8 +4,8 @@ Does not import the bot at module level: the jobs deliver what is queued here.
 """
 
 import html
-from html.parser import HTMLParser
 from datetime import datetime, timedelta
+from html.parser import HTMLParser
 from types import SimpleNamespace
 from typing import List, Optional, Set
 
@@ -212,9 +212,9 @@ def _send_one(
         logger.warning(f"auto message {kind.value}: {match.occasion} already sent")
     except Exception as error:
         _rollback(db, created)
-        logger.error(
-            f"auto message {kind.value} for user {user_id}: {error}", exc_info=True
-        )
+        # a database error's own text holds the message and the live code
+        reason = getattr(error, "orig", None) or error
+        logger.error(f"auto message {kind.value} for user {user_id}: {reason!r}")
     return False
 
 

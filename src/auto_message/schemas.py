@@ -47,7 +47,7 @@ MESSAGE_LIMIT = 4096
 
 class AutoMessageUpdate(BaseModel):
     enabled: bool
-    offer_id: Optional[int] = None
+    offer_id: Optional[int] = Field(None, ge=1, le=2**31 - 1)
     days: int
     repeat_days: Optional[int] = None
     daily_limit: int
@@ -56,7 +56,7 @@ class AutoMessageUpdate(BaseModel):
 
 class AutoMessageTest(BaseModel):
     message: str = Field(..., min_length=1, max_length=MESSAGE_LIMIT)
-    offer_id: Optional[int] = None
+    offer_id: Optional[int] = Field(None, ge=1, le=2**31 - 1)
 
 
 class ResultSet(BaseModel):

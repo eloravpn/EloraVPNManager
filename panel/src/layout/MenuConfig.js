@@ -38,9 +38,9 @@ const menu = {
         page: 'discounts'
       },
       {
-        title: 'Automatic Messages',
+        title: 'Auto Messages',
         root: true,
-        icon: 'auto_mode',
+        icon: 'autorenew',
         page: 'auto-messages'
       },
       {

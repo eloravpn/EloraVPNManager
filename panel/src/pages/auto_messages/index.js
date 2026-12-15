@@ -74,7 +74,7 @@ const MessageCard = ({ card, busy, error, onToggle, onEdit }) => {
             {error}
           </Alert>
         )}
-        <Stack direction="row" spacing={3} flexWrap="wrap" sx={{ mb: 1 }}>
+        <Stack direction="row" flexWrap="wrap" sx={{ mb: 1, columnGap: 3 }}>
           <Typography variant="body2">{`Offer: ${card.offer_name || 'none'}`}</Typography>
           <Typography variant="body2">{`Daily limit: ${separateNum(card.daily_limit, ',', '')}`}</Typography>
           <Typography variant="body2">
@@ -187,6 +187,7 @@ const AutoMessages = () => {
           offers={offers}
           onClose={() => setEditing(null)}
           onSaved={() => {
+            setErrors((old) => ({ ...old, [editing.kind]: '' }));
             setEditing(null);
             load();
           }}

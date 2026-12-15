@@ -10,7 +10,7 @@ import requests
 import pytz
 from persiantools.jdatetime import JalaliDateTime
 from telebot import types
-from telebot.apihelper import ApiTelegramException
+from telebot.apihelper import ApiException, ApiTelegramException
 
 import src.accounts.service as account_service
 import src.commerce.service as commerce_service
@@ -90,8 +90,13 @@ SEND_FAILED = "failed"
 def _send_result(error: Exception) -> str:
     """Map a Telegram send error to a delivery result for the job."""
     logger.error(error)
-    if isinstance(error, ApiTelegramException):
-        return SEND_RETRY if error.error_code == 429 else SEND_FAILED
+    if isinstance(error, ApiException):
+        # a gateway error page is not JSON, so it carries only the HTTP status
+        code = getattr(error, "error_code", None) or getattr(
+            error.result, "status_code", None
+        )
+        # rate limited, or Telegram is down: nothing was delivered
+        return SEND_RETRY if code in (429, 502, 503) else SEND_FAILED
     # a read timeout may come after Telegram accepted the message: don't resend
     if isinstance(error, requests.exceptions.ReadTimeout):
         return SEND_FAILED

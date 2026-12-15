@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import requests
 from sqlalchemy.orm import sessionmaker
-from telebot.apihelper import ApiTelegramException
+from telebot.apihelper import ApiHTTPException, ApiTelegramException
 
 from src.campaign.models import Campaign
 from src.campaign.schemas import CampaignSegment
@@ -170,9 +170,20 @@ class TestNotificationSending(unittest.TestCase):
                 "sendMessage", None, {"error_code": code, "description": "x"}
             )
 
+        def gateway_page(status):
+            response = requests.Response()
+            response.status_code = status
+            response._content = b"<html>"
+            return ApiHTTPException("sendMessage", response)
+
         cases = [
             (api_error(429), SEND_RETRY),
             (api_error(403), SEND_FAILED),
+            (api_error(500), SEND_FAILED),  # may be this one message: don't block
+            (api_error(502), SEND_RETRY),
+            (gateway_page(502), SEND_RETRY),
+            (gateway_page(503), SEND_RETRY),
+            (gateway_page(404), SEND_FAILED),
             (requests.exceptions.ConnectionError(), SEND_RETRY),
             (requests.exceptions.Timeout(), SEND_RETRY),
             (requests.exceptions.ConnectTimeout(), SEND_RETRY),
