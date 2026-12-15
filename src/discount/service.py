@@ -1,9 +1,10 @@
 import re
 import secrets
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -21,7 +22,14 @@ from src.discount.models import (
     DiscountSavedCode,
     DiscountUse,
 )
-from src.discount.rules import check_customer, check_owner
+from src.commerce.models import Order
+from src.discount.rules import (
+    Quote,
+    check_customer,
+    check_order,
+    check_owner,
+    purchase_stats,
+)
 from src.discount.schemas import (
     CODE_PATTERN,
     DiscountReason,
@@ -284,3 +292,90 @@ def _unused_texts(db: Session, count: int) -> List[str]:
             )
         texts.extend(text for text in batch if text not in clashes)
     return texts
+
+
+# ---- paying with a code --------------------------------------------------
+
+
+@dataclass
+class Claim:
+    offer: DiscountOffer
+    code: DiscountCode
+    quote: Quote
+    first_purchase: bool
+
+
+def claim(
+    db: Session,
+    user: User,
+    service: Service,
+    code_id: int,
+    channel_ok: Optional[bool],
+) -> Claim:
+    """Lock the customer, check the code again, take one use. Never commits.
+
+    The caller's transaction rolls everything back if payment then fails.
+    """
+    # FOR NO KEY UPDATE: two purchases by one customer run one after the other,
+    # while campaigns inserting rows that point at this customer are not held up.
+    # populate_existing also gives `user` the balance as of the lock.
+    locked = (
+        db.query(User)
+        .filter(User.id == user.id)
+        .populate_existing()
+        .with_for_update(key_share=True)
+        .one()
+    )
+    code = db.get(DiscountCode, code_id, populate_existing=True)
+    offer = (
+        None
+        if code is None
+        else db.get(DiscountOffer, code.offer_id, populate_existing=True)
+    )
+    if code is None or offer is None:
+        raise DiscountRefused(DiscountReason.not_found)
+
+    quote = check_order(db, offer, code, locked, service, channel_ok, datetime.utcnow())
+    first_purchase = purchase_stats(db, locked.id)[0] == 0
+
+    # this UPDATE decides; the check above only gives the better reason
+    taken = db.execute(
+        update(DiscountOffer)
+        .where(
+            DiscountOffer.id == offer.id,
+            DiscountOffer.active.is_(True),
+            or_(
+                DiscountOffer.max_uses.is_(None),
+                DiscountOffer.used_count < DiscountOffer.max_uses,
+            ),
+        )
+        .values(used_count=DiscountOffer.used_count + 1)
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    if taken != 1:
+        raise DiscountRefused(DiscountReason.used_up, offer)
+    return Claim(offer, code, quote, first_purchase)
+
+
+def record_use(db: Session, claim: Claim, user: User, order: Order) -> None:
+    """Write the use and clear the saved code. Flushes only: the payment commits."""
+    quote = claim.quote
+    db.add(
+        DiscountUse(
+            offer_id=claim.offer.id,
+            code_id=claim.code.id,
+            user_id=user.id,
+            order_id=order.id,
+            gross=quote.gross,
+            service_discount=quote.service_discount,
+            code_discount=quote.code_discount,
+            paid=(order.total or 0) - (order.total_discount_amount or 0),
+            first_purchase=claim.first_purchase,
+        )
+    )
+    # a different saved code stays: the customer may have saved another since
+    db.query(DiscountSavedCode).filter(
+        DiscountSavedCode.user_id == user.id,
+        DiscountSavedCode.code_id == claim.code.id,
+    ).delete(synchronize_session=False)
+    db.flush()

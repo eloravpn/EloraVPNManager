@@ -97,3 +97,16 @@ class AccountOwnershipError(EloraApplicationError, Exception):
     def __init__(self):
         self._message = "This account does not belong to the order's user"
         super().__init__(self._message)
+
+
+class PriceChangedError(EloraApplicationError, Exception):
+    """The price to pay is higher than the one the customer confirmed
+
+    Attributes:
+        payable -- what the order would cost now
+    """
+
+    def __init__(self, payable: int = 0):
+        self.payable = payable
+        self._message = f"The price changed, it is now {payable}"
+        super().__init__(self._message)

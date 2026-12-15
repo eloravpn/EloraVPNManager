@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from typing import Optional
 
 from src.discount.models import DiscountOffer
@@ -9,7 +10,18 @@ class DiscountRefused(EloraApplicationError):
     def __init__(self, reason: DiscountReason, offer: Optional[DiscountOffer] = None):
         super().__init__(reason.value)
         self.reason = reason
-        self.offer = offer
+        # plain copy of the columns: the ORM object is expired by the rollback
+        # that follows a refused payment and detached once the session closes
+        self.offer = (
+            None
+            if offer is None
+            else SimpleNamespace(
+                **{
+                    c.key: getattr(offer, c.key)
+                    for c in DiscountOffer.__table__.columns
+                }
+            )
+        )
 
 
 class DiscountCodeTaken(EloraApplicationError):

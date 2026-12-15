@@ -18,6 +18,7 @@ from src.commerce.exc import (
     OrderNotEditableError,
     OrderStatusConflictError,
     AccountOwnershipError,
+    PriceChangedError,
 )
 from src.commerce.models import Transaction, Order, Payment, Service, PaymentAccount
 from src.commerce.schemas import (
@@ -35,6 +36,9 @@ from src.commerce.schemas import (
     PaymentAccountCreate,
     PaymentAccountModify,
 )
+from src.discount import service as discount_service
+from src.discount.exc import DiscountRefused
+from src.discount.schemas import DiscountReason
 from src.hosts.models import HostZone
 from src.messages import PAYMENT_METHODS
 from src.notification.schemas import NotificationType, NotificationCreate
@@ -388,37 +392,68 @@ def create_order(
     order: OrderCreate,
     db_account: Optional[Account] = None,
     db_service: Optional[Service] = None,
+    discount_code_id: Optional[int] = None,
+    channel_ok: Optional[bool] = None,
+    max_payable: Optional[int] = None,
 ):
-    if db_service:
-        db_order = Order(
-            user_id=db_user.id,
-            account_id=None if db_account is None else db_account.id,
-            service_id=db_service.id,
-            status=order.status,
-            duration=db_service.duration,
-            data_limit=db_service.data_limit,
-            ip_limit=db_service.ip_limit,
-            total=db_service.price,
-            total_discount_amount=db_service.discount + order.extra_discount,
-        )
-    else:
-        db_order = Order(
-            user_id=db_user.id,
-            account_id=None if db_account is None else db_account.id,
-            service_id=None,
-            status=order.status,
-            duration=order.duration,
-            data_limit=order.data_limit,
-            ip_limit=order.ip_limit,
-            total=order.total,
-            total_discount_amount=order.total_discount_amount + order.extra_discount,
-        )
+    """Create (and for paid orders, pay) an order.
 
-    _validate_order(db=db, db_user=db_user, db_order=db_order, allow_debt=order.is_debt)
-
-    db.add(db_order)
+    With `discount_code_id` the code is claimed in this same transaction.
+    With `max_payable` an order that would cost more is refused, so a customer
+    is never charged more than the confirmation showed.
+    """
     try:
+        claim = None
+        code_discount = 0
+        if discount_code_id is not None:
+            if db_service is None:
+                raise DiscountRefused(DiscountReason.wrong_service)
+            claim = discount_service.claim(
+                db, db_user, db_service, discount_code_id, channel_ok
+            )
+            code_discount = claim.quote.code_discount
+
+        if db_service:
+            db_order = Order(
+                user_id=db_user.id,
+                account_id=None if db_account is None else db_account.id,
+                service_id=db_service.id,
+                status=order.status,
+                duration=db_service.duration,
+                data_limit=db_service.data_limit,
+                ip_limit=db_service.ip_limit,
+                total=db_service.price,
+                total_discount_amount=db_service.discount
+                + order.extra_discount
+                + code_discount,
+            )
+        else:
+            db_order = Order(
+                user_id=db_user.id,
+                account_id=None if db_account is None else db_account.id,
+                service_id=None,
+                status=order.status,
+                duration=order.duration,
+                data_limit=order.data_limit,
+                ip_limit=order.ip_limit,
+                total=order.total,
+                total_discount_amount=order.total_discount_amount
+                + order.extra_discount,
+            )
+
+        if max_payable is not None:
+            payable = (db_order.total or 0) - (db_order.total_discount_amount or 0)
+            if payable > max_payable:
+                raise PriceChangedError(payable)
+
+        _validate_order(
+            db=db, db_user=db_user, db_order=db_order, allow_debt=order.is_debt
+        )
+
+        db.add(db_order)
         db.flush()
+        if claim is not None:
+            discount_service.record_use(db, claim, db_user, db_order)
         _process_order(
             db=db,
             db_user=db_user,
