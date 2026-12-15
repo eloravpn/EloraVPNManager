@@ -1,0 +1,272 @@
+import re
+import secrets
+from datetime import datetime, timedelta
+from typing import Dict, List, Optional, Tuple
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from src.campaign.models import Campaign
+from src.commerce.models import Service
+from src.discount.exc import (
+    DiscountChangeNotAllowed,
+    DiscountCodeTaken,
+    DiscountRefused,
+)
+from src.discount.models import (
+    DiscountCode,
+    DiscountOffer,
+    DiscountOfferService,
+    DiscountSavedCode,
+    DiscountUse,
+)
+from src.discount.rules import check_customer, check_owner
+from src.discount.schemas import (
+    CODE_PATTERN,
+    DiscountReason,
+    OfferCreate,
+    OfferKind,
+    OfferStatus,
+    OfferUpdate,
+    normalize_code,
+)
+from src.users.models import User
+
+# no 0 O 1 I L, so a code read aloud or typed from a screenshot survives
+PERSONAL_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+PERSONAL_LENGTH = 8
+
+# every OfferCreate field that is a plain column on the offer
+_OFFER_FIELDS = (
+    "name",
+    "discount_type",
+    "discount_value",
+    "max_discount",
+    "starts_at",
+    "ends_at",
+    "all_services",
+    "min_order_amount",
+    "max_order_amount",
+    "min_total_spent",
+    "max_total_spent",
+    "min_purchases",
+    "max_purchases",
+    "min_balance",
+    "max_balance",
+    "min_member_days",
+    "max_member_days",
+    "channel",
+    "stacks_with_service_discount",
+    "max_uses",
+    "max_uses_per_user",
+    "valid_days",
+)
+
+
+# ---- saved codes ---------------------------------------------------------
+
+
+def find_code(
+    db: Session, text: str, user_id: int
+) -> Tuple[DiscountCode, DiscountOffer]:
+    normalized = normalize_code(text or "")
+    if not re.fullmatch(CODE_PATTERN, normalized):
+        raise DiscountRefused(DiscountReason.not_found)
+    code = db.query(DiscountCode).filter(DiscountCode.code == normalized).first()
+    offer = None if code is None else db.get(DiscountOffer, code.offer_id)
+    if code is None or offer is None:
+        raise DiscountRefused(DiscountReason.not_found)
+    check_owner(offer, code, user_id)
+    return code, offer
+
+
+def save_code(db: Session, user: User, text: str) -> Tuple[DiscountCode, DiscountOffer]:
+    """Remember a code for the customer. A refused code changes nothing."""
+    code, offer = find_code(db, text, user.id)
+    check_customer(db, offer, code, user, datetime.utcnow())
+    user_id, code_id = user.id, code.id
+    row = db.get(DiscountSavedCode, user_id)
+    if row is None:
+        db.add(DiscountSavedCode(user_id=user_id, code_id=code_id))
+    else:
+        row.code_id = code_id
+        row.created_at = datetime.utcnow()
+    try:
+        db.commit()
+    except IntegrityError:
+        # a second message from the same customer inserted its row first
+        db.rollback()
+        db.query(DiscountSavedCode).filter(DiscountSavedCode.user_id == user_id).update(
+            {"code_id": code_id, "created_at": datetime.utcnow()},
+            synchronize_session=False,
+        )
+        db.commit()
+    return code, offer
+
+
+def saved_code(
+    db: Session, user_id: int
+) -> Optional[Tuple[DiscountCode, DiscountOffer]]:
+    row = db.get(DiscountSavedCode, user_id)
+    if row is None:
+        return None
+    code = db.get(DiscountCode, row.code_id)
+    offer = None if code is None else db.get(DiscountOffer, code.offer_id)
+    return None if offer is None else (code, offer)
+
+
+def remove_saved_code(db: Session, user_id: int) -> None:
+    db.query(DiscountSavedCode).filter(DiscountSavedCode.user_id == user_id).delete(
+        synchronize_session=False
+    )
+    db.commit()
+
+
+# ---- offers --------------------------------------------------------------
+
+
+def _check_services(db: Session, data: OfferCreate) -> None:
+    if data.all_services:
+        return
+    found = db.query(Service.id).filter(Service.id.in_(data.service_ids)).count()
+    if found != len(data.service_ids):
+        raise DiscountChangeNotAllowed("Unknown service in the list.")
+
+
+def _set_services(db: Session, offer: DiscountOffer, data: OfferCreate) -> None:
+    db.query(DiscountOfferService).filter(
+        DiscountOfferService.offer_id == offer.id
+    ).delete(synchronize_session=False)
+    for service_id in data.service_ids:
+        db.add(DiscountOfferService(offer_id=offer.id, service_id=service_id))
+
+
+def create_offer(db: Session, data: OfferCreate, admin_username: str) -> DiscountOffer:
+    _check_services(db, data)
+    if data.code and db.query(DiscountCode.id).filter_by(code=data.code).first():
+        raise DiscountCodeTaken
+    offer = DiscountOffer(
+        kind=data.kind,
+        used_count=0,
+        active=True,
+        created_by=admin_username,
+        **{field: getattr(data, field) for field in _OFFER_FIELDS},
+    )
+    try:
+        db.add(offer)
+        db.flush()
+        _set_services(db, offer, data)
+        if data.kind == OfferKind.shared:
+            db.add(DiscountCode(offer_id=offer.id, code=data.code))
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise DiscountCodeTaken
+    return offer
+
+
+def update_offer(db: Session, offer: DiscountOffer, data: OfferUpdate) -> DiscountOffer:
+    if data.kind != offer.kind:
+        raise DiscountChangeNotAllowed("The kind of an offer cannot change.")
+    if offer.kind == OfferKind.shared:
+        current = db.query(DiscountCode).filter_by(offer_id=offer.id).first()
+        if current is None or data.code != current.code:
+            raise DiscountChangeNotAllowed("The code of an offer cannot change.")
+    _check_services(db, data)
+    for field in _OFFER_FIELDS:
+        setattr(offer, field, getattr(data, field))
+    _set_services(db, offer, data)
+    db.commit()
+    return offer
+
+
+def set_active(db: Session, offer: DiscountOffer, active: bool) -> DiscountOffer:
+    offer.active = active
+    db.commit()
+    return offer
+
+
+def delete_offer(db: Session, offer: DiscountOffer) -> None:
+    used = db.query(DiscountUse.id).filter(DiscountUse.offer_id == offer.id).first()
+    sent = db.query(Campaign.id).filter(Campaign.discount_offer_id == offer.id).first()
+    if used or sent:
+        raise DiscountChangeNotAllowed(
+            "This offer has uses or was sent in a campaign. Pause it instead."
+        )
+    code_ids = select(DiscountCode.id).where(DiscountCode.offer_id == offer.id)
+    try:
+        db.query(DiscountSavedCode).filter(
+            DiscountSavedCode.code_id.in_(code_ids)
+        ).delete(synchronize_session=False)
+        db.query(DiscountCode).filter(DiscountCode.offer_id == offer.id).delete(
+            synchronize_session=False
+        )
+        db.query(DiscountOfferService).filter(
+            DiscountOfferService.offer_id == offer.id
+        ).delete(synchronize_session=False)
+        db.delete(offer)
+        db.commit()
+    except IntegrityError:
+        # a use or a campaign appeared since the check above
+        db.rollback()
+        raise DiscountChangeNotAllowed(
+            "This offer has uses or was sent in a campaign. Pause it instead."
+        )
+
+
+def offer_status(offer: DiscountOffer, now: datetime) -> OfferStatus:
+    if not offer.active:
+        return OfferStatus.paused
+    if offer.ends_at is not None and now >= offer.ends_at:
+        return OfferStatus.ended
+    if offer.max_uses is not None and (offer.used_count or 0) >= offer.max_uses:
+        return OfferStatus.used_up
+    if offer.starts_at is not None and now < offer.starts_at:
+        return OfferStatus.scheduled
+    return OfferStatus.active
+
+
+# ---- personal codes ------------------------------------------------------
+
+
+def _random_code() -> str:
+    return "".join(secrets.choice(PERSONAL_ALPHABET) for _ in range(PERSONAL_LENGTH))
+
+
+def issue_codes(
+    db: Session, offer: DiscountOffer, user_ids: List[int], campaign_id: int
+) -> Dict[int, str]:
+    """One new single-use code per customer. Flushes, never commits."""
+    if offer.kind != OfferKind.personal:
+        raise ValueError("only a personal offer issues codes")
+    now = datetime.utcnow()
+    expires_at = None
+    if offer.valid_days:
+        expires_at = now + timedelta(days=offer.valid_days)
+        if offer.ends_at is not None:
+            expires_at = min(expires_at, offer.ends_at)
+
+    issued: Dict[int, str] = {}
+    taken = set()
+    for user_id in user_ids:
+        while True:
+            text = _random_code()
+            if text in taken:
+                continue
+            if db.query(DiscountCode.id).filter(DiscountCode.code == text).first():
+                continue
+            break
+        taken.add(text)
+        issued[user_id] = text
+        db.add(
+            DiscountCode(
+                offer_id=offer.id,
+                code=text,
+                user_id=user_id,
+                campaign_id=campaign_id,
+                expires_at=expires_at,
+            )
+        )
+    db.flush()
+    return issued

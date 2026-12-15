@@ -21,13 +21,13 @@ def calculate_bonus(final_amount: int, rule: BonusRule) -> int:
     return final_amount * rule.percent // 100  # floor, integers only
 
 
-_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
 
 def parse_toman_amount(text: str) -> Optional[int]:
     """Accepts Persian/Arabic digits and thousands separators. None = invalid."""
     cleaned = (
-        text.translate(_DIGITS)
+        text.translate(DIGITS)
         .replace(",", "")
         .replace("٬", "")
         .replace(" ", "")
@@ -42,7 +42,7 @@ def parse_toman_amount(text: str) -> Optional[int]:
 def parse_whole_number(text: str) -> Optional[int]:
     """Like parse_toman_amount, but 0 is valid. None = invalid."""
     cleaned = (
-        text.translate(_DIGITS)
+        text.translate(DIGITS)
         .replace(",", "")
         .replace("٬", "")
         .replace(" ", "")

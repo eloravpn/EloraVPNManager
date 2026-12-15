@@ -7,11 +7,9 @@ from sqlalchemy.orm import Query, Session
 from src.accounts.models import Account
 from src.campaign.schemas import SEGMENTS_WITH_DAYS, CampaignSegment
 from src.commerce.models import Order
-from src.commerce.schemas import OrderStatus
+from src.discount.rules import past_purchase
 from src.users.models import User
 from src.users.service import active_account_condition
-
-PURCHASE_STATUSES = (OrderStatus.paid, OrderStatus.completed)
 
 
 def _has_active_account(now: datetime):
@@ -19,7 +17,7 @@ def _has_active_account(now: datetime):
 
 
 def _has_purchase(since: Optional[datetime] = None):
-    conditions = [Order.user_id == User.id, Order.status.in_(PURCHASE_STATUSES)]
+    conditions = [Order.user_id == User.id, past_purchase()]
     if since is not None:
         conditions.append(Order.created_at >= since)
     return exists().where(*conditions)

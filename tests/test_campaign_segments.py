@@ -9,6 +9,8 @@ from src.campaign.schemas import CampaignSegment
 from src.campaign.segments import count_recipients, recipients_query
 from src.commerce.models import Order
 from src.commerce.schemas import OrderStatus
+from src.discount.models import DiscountCode, DiscountOffer, DiscountUse
+from src.discount.schemas import DiscountType, OfferKind
 from src.users.models import User
 from tests.campaign_db import make_engine
 
@@ -57,12 +59,14 @@ class TestCampaignSegments(unittest.TestCase):
         self.db.flush()
         return acc
 
-    def _order(self, user, status, created_at):
+    def _order(self, user, status, created_at, total=0, discount=0):
         order = Order(
             user_id=user.id,
             host_zone_id=1,
             status=status,
             created_at=created_at,
+            total=total,
+            total_discount_amount=discount,
         )
         self.db.add(order)
         self.db.flush()
@@ -85,9 +89,34 @@ class TestCampaignSegments(unittest.TestCase):
         # u6: no telegram chat
         self._account(self._user("u6", chat=False), expired_at=NOW + 10 * day)
         # u7: completed purchase 40 days ago
-        self._order(self._user("u7"), OrderStatus.completed, NOW - 40 * day)
+        self._order(
+            self._user("u7"), OrderStatus.completed, NOW - 40 * day, total=300_000
+        )
         # u8: open order only
         self._order(self._user("u8"), OrderStatus.open, NOW - 1 * day)
+        # u10: only the free test, stored as a completed order costing 0
+        self._order(self._user("u10"), OrderStatus.completed, NOW - 40 * day)
+        # u11: 40 days ago a 100% code made the order cost 0, but it was a purchase
+        u11 = self._user("u11")
+        order = self._order(
+            u11, OrderStatus.completed, NOW - 40 * day, total=500_000, discount=500_000
+        )
+        offer = DiscountOffer(
+            name="o", kind=OfferKind.shared, discount_type=DiscountType.percent,
+            discount_value=100,
+        )
+        self.db.add(offer)
+        self.db.flush()
+        code = DiscountCode(offer_id=offer.id, code="FREE1234")
+        self.db.add(code)
+        self.db.flush()
+        self.db.add(
+            DiscountUse(
+                offer_id=offer.id, code_id=code.id, user_id=u11.id,
+                order_id=order.id, gross=500_000, service_discount=0,
+                code_discount=500_000, paid=0, first_purchase=True,
+            )
+        )
         # u9: account at quota, not expired
         self._account(
             self._user("u9"),
@@ -103,7 +132,10 @@ class TestCampaignSegments(unittest.TestCase):
         return self.u[key].id
 
     def test_all_skips_banned_and_chatless(self):
-        expected = {self._id(k) for k in ["u1", "u2", "u3", "u4", "u7", "u8", "u9"]}
+        expected = {
+            self._id(k)
+            for k in ["u1", "u2", "u3", "u4", "u7", "u8", "u9", "u10", "u11"]
+        }
         self.assertEqual(self._ids(CampaignSegment.all), expected)
 
     def test_active(self):
@@ -124,11 +156,18 @@ class TestCampaignSegments(unittest.TestCase):
         self.assertEqual(self._ids(CampaignSegment.expiring_soon, 7), {self._id("u1")})
 
     def test_never_bought(self):
-        expected = {self._id(k) for k in ["u1", "u2", "u3", "u4", "u8", "u9"]}
+        # u10 only took the free test, so is still a first-purchase target;
+        # u11 paid nothing but used a code, so is not
+        expected = {
+            self._id(k) for k in ["u1", "u2", "u3", "u4", "u8", "u9", "u10"]
+        }
         self.assertEqual(self._ids(CampaignSegment.never_bought), expected)
 
     def test_lapsed_buyers_30(self):
-        self.assertEqual(self._ids(CampaignSegment.lapsed_buyers, 30), {self._id("u7")})
+        self.assertEqual(
+            self._ids(CampaignSegment.lapsed_buyers, 30),
+            {self._id("u7"), self._id("u11")},
+        )
 
     def test_lapsed_buyers_60_is_empty(self):
         self.assertEqual(self._ids(CampaignSegment.lapsed_buyers, 60), set())
