@@ -9,7 +9,7 @@ from src.logger import logger
 from src.database import GetDB
 from src.telegram import bot, payment_bot, utils
 from src.telegram.topup.messenger import TelebotMessenger
-from src.telegram.user import captions
+from src.telegram.user import captions, discount_messages, purchase
 from src.topup import accounts as topup_accounts
 from src.topup import admin as topup_admin
 from src.topup import flow, messages, service
@@ -89,7 +89,8 @@ def topup_pick(call):
     messenger.send_text(call.message.chat.id, messages.ASK_AMOUNT)
 
 
-@bot.message_handler(func=lambda m: _step(m.chat.id) == "ENTER_AMOUNT" and m.text not in CANCEL_WORDS)
+@bot.message_handler(func=lambda m: _step(m.chat.id) == "ENTER_AMOUNT" and m.text not in CANCEL_WORDS
+                     and not (m.text or "").startswith("/start"))
 def topup_amount(message):
     amount = parse_toman_amount(message.text or "")
     if amount is None:
@@ -127,7 +128,8 @@ def topup_receipt(message):
 
 
 @bot.message_handler(content_types=REPROMPT_CONTENT_TYPES,
-                     func=lambda m: _step(m.chat.id) == "UPLOAD_RECEIPT" and m.text not in CANCEL_WORDS)
+                     func=lambda m: _step(m.chat.id) == "UPLOAD_RECEIPT" and m.text not in CANCEL_WORDS
+                     and not (m.text or "").startswith("/start"))
 def topup_receipt_reprompt(message):
     messenger.send_text(message.chat.id, messages.BAD_RECEIPT)
 
@@ -135,7 +137,11 @@ def topup_receipt_reprompt(message):
 @bot.message_handler(func=lambda m: m.text in CANCEL_WORDS and _step(m.chat.id) is not None)
 def topup_cancel(message):
     with GetDB() as db:
+        step = _step(message.chat.id)
         flow.clear(db, message.chat.id, "customer")
+    # typing a discount code is not a top-up: do not talk about one
+    if step == purchase.STEP:
+        return messenger.send_text(message.chat.id, discount_messages.CODE_CANCELLED)
     messenger.send_text(message.chat.id, messages.CANCELLED)
 
 

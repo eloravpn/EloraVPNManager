@@ -32,6 +32,12 @@ const menu = {
         page: 'campaigns'
       },
       {
+        title: 'Discount Codes',
+        root: true,
+        icon: 'sell',
+        page: 'discounts'
+      },
+      {
         title: 'Zones',
         root: true,
         icon: 'dashboard',

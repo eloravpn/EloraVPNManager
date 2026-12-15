@@ -28,10 +28,14 @@ export const deliveryEstimate = (count, perMinute = 60) => {
 
 // Telegram limits: 4096 for text, 1024 for a photo caption. Each {first_name}
 // can be a 32-character name, 64 UTF-16 units, so every placeholder keeps 64 back.
-export const limitFor = ({ hasPhoto = false, placeholders = 0 } = {}) => {
+// Each {discount_code} keeps 32 back, the longest code.
+export const limitFor = ({ hasPhoto = false, placeholders = 0, codes = 0 } = {}) => {
   const base = hasPhoto ? 1024 : 4096;
-  return base - placeholders * 64;
+  return base - placeholders * 64 - codes * 32;
 };
+
+export const CODE_TOKEN = '{discount_code}';
+export const countCodes = (text) => text.split(CODE_TOKEN).length - 1;
 
 // FastAPI sends `detail` as a string or as a list of validation errors. Never render it raw.
 export const errorDetail = (err, fallback) => {

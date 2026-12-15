@@ -10,11 +10,18 @@ import {
   Typography
 } from '@mui/material';
 import { ArrowDownward, ArrowUpward, Close } from '@mui/icons-material';
-import { ACTIONS, MAX_PER_ROW, buttonError, canAddButton, canAddRow } from '../keyboardBuilder';
+import {
+  ACTIONS,
+  USE_CODE_ACTION,
+  MAX_PER_ROW,
+  buttonError,
+  canAddButton,
+  canAddRow
+} from '../keyboardBuilder';
 
 const emptyButton = { text: '', action: 'main_menu', serviceId: null, url: '' };
 
-const ButtonBuilder = ({ rows, onChange, services, servicesLoading }) => {
+const ButtonBuilder = ({ rows, onChange, services, servicesLoading, hasOffer }) => {
   const setRows = (next) => onChange(next);
 
   const updateButton = (r, c, patch) => {
@@ -114,7 +121,7 @@ const ButtonBuilder = ({ rows, onChange, services, servicesLoading }) => {
                     onChange={(e) => updateButton(r, c, { action: e.target.value })}
                     sx={{ flex: '1 1 160px' }}
                   >
-                    {ACTIONS.map((a) => (
+                    {(hasOffer ? [...ACTIONS, USE_CODE_ACTION] : ACTIONS).map((a) => (
                       <MenuItem key={a.id} value={a.id}>
                         {a.label}
                       </MenuItem>

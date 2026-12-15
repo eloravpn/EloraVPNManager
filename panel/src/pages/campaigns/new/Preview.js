@@ -7,9 +7,10 @@ const escapeHtml = (text) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // Name is escaped first so a name like "<b>" can't inject markup.
+// The code goes in first, as on the server: a name never gets searched for placeholders.
 export const renderPreview = (message, withName) => {
   const name = withName ? escapeHtml(SAMPLE_NAME) : '';
-  return message.split('{first_name}').join(name);
+  return message.split('{discount_code}').join('SAMPLE-CODE').split('{first_name}').join(name);
 };
 
 const Preview = ({ message, photoUrl, rows, withName }) => {

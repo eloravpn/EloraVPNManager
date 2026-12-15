@@ -34,5 +34,7 @@ describe('campaignFormat', () => {
     expect(limitFor({ placeholders: 1 })).toBe(4032);
     expect(limitFor({ placeholders: 10 })).toBe(3456);
     expect(limitFor({ hasPhoto: true, placeholders: 2 })).toBe(896);
+    expect(limitFor({ codes: 1 })).toBe(4064);
+    expect(limitFor({ placeholders: 1, codes: 2 })).toBe(3968);
   });
 });

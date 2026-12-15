@@ -1,10 +1,12 @@
+from typing import Optional
+
 from telebot import types  # noqa
 
 from src import config
 from src.accounts.models import Account
 from src.commerce.schemas import OrderStatus
 from src.telegram import utils
-from src.telegram.user import captions
+from src.telegram.user import captions, discount_messages
 
 
 class BotUserKeyboard:
@@ -197,16 +199,42 @@ class BotUserKeyboard:
         return keyboard
 
     @staticmethod
-    def buy_service_step_1(service_id: int, account_id: int = 0):
+    def buy_service_step_1(
+        service_id: int,
+        account_id: int = 0,
+        payable: Optional[int] = None,
+        show_code: bool = False,
+        has_code: bool = False,
+        join_channel: Optional[str] = None,
+    ):
         keyboard = types.InlineKeyboardMarkup()
 
+        # the amount on the button is what the customer saw: create_order refuses a higher one
+        confirm = f"buy_service_step_2:{service_id}:{account_id}"
+        if payable is not None:
+            confirm += f":{payable}"
         keyboard.add(
             types.InlineKeyboardButton(text="❌ انصراف", callback_data=f"main_menu:"),
-            types.InlineKeyboardButton(
-                text="✅ تایید و ادامه",
-                callback_data=f"buy_service_step_2:{service_id}:{account_id}",
-            ),
+            types.InlineKeyboardButton(text="✅ تایید و ادامه", callback_data=confirm),
         )
+        if join_channel:
+            keyboard.add(
+                types.InlineKeyboardButton(
+                    text=discount_messages.BTN_JOIN,
+                    url=f"https://t.me/{join_channel}",
+                )
+            )
+        if show_code:
+            kind, text = (
+                ("remove", discount_messages.BTN_REMOVE_CODE)
+                if has_code
+                else ("enter", discount_messages.BTN_HAVE_CODE)
+            )
+            keyboard.add(
+                types.InlineKeyboardButton(
+                    text=text, callback_data=f"dc:{kind}:{service_id}:{account_id}"
+                )
+            )
 
         return keyboard
 

@@ -164,6 +164,10 @@ from src.campaign.router import campaign_router  # noqa: E402
 
 app.include_router(campaign_router, prefix="/api", tags=["Campaign"])
 
+from src.discount.router import discount_router  # noqa: E402
+
+app.include_router(discount_router, prefix="/api", tags=["Discount"])
+
 from src import jobs, telegram  # noqa
 from src.club import jobs  # noqa
 

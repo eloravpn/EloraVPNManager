@@ -1,9 +1,10 @@
 from datetime import datetime
 
-from sqlalchemy import JSON, Column, DateTime, Enum, Integer, String
+from sqlalchemy import JSON, Column, DateTime, Enum, ForeignKey, Integer, String
 
 from src.campaign.schemas import CampaignSegment, CampaignStatus
 from src.database import Base
+from src.discount import models as _discount_models  # noqa: F401 (FK target)
 
 
 class Campaign(Base):
@@ -22,6 +23,10 @@ class Campaign(Base):
         default=CampaignStatus.sending,
     )
     total_recipients = Column(Integer, nullable=False)
+    # no ondelete: an offer that was sent in a campaign cannot be deleted
+    discount_offer_id = Column(
+        Integer, ForeignKey("discount_offer.id"), nullable=True, index=True
+    )
     created_by = Column(String(128), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     modified_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

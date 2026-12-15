@@ -16,11 +16,13 @@ from src.commerce.exc import (
     MaxPendingOrderError,
     NoEnoughBalanceError,
     AccountOwnershipError,
+    PriceChangedError,
 )
 from src.commerce.schemas import OrderStatus
 from src.telegram import bot, utils
-from src.telegram.user import captions, messages
+from src.telegram.user import captions, discount_messages, messages, purchase
 from src.telegram.user.keyboard import BotUserKeyboard
+from src.topup import flow
 from src.users.models import User
 
 change_account_name_message_ids = {}
@@ -52,6 +54,13 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
                 telegram_user=telegram_user, referral_user=referral_user
             )
 
+            # Saved before the membership check: a link opened by someone who has
+            # not joined yet must not lose the code. Silent, and never fatal.
+            try:
+                IsSubscribedUser.save_code_from(message)
+            except Exception as error:
+                logger.error(error)
+
             if not config.TELEGRAM_CHANNEL or not user.force_join_channel:
                 return True
             else:
@@ -77,10 +86,24 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
         return False
 
     @staticmethod
+    def save_code_from(update) -> None:
+        code = None
+        if isinstance(update, types.Message):
+            code = purchase.code_from_start(update.text)
+        elif isinstance(update, types.CallbackQuery) and (update.data or "").startswith(
+            "dc:use:"
+        ):
+            code = update.data[len("dc:use:") :]
+        if code:
+            purchase.save_code_for(update.from_user.id, code)
+
+    @staticmethod
     def get_referral_user(message_text) -> User:
         user = None
         try:
-            if message_text.startswith("/start"):
+            if message_text.startswith("/start") and not (
+                purchase.code_from_start(message_text)
+            ):
                 split_message_text = message_text.split(" ")
                 if len(split_message_text) == 2:
                     referral_code = message_text.split(" ")[1]
@@ -89,6 +112,16 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
         except Exception as error:
             logger.error(error)
         return user
+
+
+def _buy_button():
+    keyboard = types.InlineKeyboardMarkup()
+    keyboard.add(
+        types.InlineKeyboardButton(
+            text=discount_messages.BTN_BUY, callback_data="buy_service:"
+        )
+    )
+    return keyboard
 
 
 bot.add_custom_filter(IsSubscribedUser())
@@ -127,6 +160,17 @@ def send_welcome(message: types.Message):
         reply_markup=BotUserKeyboard.main_menu(),
         parse_mode="markdown",
     )
+
+    # a code is never put in the Markdown text above: "_" would break it
+    if purchase.code_from_start(message.text):
+        bot.send_message(
+            chat_id=message.from_user.id,
+            text=purchase.save_code_for(
+                message.from_user.id, purchase.code_from_start(message.text)
+            ),
+            reply_markup=_buy_button(),
+            parse_mode="html",
+        )
 
 
 # Handle all other messages with content_type 'text' (content_types defaults to ['text'])
@@ -373,6 +417,15 @@ def main_menu(call: types.CallbackQuery):
         parse_mode="markdown",
     )
 
+    reminder = purchase.saved_offer_text(call.from_user.id)
+    if reminder:
+        bot.send_message(
+            chat_id=call.from_user.id,
+            text=reminder,
+            reply_markup=_buy_button(),
+            parse_mode="html",
+        )
+
     bot.answer_callback_query(callback_query_id=call.id)
 
 
@@ -450,24 +503,23 @@ def recharge_service(call: types.CallbackQuery):
     is_subscribed_user=True,
 )
 def buy_service_step_1(call: types.CallbackQuery):
-    telegram_user = call.from_user
-
     service_id = call.data.split(":")[1]
 
     account_id = call.data.split(":")[2]
 
     service = utils.get_service(service_id=int(service_id))
 
-    utils.edit_or_send(
-        call,
-        text=messages.BUY_NEW_SERVICE_CONFIRMATION.format(
-            service.name, service.price_readable
-        ),
-        reply_markup=BotUserKeyboard.buy_service_step_1(
-            service_id=service_id, account_id=account_id
-        ),
-        parse_mode="html",
-    )
+    if service and service.enable:
+        text, keyboard = purchase.confirmation(
+            call.from_user.id, service, int(account_id)
+        )
+        try:
+            utils.edit_or_send(
+                call, text=text, reply_markup=keyboard, parse_mode="html"
+            )
+        except ApiTelegramException as error:
+            if "message is not modified" not in str(error):
+                raise
 
     bot.answer_callback_query(callback_query_id=call.id)
 
@@ -479,8 +531,11 @@ def buy_service_step_1(call: types.CallbackQuery):
 def buy_service_step_2(call: types.CallbackQuery):
     telegram_user = call.from_user
 
-    service_id = call.data.split(":")[1]
-    account_id = call.data.split(":")[2]
+    parts = call.data.split(":")
+    service_id = parts[1]
+    account_id = parts[2]
+    # the amount the customer saw; old buttons have none and never use a code
+    shown = int(parts[3]) if len(parts) > 3 and parts[3].isdecimal() else None
 
     service = utils.get_service(service_id=int(service_id))
 
@@ -510,21 +565,28 @@ def buy_service_step_2(call: types.CallbackQuery):
             message_id=call.message.message_id,
             account_id=int(account_id),
             service_id=int(service_id),
+            shown=shown,
         )
         if order is None:  # a second tap on the same confirmation
             bot.answer_callback_query(callback_query_id=call.id)
             return
 
+        saved = purchase.saved_by_code(order.id) if shown is not None else 0
+        extra = (
+            "\n" + discount_messages.ORDER_SAVED.format(amount=f"{saved:,}")
+            if saved
+            else ""
+        )
         if int(account_id) > 0:
             bot.edit_message_text(
-                text=messages.RECHARGE_SERVICE_FINAL.format(order.id),
+                text=messages.RECHARGE_SERVICE_FINAL.format(order.id) + extra,
                 chat_id=call.message.chat.id,
                 message_id=call.message.message_id,
                 parse_mode="html",
             )
         else:
             bot.edit_message_text(
-                text=messages.BUY_NEW_SERVICE_FINAL.format(order.id),
+                text=messages.BUY_NEW_SERVICE_FINAL.format(order.id) + extra,
                 chat_id=call.message.chat.id,
                 message_id=call.message.message_id,
                 parse_mode="html",
@@ -548,12 +610,32 @@ def buy_service_step_2(call: types.CallbackQuery):
             text=messages.NEW_ORDER_MAX_OPEN_ORDERS.format(total="1"),
             parse_mode="html",
         )
+    except PriceChangedError:
+        # the code ended or the price rose: show what it costs now, never charge more
+        text, keyboard = purchase.confirmation(
+            telegram_user.id,
+            service,
+            int(account_id),
+            note=discount_messages.PRICE_CHANGED,
+        )
+        try:
+            utils.edit_or_send(
+                call, text=text, reply_markup=keyboard, parse_mode="html"
+            )
+        except ApiTelegramException as error:
+            if "message is not modified" not in str(error):
+                raise
     except NoEnoughBalanceError as error:
         balance = user.balance_readable if user.balance_readable else 0
+        text = (
+            purchase.shortfall_text(telegram_user.id, service)
+            if shown is not None
+            else None
+        ) or messages.NEW_ORDER_NO_ENOUGH_BALANCE.format(balance=balance)
         bot.edit_message_text(
             message_id=call.message.message_id,
             chat_id=call.message.chat.id,
-            text=messages.NEW_ORDER_NO_ENOUGH_BALANCE.format(balance=balance),
+            text=text,
             parse_mode="html",
         )
 
@@ -609,6 +691,12 @@ def change_service_name(call: types.CallbackQuery):
     if not utils.get_own_account(call.from_user, account_id):
         bot.answer_callback_query(callback_query_id=call.id)
         return
+
+    # a typed reply must not be taken as a discount code
+    with utils.GetDB() as db:
+        row = flow.get_step(db, call.from_user.id, "customer")
+        if row is not None and row.step == purchase.STEP:
+            flow.clear(db, call.from_user.id, "customer")
 
     message = bot.send_message(
         call.from_user.id,

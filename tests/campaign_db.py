@@ -14,6 +14,7 @@ import src.commerce.models as commerce_models
 import src.users.models as user_models
 from src.campaign.models import Campaign
 from src.database import Base
+import src.discount.models as discount_models
 from src.notification.models import Notification
 
 
@@ -37,6 +38,11 @@ def make_engine(extra_tables=()):
         commerce_models.Service.__table__,
         Campaign.__table__,
         Notification.__table__,
+        discount_models.DiscountOffer.__table__,
+        discount_models.DiscountOfferService.__table__,
+        discount_models.DiscountCode.__table__,
+        discount_models.DiscountUse.__table__,
+        discount_models.DiscountSavedCode.__table__,
     ] + list(extra_tables)
     Base.metadata.create_all(engine, tables=tables)
     return engine

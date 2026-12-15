@@ -13,4 +13,8 @@ describe('renderPreview', () => {
     expect(renderPreview('{first_name}', true)).toBe('Ali');
     expect(renderPreview('{first_name} {first_name}', true)).toBe('Ali Ali');
   });
+
+  test('shows a sample code, filled before the name', () => {
+    expect(renderPreview('{discount_code} for {first_name}', true)).toBe('SAMPLE-CODE for Ali');
+  });
 });

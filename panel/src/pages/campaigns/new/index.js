@@ -27,9 +27,16 @@ import api from 'components/httpService/api';
 import Notification from 'components/toast';
 import { getAllServices } from 'services/servicesService';
 import { separateNum } from 'utils';
-import { SEGMENTS, limitFor, segmentLabel, errorDetail } from '../campaignFormat';
+import {
+  CODE_TOKEN,
+  SEGMENTS,
+  countCodes,
+  limitFor,
+  segmentLabel,
+  errorDetail
+} from '../campaignFormat';
 import { visibleLength } from '../telegramHtml';
-import { keyboardToRows, rowsError, rowsToKeyboard } from '../keyboardBuilder';
+import { keyboardToRows, rowsError, rowsToKeyboard, usesCode } from '../keyboardBuilder';
 import ButtonBuilder from './ButtonBuilder';
 import Editor from './Editor';
 import Preview from './Preview';
@@ -45,7 +52,15 @@ const needsDays = (segment) => Boolean(SEGMENTS.find((s) => s.id === segment)?.n
 // Duplicate prefills from the list row passed in location state.
 const initialValuesFrom = (from) => {
   if (!from) {
-    return { name: '', segment: 'all', segment_days: 7, message: '', photo_url: '', rows: [] };
+    return {
+      name: '',
+      segment: 'all',
+      segment_days: 7,
+      message: '',
+      photo_url: '',
+      discount_offer_id: null,
+      rows: []
+    };
   }
   return {
     name: `${from.name} (copy)`,
@@ -53,6 +68,8 @@ const initialValuesFrom = (from) => {
     segment_days: from.segment_days ?? 7,
     message: from.message,
     photo_url: from.photo_url || '',
+    // kept only if the offer can still be sent; the composer drops it otherwise
+    discount_offer_id: from.discount_offer_id ?? null,
     rows: keyboardToRows(from.keyboard)
   };
 };
@@ -72,18 +89,26 @@ const schema = Yup.object({
     .test('limit', 'Message is too long for Telegram', function (value) {
       const hasPhoto = Boolean(this.parent.photo_url);
       const placeholders = countPlaceholders(value || '');
-      return visibleLength(value || '') <= limitFor({ hasPhoto, placeholders });
+      const codes = countCodes(value || '');
+      return visibleLength(value || '') <= limitFor({ hasPhoto, placeholders, codes });
+    })
+    .test('code', 'Add {discount_code} to the message, or remove the offer', function (value) {
+      const hasOffer = this.parent.discount_offer_id != null;
+      return !hasOffer || countCodes(value || '') > 0;
+    })
+    .test('nocode', 'Remove {discount_code}, or pick an offer', function (value) {
+      return this.parent.discount_offer_id != null || countCodes(value || '') === 0;
     }),
   photo_url: Yup.string().test(
     'url',
     'Photo must be an http:// or https:// link',
     (value) => !value || /^https?:\/\//.test(value)
   ),
-  rows: Yup.array().test(
-    'rows',
-    'Fix the buttons marked above',
-    (rows) => rowsError(rows || []) === null
-  )
+  rows: Yup.array()
+    .test('rows', 'Fix the buttons marked above', (rows) => rowsError(rows || []) === null)
+    .test('usecode', 'Remove the "Use discount code" button, or pick an offer', function (rows) {
+      return this.parent.discount_offer_id != null || !usesCode(rows || []);
+    })
 });
 
 const Composer = () => {
@@ -108,6 +133,10 @@ const ComposerBody = ({ formik, initial }) => {
 
   const { values, setFieldValue, errors, touched, setTouched, validateForm } = formik;
   const { segment, segment_days: days, message, photo_url: photoUrl, rows } = values;
+  const offerId = values.discount_offer_id;
+  const areaRef = useRef(null);
+  const [offers, setOffers] = useState([]);
+  const offer = offers.find((o) => o.id === offerId) || null;
 
   const [tab, setTab] = useState('write');
   const [withName, setWithName] = useState(true);
@@ -119,7 +148,7 @@ const ComposerBody = ({ formik, initial }) => {
   const [testedSnapshot, setTestedSnapshot] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const snapshot = JSON.stringify({ message, photo_url: photoUrl, rows });
+  const snapshot = JSON.stringify({ message, photo_url: photoUrl, rows, offerId });
   const notTested = testedSnapshot !== snapshot;
   const dirty = !submittedRef.current && JSON.stringify(values) !== JSON.stringify(initial);
 
@@ -139,6 +168,30 @@ const ComposerBody = ({ formik, initial }) => {
       .catch(() => Notification.danger('Could not load services'))
       .finally(() => setServicesLoading(false));
   }, []);
+
+  // Offers that can still be sent. A duplicated campaign keeps its offer only if listed.
+  useEffect(() => {
+    HttpService()
+      .get(`${api.discounts}/usable`)
+      .then(({ data }) => {
+        setOffers(data.discounts);
+        if (offerId != null && !data.discounts.some((o) => o.id === offerId)) {
+          setFieldValue('discount_offer_id', null);
+        }
+      })
+      .catch(() => Notification.danger('Could not load discount offers'));
+  }, []);
+
+  const pickOffer = (value) => {
+    const next = value === '' ? null : Number(value);
+    setFieldValue('discount_offer_id', next);
+    if (next !== null && !message.includes(CODE_TOKEN)) {
+      // at the cursor, like the placeholder button
+      const area = areaRef.current;
+      const at = area ? area.selectionStart : message.length;
+      setFieldValue('message', message.slice(0, at) + CODE_TOKEN + message.slice(at));
+    }
+  };
 
   // Recipient count, debounced so typing days doesn't fire a request per key.
   // The sequence number drops answers from requests that were overtaken.
@@ -177,7 +230,8 @@ const ComposerBody = ({ formik, initial }) => {
       .post(`${api.campaigns}/test_send`, {
         message,
         keyboard: rowsToKeyboard(rows),
-        photo_url: photoUrl || null
+        photo_url: photoUrl || null,
+        discount_offer_id: offerId
       })
       .then(({ data }) => {
         if (data.ok) {
@@ -212,7 +266,8 @@ const ComposerBody = ({ formik, initial }) => {
         segment_days: needsDays(segment) ? Number(days) : null,
         message,
         keyboard: rowsToKeyboard(rows),
-        photo_url: photoUrl || null
+        photo_url: photoUrl || null,
+        discount_offer_id: offerId
       });
       submittedRef.current = true;
       Notification.success('Campaign started');
@@ -311,13 +366,36 @@ const ComposerBody = ({ formik, initial }) => {
 
       <Card variant="outlined">
         <CardContent>
+          <TextField
+            select
+            fullWidth
+            label="Discount offer"
+            value={offerId ?? ''}
+            onChange={(e) => pickOffer(e.target.value)}
+            helperText={
+              offer?.kind === 'personal'
+                ? 'Each customer gets their own single-use code in place of {discount_code}.'
+                : 'Optional. {discount_code} in the message is replaced by the code.'
+            }
+            sx={{ mb: 2 }}
+          >
+            <MenuItem value="">No discount code</MenuItem>
+            {offers.map((o) => (
+              <MenuItem key={o.id} value={o.id}>
+                {o.kind === 'personal' ? `${o.name} (personal codes)` : `${o.name} (${o.code})`}
+              </MenuItem>
+            ))}
+          </TextField>
           <Editor
+            areaRef={areaRef}
+            extraToken={offerId != null ? CODE_TOKEN : null}
             message={message}
             onMessageChange={(text) => setFieldValue('message', text)}
             length={visibleLength(message)}
             limit={limitFor({
               hasPhoto: Boolean(photoUrl),
-              placeholders: countPlaceholders(message)
+              placeholders: countPlaceholders(message),
+              codes: countCodes(message)
             })}
             photoUrl={photoUrl}
             onPhotoUrlChange={(url) => setFieldValue('photo_url', url)}
@@ -338,6 +416,7 @@ const ComposerBody = ({ formik, initial }) => {
             onChange={(next) => setFieldValue('rows', next)}
             services={services}
             servicesLoading={servicesLoading}
+            hasOffer={offerId != null}
           />
           {touched.rows && errors.rows && (
             <Alert severity="error" sx={{ mt: 2 }}>
@@ -423,6 +502,7 @@ const ComposerBody = ({ formik, initial }) => {
         segment={segment}
         segmentDays={days}
         fetchCount={requestCount}
+        offer={offer}
         onConfirm={submitCampaign}
         submitting={submitting}
       />
