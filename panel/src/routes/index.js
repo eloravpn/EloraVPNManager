@@ -20,6 +20,9 @@ import Notifications from 'pages/notifications';
 import Campaigns from 'pages/campaigns';
 import CampaignComposer from 'pages/campaigns/new';
 import InviteCampaign from 'pages/campaigns/invite';
+import Discounts from 'pages/discounts';
+import DiscountForm from 'pages/discounts/form';
+import DiscountResults from 'pages/discounts/results';
 
 const Routerr = () => {
   const PrivateRoute = ({ children }) => {
@@ -174,6 +177,38 @@ const Routerr = () => {
           element={
             <PrivateRoute>
               <InviteCampaign />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="discounts"
+          element={
+            <PrivateRoute>
+              <Discounts />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="discounts/new"
+          element={
+            <PrivateRoute>
+              <DiscountForm />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="discounts/:id/edit"
+          element={
+            <PrivateRoute>
+              <DiscountForm />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="discounts/:id/results"
+          element={
+            <PrivateRoute>
+              <DiscountResults />
             </PrivateRoute>
           }
         />
