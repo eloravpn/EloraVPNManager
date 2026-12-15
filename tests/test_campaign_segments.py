@@ -102,7 +102,9 @@ class TestCampaignSegments(unittest.TestCase):
             u11, OrderStatus.completed, NOW - 40 * day, total=500_000, discount=500_000
         )
         offer = DiscountOffer(
-            name="o", kind=OfferKind.shared, discount_type=DiscountType.percent,
+            name="o",
+            kind=OfferKind.shared,
+            discount_type=DiscountType.percent,
             discount_value=100,
         )
         self.db.add(offer)
@@ -112,9 +114,15 @@ class TestCampaignSegments(unittest.TestCase):
         self.db.flush()
         self.db.add(
             DiscountUse(
-                offer_id=offer.id, code_id=code.id, user_id=u11.id,
-                order_id=order.id, gross=500_000, service_discount=0,
-                code_discount=500_000, paid=0, first_purchase=True,
+                offer_id=offer.id,
+                code_id=code.id,
+                user_id=u11.id,
+                order_id=order.id,
+                gross=500_000,
+                service_discount=0,
+                code_discount=500_000,
+                paid=0,
+                first_purchase=True,
             )
         )
         # u9: account at quota, not expired
@@ -158,9 +166,7 @@ class TestCampaignSegments(unittest.TestCase):
     def test_never_bought(self):
         # u10 only took the free test, so is still a first-purchase target;
         # u11 paid nothing but used a code, so is not
-        expected = {
-            self._id(k) for k in ["u1", "u2", "u3", "u4", "u8", "u9", "u10"]
-        }
+        expected = {self._id(k) for k in ["u1", "u2", "u3", "u4", "u8", "u9", "u10"]}
         self.assertEqual(self._ids(CampaignSegment.never_bought), expected)
 
     def test_lapsed_buyers_30(self):

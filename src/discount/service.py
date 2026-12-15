@@ -454,7 +454,9 @@ def list_offers(
     query = db.query(DiscountOffer)
     q = (q or "").strip()
     if q:
-        like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        like = (
+            "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        )
         query = query.filter(
             or_(
                 DiscountOffer.name.ilike(like, escape="\\"),
@@ -465,12 +467,7 @@ def list_offers(
             )
         )
     total = query.with_entities(func.count(DiscountOffer.id)).scalar()
-    offers = (
-        query.order_by(DiscountOffer.id.desc())
-        .offset(offset)
-        .limit(limit)
-        .all()
-    )
+    offers = query.order_by(DiscountOffer.id.desc()).offset(offset).limit(limit).all()
     return offer_rows(db, offers, now), total
 
 
@@ -503,14 +500,20 @@ def offer_results(db: Session, offer: DiscountOffer) -> dict:
     (personal offers): codes whose message reached the customer, and the share of
     those that were used; None for shared offers.
     """
-    uses, customers, first, gross, discount, paid = db.query(
-        func.count(DiscountUse.id),
-        func.count(distinct(DiscountUse.user_id)),
-        func.coalesce(func.sum(case((DiscountUse.first_purchase.is_(True), 1), else_=0)), 0),
-        func.coalesce(func.sum(DiscountUse.gross), 0),
-        func.coalesce(func.sum(DiscountUse.code_discount), 0),
-        func.coalesce(func.sum(DiscountUse.paid), 0),
-    ).filter(DiscountUse.offer_id == offer.id).one()
+    uses, customers, first, gross, discount, paid = (
+        db.query(
+            func.count(DiscountUse.id),
+            func.count(distinct(DiscountUse.user_id)),
+            func.coalesce(
+                func.sum(case((DiscountUse.first_purchase.is_(True), 1), else_=0)), 0
+            ),
+            func.coalesce(func.sum(DiscountUse.gross), 0),
+            func.coalesce(func.sum(DiscountUse.code_discount), 0),
+            func.coalesce(func.sum(DiscountUse.paid), 0),
+        )
+        .filter(DiscountUse.offer_id == offer.id)
+        .one()
+    )
 
     result = {
         "uses": uses,
@@ -549,9 +552,11 @@ def offer_uses(
     db: Session, offer_id: int, offset: int, limit: int
 ) -> Tuple[List[dict], int]:
     """Uses, newest first. A deleted order, service or customer leaves empty fields."""
-    total = db.query(func.count(DiscountUse.id)).filter(
-        DiscountUse.offer_id == offer_id
-    ).scalar()
+    total = (
+        db.query(func.count(DiscountUse.id))
+        .filter(DiscountUse.offer_id == offer_id)
+        .scalar()
+    )
     query = (
         db.query(
             DiscountUse,

@@ -127,8 +127,12 @@ class CampaignContent(BaseModel):
         for row in values.get("keyboard") or []:
             for button in row:
                 # only the use button is filled; anywhere else it would go out as text
-                if CODE_PLACEHOLDER in button.text or CODE_PLACEHOLDER in (button.url or ""):
-                    raise ValueError(f"{CODE_PLACEHOLDER} is only allowed in the use-code button")
+                if CODE_PLACEHOLDER in button.text or CODE_PLACEHOLDER in (
+                    button.url or ""
+                ):
+                    raise ValueError(
+                        f"{CODE_PLACEHOLDER} is only allowed in the use-code button"
+                    )
                 data = button.callback_data
                 if data is not None and CODE_PLACEHOLDER in data:
                     if data != USE_CODE_DATA or not has_offer:

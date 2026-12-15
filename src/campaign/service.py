@@ -116,7 +116,9 @@ def usable_offer(db: Session, offer_id: int) -> DiscountOffer:
         raise DiscountOfferUnusable("The discount offer no longer exists")
     status = discount_service.offer_status(offer, datetime.utcnow())
     if status not in (OfferStatus.active, OfferStatus.scheduled):
-        raise DiscountOfferUnusable(f"The discount offer cannot be sent: {status.value}")
+        raise DiscountOfferUnusable(
+            f"The discount offer cannot be sent: {status.value}"
+        )
     return offer
 
 
@@ -153,7 +155,11 @@ def create_campaign(
     if not rows:
         raise EmptySegmentError("No users match this segment")
     _ensure_not_duplicate(db, data)
-    offer = None if data.discount_offer_id is None else usable_offer(db, data.discount_offer_id)
+    offer = (
+        None
+        if data.discount_offer_id is None
+        else usable_offer(db, data.discount_offer_id)
+    )
 
     keyboard = _keyboard_json(data.keyboard)
     try:
