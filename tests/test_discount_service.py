@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 from pydantic import ValidationError
+from sqlalchemy import event
 
 from src.campaign.models import Campaign
 from src.campaign.schemas import CampaignSegment
@@ -18,6 +19,7 @@ from src.discount.models import (
     DiscountOfferService,
     DiscountSavedCode,
 )
+from src.discount.rules import check_customer
 from src.discount.schemas import (
     CODE_PATTERN,
     OfferCreate,
@@ -251,18 +253,63 @@ class TestIssueCodes(DiscountTestCase):
             )
         self.assertEqual(issued, {self.users[1].id: "BBBBBBBB"})
 
-    def test_valid_days_and_the_offer_end_whichever_is_first(self):
-        offer = self.make_offer(kind=OfferKind.personal, valid_days=10, ends_at=None)
+    def test_a_code_lives_valid_days_from_now(self):
+        offer = self.make_offer(kind=OfferKind.personal, valid_days=10)
         service.issue_codes(self.db, offer, [self.users[0].id], self.campaign.id)
         row = self.db.query(DiscountCode).filter_by(offer_id=offer.id).one()
         self.assertAlmostEqual(
             row.expires_at, datetime.utcnow() + 10 * DAY, delta=timedelta(minutes=1)
         )
-        soon = datetime.utcnow() + 2 * DAY
-        offer = self.make_offer(kind=OfferKind.personal, valid_days=10, ends_at=soon)
-        service.issue_codes(self.db, offer, [self.users[1].id], self.campaign.id)
-        row = self.db.query(DiscountCode).filter_by(offer_id=offer.id).one()
-        self.assertEqual(row.expires_at, soon)
+
+    def test_extending_the_offer_keeps_codes_already_sent_working(self):
+        old_end = datetime.utcnow() + 2 * DAY
+        offer = self.make_offer(kind=OfferKind.personal, valid_days=10, ends_at=old_end)
+        service.issue_codes(self.db, offer, [self.users[0].id], self.campaign.id)
+        code = self.db.query(DiscountCode).filter_by(offer_id=offer.id).one()
+        self.assertGreater(code.expires_at, old_end + 5 * DAY)  # not cut to the end
+        offer.ends_at = old_end + 20 * DAY  # admin extends the offer
+        after_old_end = old_end + 3 * DAY
+        check_customer(self.db, offer, code, self.users[0], after_old_end)
+        with self.assertRaises(DiscountRefused) as caught:
+            check_customer(self.db, offer, code, self.users[0], code.expires_at + DAY)
+        self.assertEqual(caught.exception.reason, R.ended)
+
+    def test_a_clash_inside_the_batch_is_replaced(self):
+        with mock.patch.object(
+            service, "_random_code", side_effect=["CCCCCCCC", "CCCCCCCC", "DDDDDDDD"]
+        ):
+            issued = service.issue_codes(
+                self.db,
+                self.offer,
+                [self.users[0].id, self.users[1].id],
+                self.campaign.id,
+            )
+        self.assertEqual(
+            issued, {self.users[0].id: "CCCCCCCC", self.users[1].id: "DDDDDDDD"}
+        )
+
+    def test_selects_do_not_grow_with_the_recipients(self):
+        def selects(count):
+            seen = []
+
+            def spy(conn, cursor, statement, *rest):
+                if statement.lstrip().upper().startswith("SELECT"):
+                    seen.append(statement)
+
+            event.listen(self.engine, "before_cursor_execute", spy)
+            try:
+                service.issue_codes(
+                    self.db,
+                    self.offer,
+                    list(range(1000, 1000 + count)),
+                    self.campaign.id,
+                )
+            finally:
+                event.remove(self.engine, "before_cursor_execute", spy)
+            return len(seen)
+
+        self.assertEqual(selects(5), selects(1200) - 2)  # 1200 = 3 chunks of 500
+        self.assertEqual(self.db.query(DiscountCode).count(), 1205)
 
     def test_a_shared_offer_cannot_issue(self):
         shared = self.make_offer()

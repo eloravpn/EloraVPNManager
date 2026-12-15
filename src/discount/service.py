@@ -240,33 +240,47 @@ def issue_codes(
     """One new single-use code per customer. Flushes, never commits."""
     if offer.kind != OfferKind.personal:
         raise ValueError("only a personal offer issues codes")
-    now = datetime.utcnow()
+    # only valid_days here: the offer's own end is applied at use time, so an
+    # admin who extends the offer also extends codes already sent
     expires_at = None
     if offer.valid_days:
-        expires_at = now + timedelta(days=offer.valid_days)
-        if offer.ends_at is not None:
-            expires_at = min(expires_at, offer.ends_at)
+        expires_at = datetime.utcnow() + timedelta(days=offer.valid_days)
 
-    issued: Dict[int, str] = {}
-    taken = set()
-    for user_id in user_ids:
-        while True:
-            text = _random_code()
-            if text in taken:
-                continue
-            if db.query(DiscountCode.id).filter(DiscountCode.code == text).first():
-                continue
-            break
-        taken.add(text)
-        issued[user_id] = text
-        db.add(
-            DiscountCode(
-                offer_id=offer.id,
-                code=text,
-                user_id=user_id,
-                campaign_id=campaign_id,
-                expires_at=expires_at,
-            )
+    texts = _unused_texts(db, len(user_ids))
+    issued = dict(zip(user_ids, texts))
+    db.add_all(
+        DiscountCode(
+            offer_id=offer.id,
+            code=text,
+            user_id=user_id,
+            campaign_id=campaign_id,
+            expires_at=expires_at,
         )
+        for user_id, text in issued.items()
+    )
     db.flush()
     return issued
+
+
+def _unused_texts(db: Session, count: int) -> List[str]:
+    """`count` different code texts that no code uses yet, in few queries."""
+    texts: List[str] = []
+    seen = set()
+    while len(texts) < count:
+        batch = []
+        while len(texts) + len(batch) < count:
+            text = _random_code()
+            if text not in seen:
+                seen.add(text)
+                batch.append(text)
+        clashes = set()
+        for start in range(0, len(batch), 500):  # SQLite caps query parameters
+            chunk = batch[start : start + 500]
+            clashes.update(
+                row[0]
+                for row in db.query(DiscountCode.code).filter(
+                    DiscountCode.code.in_(chunk)
+                )
+            )
+        texts.extend(text for text in batch if text not in clashes)
+    return texts
