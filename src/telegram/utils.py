@@ -17,6 +17,8 @@ import src.commerce.service as commerce_service
 import src.users.service as user_service
 from src.referral.service import invited_count, register_referral
 from src import config
+from src.discount import service as discount_service
+from src.discount.exc import DiscountRefused
 from src.exc import EloraApplicationError
 from src.logger import logger
 from src.accounts.models import Account
@@ -247,7 +249,11 @@ _purchase_lock = threading.Lock()
 
 
 def place_paid_order_once(
-    chat_id: int, message_id: int, account_id: int, service_id: int
+    chat_id: int,
+    message_id: int,
+    account_id: int,
+    service_id: int,
+    shown: Optional[int] = None,
 ) -> Optional[Order]:
     """Buy once per confirmation message; None if this one is already used."""
     button = (chat_id, message_id)
@@ -257,7 +263,7 @@ def place_paid_order_once(
         _used_purchase_buttons.add(button)
     try:
         return place_paid_order(
-            chat_id=chat_id, account_id=account_id, service_id=service_id
+            chat_id=chat_id, account_id=account_id, service_id=service_id, shown=shown
         )
     except EloraApplicationError:
         # a refusal, so nothing was bought; any other error may come after the debit
@@ -265,7 +271,54 @@ def place_paid_order_once(
         raise
 
 
-def place_paid_order(chat_id: int, account_id: int, service_id: int) -> Order:
+def check_channel(channel: str, chat_id: int) -> Optional[bool]:
+    """Is the customer in the channel? None when Telegram cannot say."""
+    try:
+        member = bot.get_chat_member(f"@{channel}", chat_id)
+        if member.status == "restricted":
+            return bool(member.is_member)
+        return member.status in ("member", "administrator", "creator")
+    except Exception as error:
+        logger.error(error)
+        return None
+
+
+def place_paid_order(
+    chat_id: int, account_id: int, service_id: int, shown: Optional[int] = None
+) -> Order:
+    """`shown` is the amount on the confirmation the customer pressed.
+
+    Without it (old buttons, the free test service) no code is used. With it the
+    saved code is tried; a refused code gives way to the full price, and an order
+    that would cost more than `shown` is refused (PriceChangedError).
+    """
+    code_id = channel = None
+    if shown is not None:
+        with GetDB() as db:
+            db_user = user_service.get_user_by_telegram_chat_id(
+                db=db, telegram_chat_id=chat_id
+            )
+            db_service = commerce_service.get_service(db=db, service_id=service_id)
+            saved = (
+                discount_service.saved_code(db, db_user.id)
+                if db_user and db_service and (db_service.price or 0) > 0
+                else None
+            )
+            if saved:
+                code_id, channel = saved[0].id, saved[1].channel
+
+    if code_id is not None:
+        # Telegram is asked before any lock is taken
+        channel_ok = check_channel(channel, chat_id) if channel else None
+        try:
+            return _place(chat_id, account_id, service_id, code_id, channel_ok, shown)
+        except DiscountRefused as refused:
+            logger.info(f"Saved code not used for {chat_id}: {refused.reason.value}")
+    return _place(chat_id, account_id, service_id, None, None, shown)
+
+
+def _place(chat_id, account_id, service_id, code_id, channel_ok, shown) -> Order:
+    # One session: create_order reads the balance of the user loaded here.
     with GetDB() as db:
         db_account = None
 
@@ -286,6 +339,9 @@ def place_paid_order(chat_id: int, account_id: int, service_id: int) -> Order:
             db_account=db_account,
             db_service=db_service,
             order=order,
+            discount_code_id=code_id,
+            channel_ok=channel_ok,
+            max_payable=shown,
         )
 
 
@@ -507,6 +563,12 @@ def get_readable_size(size: int):
 
 def get_readable_size_short(size: int):
     return humanize.naturalsize(size, binary=True, gnu=True, format="%.0f")
+
+
+def get_jalali_datetime(ts: float) -> str:
+    return JalaliDateTime.fromtimestamp(ts, pytz.timezone("Asia/Tehran")).strftime(
+        "%Y/%m/%d %H:%M"
+    )
 
 
 def get_jalali_date(ms: int):
