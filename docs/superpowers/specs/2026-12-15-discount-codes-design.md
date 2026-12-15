@@ -1,6 +1,6 @@
 # Discount Codes (release 1)
 
-**Status:** Draft, waiting for owner approval
+**Status:** Approved by the owner 2026-12-15
 **Size:** Project (full design)
 **Approach:** 1, one offer with many codes (picked by the owner 2026-12-15)
 
@@ -108,9 +108,9 @@ The same definition fixes a gap in existing campaigns: the **Never bought** grou
 
 All three save the code for that customer. One code is saved at a time, and a new valid one replaces it. Invalid input never removes a saved code.
 
-**Saving from a link must happen before the join-channel check**, in the same place referral links are read. Otherwise a new customer who has to join first loses the code. That filter can run more than once for one message, so saving must be repeatable without side effects. Once the customer is in, the welcome message (both from `/start` and from "I have subscribed") adds one line with the saved offer and a Buy button.
+**Saving from a link must happen before the join-channel check**, in the same place referral links are read. Otherwise a new customer who has to join first loses the code. That filter can run more than once for one message, so saving must be repeatable without side effects. Once the customer is in, the welcome message (both from `/start` and from "I have subscribed") is followed by a short message with the saved offer and a Buy button. It is a separate message because one message can't carry both the main menu and a button under the text.
 
-The top-up amount step currently reads all text, including `/start`, as an amount, so a code link tapped at that moment would be lost. It must let `/start` through, and so must the new code-entry step.
+The top-up amount step currently reads all text, including `/start`, as an amount, so a code link tapped at that moment would be lost. It must let `/start` through, and so must the receipt step (which answers any text with "send a photo") and the new code-entry step.
 
 A link with a code doesn't credit an inviter.
 
@@ -140,7 +140,7 @@ The confirm button carries the amount it showed: `buy_service_step_2:<service>:<
 ### Not enough balance
 The message gives the amount needed and says the code is saved and until when it is valid. The code is still there after the top-up.
 
-**OPEN, owner to decide:** saving a code doesn't reserve a use. While an admin reviews the receipt, the code can end, be paused, or run out. Proposed: accept this, and have the message say the code is limited and when it ends.
+**Decided by the owner:** saving a code doesn't reserve a use. While an admin reviews the receipt, the code can end, be paused, or run out. The message says the code is limited and when it ends.
 
 ### After paying
 The saved code is cleared if it was used. A full-price purchase where it didn't apply keeps it. The "order registered" message shows the amount saved.
@@ -170,7 +170,7 @@ A fully discounted order (payable 0) goes through as paid with no transaction ro
 
 **Effects elsewhere:** the inviter's percent-per-order reward is based on what was actually paid, so it shrinks with the discount. The fixed invite rewards (inviter points and friend bonus) do not: any completed order that cost more than 0 unlocks them in full, and rewards set to pay on joining need no order at all.
 
-**OPEN, owner to decide:** should a discounted first order still unlock the full fixed rewards? Proposed: yes, no change to the invite code.
+**Decided by the owner:** a discounted first order still unlocks the full fixed rewards. The invite code doesn't change.
 
 ## 9. Data
 
