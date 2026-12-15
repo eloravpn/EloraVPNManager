@@ -1,6 +1,7 @@
 """In-memory SQLite engine for discount tests (explicit tables only)."""
 
 import src.hosts.models as host_models
+import src.auto_message.models as auto_message_models
 import src.referral.models as referral_models
 import src.topup.flow as flow_models
 from src.commerce.models import (
@@ -19,6 +20,9 @@ def make_engine(extra_tables=()):
             flow_models.FlowState.__table__,
             host_models.HostZone.__table__,
             service_host_zone,
+            # delete_offer and offer_results read these
+            auto_message_models.AutoMessage.__table__,
+            auto_message_models.AutoMessageSend.__table__,
             *extra_tables,
         ]
     )

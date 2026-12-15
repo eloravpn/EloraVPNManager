@@ -8,6 +8,7 @@ from sqlalchemy import and_, case, distinct, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from src.auto_message.models import AutoMessage, AutoMessageSend
 from src.campaign.models import Campaign
 from src.commerce.models import Service
 from src.discount.exc import (
@@ -208,13 +209,29 @@ def set_active(db: Session, offer: DiscountOffer, active: bool) -> DiscountOffer
     return offer
 
 
+_CANNOT_DELETE = "This offer has uses or was sent in a campaign. Pause it instead."
+_CANNOT_DELETE_AUTO = (
+    "This offer is used by an automatic message or was sent by one. Pause it instead."
+)
+
+
+def _used_by_auto_message(db: Session, offer_id: int) -> bool:
+    chosen = db.query(AutoMessage.kind).filter(AutoMessage.offer_id == offer_id)
+    sent = (
+        db.query(AutoMessageSend.id)
+        .join(DiscountCode, DiscountCode.id == AutoMessageSend.code_id)
+        .filter(DiscountCode.offer_id == offer_id)
+    )
+    return chosen.first() is not None or sent.first() is not None
+
+
 def delete_offer(db: Session, offer: DiscountOffer) -> None:
     used = db.query(DiscountUse.id).filter(DiscountUse.offer_id == offer.id).first()
     sent = db.query(Campaign.id).filter(Campaign.discount_offer_id == offer.id).first()
     if used or sent:
-        raise DiscountChangeNotAllowed(
-            "This offer has uses or was sent in a campaign. Pause it instead."
-        )
+        raise DiscountChangeNotAllowed(_CANNOT_DELETE)
+    if _used_by_auto_message(db, offer.id):
+        raise DiscountChangeNotAllowed(_CANNOT_DELETE_AUTO)
     code_ids = select(DiscountCode.id).where(DiscountCode.offer_id == offer.id)
     try:
         db.query(DiscountSavedCode).filter(
@@ -231,9 +248,7 @@ def delete_offer(db: Session, offer: DiscountOffer) -> None:
     except IntegrityError:
         # a use or a campaign appeared since the check above
         db.rollback()
-        raise DiscountChangeNotAllowed(
-            "This offer has uses or was sent in a campaign. Pause it instead."
-        )
+        raise DiscountChangeNotAllowed(_CANNOT_DELETE)
 
 
 def offer_status(offer: DiscountOffer, now: datetime) -> OfferStatus:
@@ -256,7 +271,10 @@ def _random_code() -> str:
 
 
 def issue_codes(
-    db: Session, offer: DiscountOffer, user_ids: List[int], campaign_id: int
+    db: Session,
+    offer: DiscountOffer,
+    user_ids: List[int],
+    campaign_id: Optional[int] = None,
 ) -> Dict[int, str]:
     """One new single-use code per customer. Flushes, never commits."""
     if offer.kind != OfferKind.personal:
@@ -526,13 +544,18 @@ def offer_results(db: Session, offer: DiscountOffer) -> dict:
         "codes_used_percent": None,
     }
     if offer.kind == OfferKind.personal:
+        by_campaign = exists().where(
+            Notification.campaign_id == DiscountCode.campaign_id,
+            Notification.user_id == DiscountCode.user_id,
+            Notification.status == NotificationStatus.sent,
+        )
+        by_auto_message = exists().where(
+            AutoMessageSend.code_id == DiscountCode.id,
+            AutoMessageSend.notification_id == Notification.id,
+            Notification.status == NotificationStatus.sent,
+        )
         sent_code = and_(
-            DiscountCode.offer_id == offer.id,
-            exists().where(
-                Notification.campaign_id == DiscountCode.campaign_id,
-                Notification.user_id == DiscountCode.user_id,
-                Notification.status == NotificationStatus.sent,
-            ),
+            DiscountCode.offer_id == offer.id, or_(by_campaign, by_auto_message)
         )
         sent = db.query(func.count(DiscountCode.id)).filter(sent_code).scalar()
         used = (
