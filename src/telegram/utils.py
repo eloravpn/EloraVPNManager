@@ -95,7 +95,7 @@ def _send_result(error: Exception) -> str:
         code = getattr(error, "error_code", None) or getattr(
             error.result, "status_code", None
         )
-        # rate limited, or Telegram is down: nothing was delivered
+        # rate limited, or Telegram is down. A rare duplicate beats a lost message
         return SEND_RETRY if code in (429, 502, 503) else SEND_FAILED
     # a read timeout may come after Telegram accepted the message: don't resend
     if isinstance(error, requests.exceptions.ReadTimeout):
