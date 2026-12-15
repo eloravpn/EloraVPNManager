@@ -8,7 +8,9 @@ import {
   canAddButton,
   canAddRow,
   buttonError,
-  rowsError
+  rowsError,
+  USE_CODE_DATA,
+  usesCode
 } from './keyboardBuilder';
 
 describe('keyboardBuilder', () => {
@@ -110,5 +112,25 @@ describe('button validation', () => {
     expect(
       rowsError([[{ text: 'Ok', action: 'main_menu' }], [{ text: '', action: 'main_menu' }]])
     ).toMatch(/1 to 64/);
+  });
+});
+
+describe('use discount code button', () => {
+  test('is not one of the always-available actions', () => {
+    expect(ACTIONS.map((a) => a.id)).not.toContain('use_code');
+  });
+
+  test('round trips through the keyboard JSON', () => {
+    const rows = [[{ text: 'Use it', action: 'use_code' }]];
+    const keyboard = rowsToKeyboard(rows);
+    expect(keyboard).toEqual([[{ text: 'Use it', callback_data: USE_CODE_DATA }]]);
+    expect(USE_CODE_DATA).toBe('dc:use:{discount_code}');
+    expect(keyboardToRows(keyboard)).toEqual(rows);
+    expect(usesCode(rows)).toBe(true);
+    expect(usesCode([[{ text: 'x', action: 'main_menu' }]])).toBe(false);
+  });
+
+  test('the filled callback fits Telegram: dc:use: plus a 32 character code', () => {
+    expect(('dc:use:' + 'A'.repeat(32)).length).toBeLessThanOrEqual(64);
   });
 });

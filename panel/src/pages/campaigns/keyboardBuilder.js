@@ -11,8 +11,16 @@ export const ACTIONS = [
   { id: 'link', label: 'Open link' }
 ];
 
+// Only offered with a discount offer: the server fills in the customer's own code.
+export const USE_CODE_ACTION = { id: 'use_code', label: 'Use discount code' };
+export const USE_CODE_DATA = 'dc:use:{discount_code}';
+
+export const usesCode = (rows) => rows.some((row) => row.some((b) => b.action === 'use_code'));
+
 export const buttonToJson = ({ text, action, serviceId, url }) => {
   switch (action) {
+    case 'use_code':
+      return { text, callback_data: USE_CODE_DATA };
     case 'buy_menu':
       return { text, callback_data: 'buy_service' };
     case 'buy_service':
@@ -37,6 +45,9 @@ const rowFromJson = (button) => {
   const { text, url, callback_data: callback } = button;
   if (url) {
     return { text, action: 'link', url };
+  }
+  if (callback === USE_CODE_DATA) {
+    return { text, action: 'use_code' };
   }
   if (callback === 'buy_service') {
     return { text, action: 'buy_menu' };

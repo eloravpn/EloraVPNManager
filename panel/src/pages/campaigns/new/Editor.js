@@ -25,9 +25,12 @@ const Editor = ({
   limit,
   photoUrl,
   onPhotoUrlChange,
-  photoError
+  photoError,
+  areaRef: outerRef,
+  extraToken
 }) => {
-  const areaRef = useRef(null);
+  const ownRef = useRef(null);
+  const areaRef = outerRef || ownRef;
 
   // Replace the selection, then put the selection back once React has
   // rendered the new text (a plain setState would drop the cursor to the end).
@@ -43,10 +46,9 @@ const Editor = ({
     });
   };
 
-  const insertPlaceholder = () => {
+  const insertPlaceholder = (token = '{first_name}') => {
     const area = areaRef.current;
     const start = area.selectionStart;
-    const token = '{first_name}';
     onMessageChange(message.slice(0, start) + token + message.slice(area.selectionEnd));
     requestAnimationFrame(() => {
       area.focus();
@@ -83,11 +85,21 @@ const Editor = ({
         <MuiButton
           size="small"
           variant="outlined"
-          onClick={insertPlaceholder}
+          onClick={() => insertPlaceholder()}
           sx={{ textTransform: 'none' }}
         >
           {'{first_name}'}
         </MuiButton>
+        {extraToken && (
+          <MuiButton
+            size="small"
+            variant="outlined"
+            onClick={() => insertPlaceholder(extraToken)}
+            sx={{ textTransform: 'none' }}
+          >
+            {extraToken}
+          </MuiButton>
+        )}
       </Stack>
       <TextField
         inputRef={areaRef}

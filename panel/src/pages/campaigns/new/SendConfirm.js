@@ -3,12 +3,33 @@ import { LoadingButton } from '@mui/lab';
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import Modal from 'components/modal_v2';
 import { separateNum } from 'utils';
+import dayjs from 'dayjs';
 import { deliveryEstimate, segmentLabel } from '../campaignFormat';
+import { parseServerTime } from '../../discounts/discountFormat';
 
 // fetchCount() returns the recipient count for the current segment.
 // Re-fetched every time the dialog opens, so the number is never stale.
+const OfferWarnings = ({ offer, count }) => {
+  const notStarted = offer.starts_at && parseServerTime(offer.starts_at).isAfter(dayjs());
+  const left = offer.max_uses ? offer.max_uses - (offer.uses || 0) : null;
+  return (
+    <>
+      {notStarted && (
+        <Alert severity="warning">
+          This offer has not started yet. Customers cannot use their code until it does.
+        </Alert>
+      )}
+      {left !== null && left < count && (
+        <Alert severity="warning">
+          {`The offer has ${Math.max(left, 0)} uses left for ${count} recipients.`}
+        </Alert>
+      )}
+    </>
+  );
+};
+
 const SendConfirm = forwardRef(
-  ({ segment, segmentDays, fetchCount, onConfirm, submitting }, ref) => {
+  ({ segment, segmentDays, fetchCount, onConfirm, submitting, offer }, ref) => {
     const [state, setState] = useState({ status: 'idle', count: null });
     const modalRef = useRef(null);
 
@@ -83,6 +104,7 @@ const SendConfirm = forwardRef(
           {zero && (
             <Alert severity="warning">No users match this audience. Pick another one.</Alert>
           )}
+          {ready && !zero && offer && <OfferWarnings offer={offer} count={state.count} />}
           {ready && !zero && (
             <>
               <Typography variant="body2">
