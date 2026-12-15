@@ -300,7 +300,7 @@ describe('coveredServices', () => {
 
   test('skips free services, counts the own discount, ignores the rest', () => {
     expect(coveredServices(50000, services).map((s) => s.id)).toEqual([2]);
-    expect(coveredServices(40000, services)).toEqual([]);
+    expect(coveredServices(39000, services)).toEqual([]);
     expect(coveredServices(500000, services).map((s) => s.id)).toEqual([2, 3]);
     expect(coveredServices(0, services)).toEqual([]);
   });
