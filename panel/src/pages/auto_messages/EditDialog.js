@@ -105,7 +105,7 @@ const EditDialog = ({ card, offers, onClose, onSaved }) => {
                 onChange={(e) => setOfferId(e.target.value)}
                 helperText={
                   offers.length === 0
-                    ? 'There is no personal offer yet. Create one under Discount Codes first.'
+                    ? 'No personal offer can be used right now. Create or resume one under Discount Codes.'
                     : 'Each customer gets their own code from this offer.'
                 }
                 fullWidth
