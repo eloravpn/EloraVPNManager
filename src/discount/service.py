@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import and_, case, distinct, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -39,6 +39,8 @@ from src.discount.schemas import (
     OfferUpdate,
     normalize_code,
 )
+from src.notification.models import Notification
+from src.notification.schemas import NotificationStatus
 from src.users.models import User
 
 # no 0 O 1 I L, so a code read aloud or typed from a screenshot survives
@@ -134,12 +136,15 @@ def remove_saved_code(db: Session, user_id: int) -> None:
 # ---- offers --------------------------------------------------------------
 
 
+SERVICE_GONE = "A selected service no longer exists."
+
+
 def _check_services(db: Session, data: OfferCreate) -> None:
     if data.all_services:
         return
     found = db.query(Service.id).filter(Service.id.in_(data.service_ids)).count()
     if found != len(data.service_ids):
-        raise DiscountChangeNotAllowed("Unknown service in the list.")
+        raise DiscountChangeNotAllowed(SERVICE_GONE)
 
 
 def _set_services(db: Session, offer: DiscountOffer, data: OfferCreate) -> None:
@@ -170,7 +175,10 @@ def create_offer(db: Session, data: OfferCreate, admin_username: str) -> Discoun
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise DiscountCodeTaken
+        # the code text, or a listed service deleted since the check above
+        if data.code and db.query(DiscountCode.id).filter_by(code=data.code).first():
+            raise DiscountCodeTaken
+        raise DiscountChangeNotAllowed(SERVICE_GONE)
     return offer
 
 
@@ -184,8 +192,13 @@ def update_offer(db: Session, offer: DiscountOffer, data: OfferUpdate) -> Discou
     _check_services(db, data)
     for field in _OFFER_FIELDS:
         setattr(offer, field, getattr(data, field))
-    _set_services(db, offer, data)
-    db.commit()
+    try:
+        _set_services(db, offer, data)
+        db.commit()
+    except IntegrityError:
+        # a listed service was deleted since the check above
+        db.rollback()
+        raise DiscountChangeNotAllowed(SERVICE_GONE)
     return offer
 
 
@@ -379,3 +392,188 @@ def record_use(db: Session, claim: Claim, user: User, order: Order) -> None:
         DiscountSavedCode.code_id == claim.code.id,
     ).delete(synchronize_session=False)
     db.flush()
+
+
+# ---- reports -------------------------------------------------------------
+# Every figure counts rows of discount_use, which keep their own copy of the
+# amounts: a deleted order or customer leaves the use (and its totals) intact.
+
+
+def _offer_dict(offer: DiscountOffer, now: datetime) -> dict:
+    row = {c.key: getattr(offer, c.key) for c in DiscountOffer.__table__.columns}
+    row["status"] = offer_status(offer, now)
+    return row
+
+
+def offer_rows(db: Session, offers: List[DiscountOffer], now: datetime) -> List[dict]:
+    """List rows for a page of offers: three queries, however many offers.
+
+    uses = number of paid orders that used the offer, sales = what customers paid
+    for them, cost = what the codes took off the price.
+    """
+    ids = [offer.id for offer in offers]
+    if not ids:
+        return []
+    totals = {
+        offer_id: (uses, sales, cost)
+        for offer_id, uses, sales, cost in db.query(
+            DiscountUse.offer_id,
+            func.count(DiscountUse.id),
+            func.coalesce(func.sum(DiscountUse.paid), 0),
+            func.coalesce(func.sum(DiscountUse.code_discount), 0),
+        )
+        .filter(DiscountUse.offer_id.in_(ids))
+        .group_by(DiscountUse.offer_id)
+    }
+    # a shared offer has exactly one code; a personal one has none worth listing
+    codes = dict(
+        db.query(DiscountCode.offer_id, DiscountCode.code)
+        .join(DiscountOffer, DiscountOffer.id == DiscountCode.offer_id)
+        .filter(DiscountCode.offer_id.in_(ids), DiscountOffer.kind == OfferKind.shared)
+    )
+    services: Dict[int, List[int]] = {}
+    for offer_id, service_id in db.query(
+        DiscountOfferService.offer_id, DiscountOfferService.service_id
+    ).filter(DiscountOfferService.offer_id.in_(ids)):
+        services.setdefault(offer_id, []).append(service_id)
+
+    rows = []
+    for offer in offers:
+        row = _offer_dict(offer, now)
+        row["code"] = codes.get(offer.id)
+        row["service_ids"] = sorted(services.get(offer.id, []))
+        row["uses"], row["sales"], row["cost"] = totals.get(offer.id, (0, 0, 0))
+        rows.append(row)
+    return rows
+
+
+def list_offers(
+    db: Session, offset: int, limit: int, now: datetime
+) -> Tuple[List[dict], int]:
+    total = db.query(func.count(DiscountOffer.id)).scalar()
+    offers = (
+        db.query(DiscountOffer)
+        .order_by(DiscountOffer.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+    return offer_rows(db, offers, now), total
+
+
+def usable_offers(db: Session, now: datetime) -> List[dict]:
+    """Active and scheduled offers, for the campaign picker."""
+    offers = (
+        db.query(DiscountOffer)
+        .filter(
+            DiscountOffer.active.is_(True),
+            or_(DiscountOffer.ends_at.is_(None), DiscountOffer.ends_at > now),
+        )
+        .order_by(DiscountOffer.id.desc())
+        .all()
+    )
+    offers = [
+        o
+        for o in offers
+        if offer_status(o, now) in (OfferStatus.active, OfferStatus.scheduled)
+    ]
+    return offer_rows(db, offers, now)
+
+
+def offer_results(db: Session, offer: DiscountOffer) -> dict:
+    """What an offer did, all time.
+
+    uses: orders paid with it. customers: different customers among them (a
+    deleted customer is not counted). first_time_buyers: uses that were the
+    customer's first purchase. gross: list price of those orders. code_discount:
+    what the code took off. paid: what customers paid. codes_sent / codes_used_percent
+    (personal offers): codes whose message reached the customer, and the share of
+    those that were used; None for shared offers.
+    """
+    uses, customers, first, gross, discount, paid = db.query(
+        func.count(DiscountUse.id),
+        func.count(distinct(DiscountUse.user_id)),
+        func.coalesce(func.sum(case((DiscountUse.first_purchase.is_(True), 1), else_=0)), 0),
+        func.coalesce(func.sum(DiscountUse.gross), 0),
+        func.coalesce(func.sum(DiscountUse.code_discount), 0),
+        func.coalesce(func.sum(DiscountUse.paid), 0),
+    ).filter(DiscountUse.offer_id == offer.id).one()
+
+    result = {
+        "uses": uses,
+        "customers": customers,
+        "first_time_buyers": int(first),
+        "gross": int(gross),
+        "code_discount": int(discount),
+        "paid": int(paid),
+        "codes_sent": None,
+        "codes_used_percent": None,
+    }
+    if offer.kind == OfferKind.personal:
+        sent_code = and_(
+            DiscountCode.offer_id == offer.id,
+            exists().where(
+                Notification.campaign_id == DiscountCode.campaign_id,
+                Notification.user_id == DiscountCode.user_id,
+                Notification.status == NotificationStatus.sent,
+            ),
+        )
+        sent = db.query(func.count(DiscountCode.id)).filter(sent_code).scalar()
+        used = (
+            db.query(func.count(DiscountCode.id))
+            .filter(
+                sent_code,
+                exists().where(DiscountUse.code_id == DiscountCode.id),
+            )
+            .scalar()
+        )
+        result["codes_sent"] = sent
+        result["codes_used_percent"] = round(100 * used / sent, 1) if sent else 0
+    return result
+
+
+def offer_uses(
+    db: Session, offer_id: int, offset: int, limit: int
+) -> Tuple[List[dict], int]:
+    """Uses, newest first. A deleted order, service or customer leaves empty fields."""
+    total = db.query(func.count(DiscountUse.id)).filter(
+        DiscountUse.offer_id == offer_id
+    ).scalar()
+    query = (
+        db.query(
+            DiscountUse,
+            DiscountCode.code,
+            User.username,
+            User.first_name,
+            User.last_name,
+            Service.name,
+        )
+        .join(DiscountCode, DiscountCode.id == DiscountUse.code_id)
+        .outerjoin(User, User.id == DiscountUse.user_id)
+        .outerjoin(Order, Order.id == DiscountUse.order_id)
+        .outerjoin(Service, Service.id == Order.service_id)
+        .filter(DiscountUse.offer_id == offer_id)
+        .order_by(DiscountUse.created_at.desc(), DiscountUse.id.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    rows = []
+    for use, code, username, first_name, last_name, service_name in query:
+        name = " ".join(filter(None, [first_name, last_name])) or username
+        rows.append(
+            {
+                "id": use.id,
+                "created_at": use.created_at,
+                "user_id": use.user_id,
+                "customer": name,
+                "order_id": use.order_id,
+                "service": service_name,
+                "code": code,
+                "gross": use.gross,
+                "service_discount": use.service_discount,
+                "code_discount": use.code_discount,
+                "paid": use.paid,
+                "first_purchase": use.first_purchase,
+            }
+        )
+    return rows, total
