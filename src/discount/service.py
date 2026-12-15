@@ -448,12 +448,25 @@ def offer_rows(db: Session, offers: List[DiscountOffer], now: datetime) -> List[
 
 
 def list_offers(
-    db: Session, offset: int, limit: int, now: datetime
+    db: Session, offset: int, limit: int, now: datetime, q: Optional[str] = None
 ) -> Tuple[List[dict], int]:
-    total = db.query(func.count(DiscountOffer.id)).scalar()
+    """q matches the offer name or any of its codes (personal ones too), as plain text."""
+    query = db.query(DiscountOffer)
+    q = (q or "").strip()
+    if q:
+        like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        query = query.filter(
+            or_(
+                DiscountOffer.name.ilike(like, escape="\\"),
+                exists().where(
+                    DiscountCode.offer_id == DiscountOffer.id,
+                    DiscountCode.code.ilike(like, escape="\\"),
+                ),
+            )
+        )
+    total = query.with_entities(func.count(DiscountOffer.id)).scalar()
     offers = (
-        db.query(DiscountOffer)
-        .order_by(DiscountOffer.id.desc())
+        query.order_by(DiscountOffer.id.desc())
         .offset(offset)
         .limit(limit)
         .all()

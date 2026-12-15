@@ -22,6 +22,7 @@ import Notification from 'components/toast';
 import { getAllServices } from 'services/servicesService';
 import { getOffer, saveOffer } from 'services/discountService';
 import {
+  coveredServices,
   emptyValues,
   generateCode,
   offerSchema,
@@ -150,10 +151,8 @@ const DiscountForm = () => {
         );
         const chosen = services.filter((s) => values.service_ids.includes(s.id));
         const covered =
-          values.discount_type === 'fixed' && Number(values.discount_value) > 0
-            ? (values.all_services ? services : chosen).filter(
-                (s) => Number(values.discount_value) >= Number(s.price)
-              )
+          values.discount_type === 'fixed'
+            ? coveredServices(values.discount_value, values.all_services ? services : chosen)
             : [];
         const summary = offerSummary(values);
 

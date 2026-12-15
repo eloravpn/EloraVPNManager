@@ -50,10 +50,11 @@ def _one(db: Session, offer: DiscountOffer) -> dict:
 def list_all(
     offset: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
+    q: Optional[str] = Query(None, max_length=64),
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_current),
 ):
-    rows, total = service.list_offers(db, offset, limit, datetime.utcnow())
+    rows, total = service.list_offers(db, offset, limit, datetime.utcnow(), q)
     return {"discounts": rows, "total": total}
 
 

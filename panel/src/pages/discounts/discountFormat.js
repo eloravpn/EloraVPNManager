@@ -296,3 +296,14 @@ export const serverErrors = (err) => {
   }
   return { fields, message: general.join('. ') || null };
 };
+
+// Services a fixed discount would make free. The code applies to price minus the
+// service's own discount; a service that is already free cannot be refused by it.
+export const coveredServices = (discount, services) => {
+  const amount = Number(discount);
+  if (!(amount > 0)) return [];
+  return services.filter((s) => {
+    const base = Number(s.price || 0) - Number(s.discount || 0);
+    return base > 0 && amount >= base;
+  });
+};

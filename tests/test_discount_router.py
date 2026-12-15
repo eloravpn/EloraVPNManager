@@ -249,7 +249,7 @@ class TestDiscountRouter(DiscountTestCase):
         self.make_use(offer, code, self.make_user(), paid=400_000)
         self.make_use(offer, code, self.make_user(), paid=450_000)
         self.db.commit()
-        out = router.list_all(offset=0, limit=20, db=self.db, admin=ADMIN)
+        out = router.list_all(offset=0, limit=20, q=None, db=self.db, admin=ADMIN)
         self.assertEqual(out["total"], 1)
         item = out["discounts"][0]
         self.assertEqual(
@@ -269,7 +269,7 @@ class TestDiscountRouter(DiscountTestCase):
 
         event.listen(self.engine, "before_cursor_execute", count)
         try:
-            router.list_all(offset=0, limit=20, db=self.db, admin=ADMIN)
+            router.list_all(offset=0, limit=20, q=None, db=self.db, admin=ADMIN)
         finally:
             event.remove(self.engine, "before_cursor_execute", count)
         return len(counter)
@@ -280,6 +280,37 @@ class TestDiscountRouter(DiscountTestCase):
         self.setUp()
         many = self.selects_for_listing(6)
         self.assertEqual(few, many)
+
+    def listed(self, q):
+        out = router.list_all(offset=0, limit=20, q=q, db=self.db, admin=ADMIN)
+        return [d["name"] for d in out["discounts"]], out["total"]
+
+    def test_search_finds_an_offer_by_name_or_any_of_its_codes(self):
+        shared = self.make_offer(name="Nowruz")
+        self.make_code(shared, text="SPRING_20")
+        personal = self.make_offer(name="Come back", kind=OfferKind.personal)
+        for _ in range(3):
+            self.make_code(personal, user=self.make_user())
+        quoted = self.make_code(personal, text="ZZ9QX", user=self.make_user())
+        self.db.commit()
+        self.assertEqual(self.listed("nowr"), (["Nowruz"], 1))
+        self.assertEqual(self.listed("spring_20"), (["Nowruz"], 1))
+        # a customer quotes a personal code
+        self.assertEqual(self.listed(quoted.code.lower()), (["Come back"], 1))
+        # many codes match, the offer is listed once and counted once
+        self.assertEqual(self.listed("CODE"), (["Come back"], 1))
+        self.assertEqual(self.listed("nothing"), ([], 0))
+        self.assertEqual(self.listed(None)[1], 2)
+        self.assertEqual(self.listed("  ")[1], 2)
+
+    def test_search_treats_percent_and_underscore_as_plain_text(self):
+        self.make_offer(name="A_B")
+        self.make_offer(name="AxB")
+        self.make_offer(name="100% sure")
+        self.db.commit()
+        self.assertEqual(self.listed("a_b"), (["A_B"], 1))
+        self.assertEqual(self.listed("%"), (["100% sure"], 1))
+        self.assertEqual(self.listed("_"), (["A_B"], 1))
 
     def test_a_deleted_order_and_customer_still_count(self):
         offer = self.make_offer()
@@ -294,7 +325,7 @@ class TestDiscountRouter(DiscountTestCase):
         use.order_id = None
         use.user_id = None
         self.db.commit()
-        item = router.list_all(offset=0, limit=20, db=self.db, admin=ADMIN)[
+        item = router.list_all(offset=0, limit=20, q=None, db=self.db, admin=ADMIN)[
             "discounts"
         ][0]
         self.assertEqual((item["uses"], item["sales"]), (1, 300_000))

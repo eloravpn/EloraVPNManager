@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 import {
   codeLink,
+  coveredServices,
   discountLabel,
   emptyValues,
   generateCode,
@@ -286,5 +287,21 @@ describe('serverErrors', () => {
     expect(serverErrors(response(400, 'Add the bot as an admin of @x first')).message).toBe(
       'Add the bot as an admin of @x first'
     );
+  });
+});
+
+describe('coveredServices', () => {
+  const services = [
+    { id: 1, name: 'Free test', price: 0, discount: 0 },
+    { id: 2, name: 'Cheap after discount', price: 100000, discount: 60000 },
+    { id: 3, name: 'Dear', price: 500000, discount: 0 },
+    { id: 4, name: 'Fully discounted', price: 50000, discount: 80000 }
+  ];
+
+  test('skips free services, counts the own discount, ignores the rest', () => {
+    expect(coveredServices(50000, services).map((s) => s.id)).toEqual([2]);
+    expect(coveredServices(40000, services)).toEqual([]);
+    expect(coveredServices(500000, services).map((s) => s.id)).toEqual([2, 3]);
+    expect(coveredServices(0, services)).toEqual([]);
   });
 });

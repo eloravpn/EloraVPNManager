@@ -8,6 +8,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableContainer,
   TableHead,
   TablePagination,
   TableRow,
@@ -67,7 +68,7 @@ const DiscountResults = () => {
       <Typography variant="h4" gutterBottom>
         {offer?.name}
       </Typography>
-      <Button onClick={() => navigate('/discounts')} sx={{ mb: 1 }}>
+      <Button onClick={() => navigate('/discounts')} sx={{ mb: 1, display: 'flex', mr: 'auto' }}>
         Back to discount codes
       </Button>
       <Grid container spacing={2} sx={{ mb: 2 }}>
@@ -85,35 +86,37 @@ const DiscountResults = () => {
         )}
       </Grid>
       <Card>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              {['Date', 'Customer', 'Order', 'Service', 'Code', 'Discount', 'Paid'].map((h) => (
-                <TableCell key={h}>{h}</TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {uses.uses.map((u) => (
-              <TableRow key={u.id}>
-                <TableCell>
-                  {getDayPersian(parseServerTime(u.created_at)?.format('YYYY-MM-DD HH:mm'))}
-                </TableCell>
-                <TableCell>{u.customer || '—'}</TableCell>
-                <TableCell>{u.order_id ? `#${u.order_id}` : '—'}</TableCell>
-                <TableCell>{u.service || '—'}</TableCell>
-                <TableCell sx={{ fontFamily: 'monospace' }}>{u.code}</TableCell>
-                <TableCell>{money(u.code_discount)}</TableCell>
-                <TableCell>{money(u.paid)}</TableCell>
-              </TableRow>
-            ))}
-            {uses.uses.length === 0 && (
+        <TableContainer>
+          <Table size="small">
+            <TableHead>
               <TableRow>
-                <TableCell colSpan={7}>No uses yet</TableCell>
+                {['Date', 'Customer', 'Order', 'Service', 'Code', 'Discount', 'Paid'].map((h) => (
+                  <TableCell key={h}>{h}</TableCell>
+                ))}
               </TableRow>
-            )}
-          </TableBody>
-        </Table>
+            </TableHead>
+            <TableBody>
+              {uses.uses.map((u) => (
+                <TableRow key={u.id}>
+                  <TableCell>
+                    {getDayPersian(parseServerTime(u.created_at)?.format('YYYY-MM-DD HH:mm'))}
+                  </TableCell>
+                  <TableCell>{u.customer || '—'}</TableCell>
+                  <TableCell>{u.order_id ? `#${u.order_id}` : '—'}</TableCell>
+                  <TableCell>{u.service || '—'}</TableCell>
+                  <TableCell sx={{ fontFamily: 'monospace' }}>{u.code}</TableCell>
+                  <TableCell>{money(u.code_discount)}</TableCell>
+                  <TableCell>{money(u.paid)}</TableCell>
+                </TableRow>
+              ))}
+              {uses.uses.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={7}>No uses yet</TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
         <TablePagination
           component="div"
           count={uses.total}
