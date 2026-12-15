@@ -1,5 +1,6 @@
 import logging
 from datetime import datetime, timedelta
+from typing import Optional
 
 from telebot import types
 
@@ -9,6 +10,8 @@ from src.logger import logger
 from src.accounts.service import (
     get_accounts,
 )
+from src.auto_message import service as auto_service
+from src.auto_message.schemas import AutoMessageKind
 from src.database import GetDB
 from src.notification.schemas import (
     NotificationUsedTrafficLevel,
@@ -84,8 +87,10 @@ def percent_used_traffic_notification_job(min_percent: int, max_percent: int):
                     # utils.send_approval_message(account, db_notification)
 
 
-def days_to_expire_notification_job(min_days: int, max_days: int):
-    today = datetime.now()
+def days_to_expire_notification_job(
+    min_days: int, max_days: int, now: Optional[datetime] = None
+):
+    today = now or datetime.now()
     min_days_later = today + timedelta(days=min_days)
     max_days_later = today + timedelta(days=max_days)
 
@@ -98,9 +103,20 @@ def days_to_expire_notification_job(min_days: int, max_days: int):
     level = NotificationExpireTimeLevel.three_day
 
     with GetDB() as db:
+        try:
+            # services that already got a discount message for this term
+            covered = auto_service.covered_accounts(db, today)
+        except Exception as error:
+            # a lost expiry reminder is worse than a customer getting both
+            logger.error(f"covered_accounts failed: {error}")
+            db.rollback()
+            covered = set()
+
         for account in get_accounts(
             db=db, filter_enable=True, enable=True, return_with_count=False
         ):
+            if account.id in covered:
+                continue
             if account.expired_at and account.expired_at < max_days_later:
                 logger.info(f"Account: {account.user.full_name}/ {account.email} ")
                 logger.info(f"Account expire date: {account.expired_at}")
@@ -238,8 +254,15 @@ def process_pending_notifications():
                 )
 
 
-def expire_time_notification_job():
-    days_to_expire_notification_job(min_days=0, max_days=3)
+def expire_time_notification_job(now: Optional[datetime] = None):
+    now = now or datetime.now()
+    try:
+        with GetDB() as db:
+            auto_service.run(db, AutoMessageKind.renew_early, now=now)
+    except Exception as error:
+        # the plain reminder below must go out whatever happens here
+        logger.error(f"renew_early failed: {error}")
+    days_to_expire_notification_job(min_days=0, max_days=3, now=now)
 
 
 def used_traffic_notification_job():
