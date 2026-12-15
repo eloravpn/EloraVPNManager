@@ -9,6 +9,7 @@ from telebot.apihelper import ApiTelegramException
 
 from src.campaign.models import Campaign
 from src.campaign.schemas import (  # noqa: F401 (visible_length re-exported)
+    CODE_PLACEHOLDER,
     NAME_MAX,
     CampaignContent,
     CampaignCreate,
@@ -18,6 +19,9 @@ from src.campaign.schemas import (  # noqa: F401 (visible_length re-exported)
 )
 from src.campaign.segments import recipients_query
 from src.config import TELEGRAM_ADMIN_ID
+from src.discount import service as discount_service
+from src.discount.models import DiscountCode, DiscountOffer
+from src.discount.schemas import OfferKind, OfferStatus
 from src.exc import EloraApplicationError
 from src.notification.models import Notification
 from src.notification.schemas import NotificationStatus, NotificationType
@@ -36,6 +40,14 @@ class DuplicateCampaignError(EloraApplicationError):
     pass
 
 
+class DiscountOfferUnusable(EloraApplicationError):
+    """The offer is unknown, paused, ended or used up (router answers 400)."""
+
+    def __init__(self, message: str):
+        super().__init__(message)
+        self._message = message
+
+
 # a double-clicked "send" or a retried request must not send the promo twice
 DUPLICATE_WINDOW = timedelta(minutes=10)
 
@@ -52,6 +64,7 @@ def _ensure_not_duplicate(db: Session, data: CampaignCreate) -> None:
             Campaign.segment == data.segment,
             Campaign.segment_days == data.segment_days,
             Campaign.photo_url == data.photo_url,
+            Campaign.discount_offer_id == data.discount_offer_id,
             Campaign.status == CampaignStatus.sending,
             Campaign.created_at >= datetime.utcnow() - DUPLICATE_WINDOW,
             still_pending,
@@ -69,6 +82,53 @@ def render_message(template: str, first_name: Optional[str]) -> str:
     """
     name = html.escape((first_name or "")[:NAME_MAX])
     return template.replace("{first_name}", name)
+
+
+def fill_code(template: str, code: str) -> str:
+    """Fill {discount_code}. Always before {first_name}: a customer's own text is
+    never searched for placeholders."""
+    return template.replace(CODE_PLACEHOLDER, code)
+
+
+def fill_keyboard(keyboard: Optional[list], code: str) -> Optional[list]:
+    """A new keyboard; the shared one stays a template."""
+    if not keyboard:
+        return keyboard
+    return [
+        [
+            {
+                **button,
+                **(
+                    {"callback_data": fill_code(button["callback_data"], code)}
+                    if "callback_data" in button
+                    else {}
+                ),
+            }
+            for button in row
+        ]
+        for row in keyboard
+    ]
+
+
+def usable_offer(db: Session, offer_id: int) -> DiscountOffer:
+    offer = db.get(DiscountOffer, offer_id)
+    if offer is None:
+        raise DiscountOfferUnusable("The discount offer no longer exists")
+    status = discount_service.offer_status(offer, datetime.utcnow())
+    if status not in (OfferStatus.active, OfferStatus.scheduled):
+        raise DiscountOfferUnusable(f"The discount offer cannot be sent: {status.value}")
+    return offer
+
+
+def shared_code(db: Session, offer: DiscountOffer) -> str:
+    text = (
+        db.query(DiscountCode.code)
+        .filter(DiscountCode.offer_id == offer.id, DiscountCode.user_id.is_(None))
+        .scalar()
+    )
+    if text is None:
+        raise DiscountOfferUnusable("The discount offer has no code")
+    return text
 
 
 def _keyboard_json(keyboard) -> Optional[list]:
@@ -93,6 +153,7 @@ def create_campaign(
     if not rows:
         raise EmptySegmentError("No users match this segment")
     _ensure_not_duplicate(db, data)
+    offer = None if data.discount_offer_id is None else usable_offer(db, data.discount_offer_id)
 
     keyboard = _keyboard_json(data.keyboard)
     try:
@@ -103,16 +164,30 @@ def create_campaign(
             message=data.message,
             keyboard=keyboard,
             photo_url=data.photo_url,
+            discount_offer_id=data.discount_offer_id,
             status=CampaignStatus.sending,
             total_recipients=len(rows),
             created_by=admin_username,
         )
         db.add(campaign)
         db.flush()
+        codes: Dict[int, str] = {}
+        one_code = None
+        if offer is not None:
+            if offer.kind == OfferKind.personal:
+                codes = discount_service.issue_codes(
+                    db, offer, [user_id for user_id, _ in rows], campaign.id
+                )
+            else:
+                one_code = shared_code(db, offer)
         notifications = []
         for user_id, first_name in rows:
             if personalize is not None:
                 message, user_keyboard = personalize(user_id, first_name)
+            elif offer is not None:
+                code = one_code or codes[user_id]
+                message = render_message(fill_code(data.message, code), first_name)
+                user_keyboard = fill_keyboard(keyboard, code)
             else:
                 message = render_message(data.message, first_name)
                 user_keyboard = keyboard
@@ -203,12 +278,29 @@ def cancel_campaign(db: Session, campaign: Campaign) -> int:
     return changed
 
 
-def send_test(content: CampaignContent) -> Optional[str]:
-    """Send the draft to the admin chat. Returns Telegram's error text, or None."""
+def send_test(content: CampaignContent, db: Optional[Session] = None) -> Optional[str]:
+    """Send the draft to the admin chat. Returns Telegram's error text, or None.
+
+    Creates nothing: a personal offer shows SAMPLE-CODE, a shared one its real code.
+    """
     if not (utils.bot and TELEGRAM_ADMIN_ID):
         return "Telegram bot is not configured"
-    text = render_message(content.message, "Admin")
-    markup = KeyboardFactory.from_json_string(_keyboard_json(content.keyboard))
+    message = content.message
+    keyboard = _keyboard_json(content.keyboard)
+    if content.discount_offer_id is not None:
+        try:
+            offer = usable_offer(db, content.discount_offer_id)
+            code = (
+                "SAMPLE-CODE"
+                if offer.kind == OfferKind.personal
+                else shared_code(db, offer)
+            )
+        except DiscountOfferUnusable as error:
+            return error.message()
+        message = fill_code(message, code)
+        keyboard = fill_keyboard(keyboard, code)
+    text = render_message(message, "Admin")
+    markup = KeyboardFactory.from_json_string(keyboard)
     try:
         if content.photo_url:
             utils.bot.send_photo(

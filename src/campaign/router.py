@@ -19,6 +19,7 @@ from src.campaign.invite import (
 )
 from src.campaign.segments import count_recipients
 from src.campaign.service import (
+    DiscountOfferUnusable,
     DuplicateCampaignError,
     EmptySegmentError,
     campaign_counts,
@@ -49,9 +50,10 @@ def preview_count(
 @campaign_router.post("/campaigns/test_send", tags=["Campaign"])
 def test_send(
     data: CampaignContent,
+    db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_current),
 ):
-    error: Optional[str] = send_test(data)
+    error: Optional[str] = send_test(data, db)
     return {"ok": error is None, "error": error}
 
 
@@ -63,7 +65,7 @@ def create(
 ):
     try:
         campaign = create_campaign(db, data, admin_username=admin.username)
-    except EmptySegmentError as error:
+    except (EmptySegmentError, DiscountOfferUnusable) as error:
         raise HTTPException(status_code=400, detail=error.message())
     except DuplicateCampaignError as error:
         raise HTTPException(status_code=409, detail=error.message())
