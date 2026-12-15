@@ -202,14 +202,18 @@ class GuessLimitTest(BotCase):
     def test_the_eleventh_different_wrong_code_is_refused_without_a_lookup(self):
         self.miss(10)
         ok, answer, looked = self.blocked("WRONG10")
-        self.assertEqual((ok, answer, looked), (False, discount_messages.TOO_MANY_TRIES, False))
+        self.assertEqual(
+            (ok, answer, looked), (False, discount_messages.TOO_MANY_TRIES, False)
+        )
 
     def test_a_valid_code_is_refused_too_while_blocked(self):
         self.make_code(self.make_offer(), "REAL20")
         self.db.commit()
         self.miss(10)
         ok, answer, looked = self.blocked("REAL20")
-        self.assertEqual((ok, answer, looked), (False, discount_messages.TOO_MANY_TRIES, False))
+        self.assertEqual(
+            (ok, answer, looked), (False, discount_messages.TOO_MANY_TRIES, False)
+        )
         self.assertIsNone(self.saved_row())
 
     def test_the_same_wrong_code_repeated_does_not_block(self):
@@ -256,6 +260,15 @@ class GuessLimitTest(BotCase):
         with patch.object(purchase, "_now", return_value=purchase._now() + 700):
             purchase._blocked(self.chat)
         self.assertNotIn(self.chat, purchase._misses)
+
+    def test_a_full_table_drops_expired_chats_and_keeps_live_ones(self):
+        now = purchase._now()
+        live = {chat: {"WRONG": now} for chat in range(1, 10_001)}
+        purchase._misses.update({**live, 99_999: {"OLD": now - 700}})
+        self.assertFalse(purchase.try_save(self.chat, "NOPE1")[0])
+        self.assertIn("NOPE1", purchase._misses[self.chat])
+        self.assertIn(1, purchase._misses)
+        self.assertNotIn(99_999, purchase._misses)
 
     def test_a_saved_code_still_buys_while_blocked(self):
         self.save()

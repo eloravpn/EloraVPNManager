@@ -57,6 +57,7 @@ def reason_text(refused: DiscountRefused) -> str:
 MAX_MISSES = 10
 WINDOW = 600
 MISS_TEXT_MAX = 64
+MISS_CHATS_MAX = 10_000
 _misses = {}  # chat_id -> {normalized text: time of the miss}
 _misses_lock = threading.Lock()
 
@@ -74,9 +75,6 @@ def _live_misses(chat_id: int, now: float) -> dict:
         _misses[chat_id] = live
     else:
         _misses.pop(chat_id, None)
-    if len(_misses) > 10_000:  # chats that never come back
-        for other in list(_misses):
-            _live_misses(other, now)
     return live
 
 
@@ -91,6 +89,9 @@ def _record_miss(chat_id: int, text: str) -> None:
         live = _live_misses(chat_id, now)
         live[normalize_code(text)[:MISS_TEXT_MAX]] = now
         _misses[chat_id] = live
+        if len(_misses) > MISS_CHATS_MAX:  # chats that never come back
+            for other in list(_misses):
+                _live_misses(other, now)
 
 
 def try_save(chat_id: int, text: str) -> Tuple[bool, str]:
