@@ -339,6 +339,10 @@ class _TelegramHtml(HTMLParser):
 def _check_html(message: str) -> None:
     parser = _TelegramHtml()
     parser.feed(message)
+    # an unfinished tag waits here; newer Pythons drop it silently in close().
+    # "</>" is ignored by every version
+    if "<" in parser.rawdata or "</>" in message:
+        raise AutoMessageError("A stray < in the text: write it as &lt;")
     parser.close()
     if parser.open:
         raise AutoMessageError(f"The tag <{parser.open[-1]}> is never closed")

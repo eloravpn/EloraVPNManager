@@ -379,6 +379,12 @@ class UpdateTest(RouterCase):
             '<span class="x">{discount_code}</span>',
             "<br/>{discount_code}",
             "<b {discount_code}",
+            "{discount_code} <b",
+            "{discount_code} </b",
+            "{discount_code} <",
+            "{discount_code} <!--",
+            '{discount_code} <a href="x>',
+            "{discount_code}</>",
         ]
         good = [
             "<b>x</b> <i>y</i> <u>z</u> <s>w</s> <code>{discount_code}</code>",
