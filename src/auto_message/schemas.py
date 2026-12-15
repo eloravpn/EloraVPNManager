@@ -1,5 +1,7 @@
 from enum import Enum
-from typing import Dict
+from typing import Dict, List, Optional
+
+from pydantic import BaseModel, Field
 
 
 class AutoMessageKind(str, Enum):
@@ -39,10 +41,6 @@ DEFAULTS: Dict[AutoMessageKind, dict] = {
 
 
 # ---- API (spec section 6) -------------------------------------------------
-
-from typing import List, Optional  # noqa: E402
-
-from pydantic import BaseModel, Field  # noqa: E402
 
 MESSAGE_LIMIT = 4096
 

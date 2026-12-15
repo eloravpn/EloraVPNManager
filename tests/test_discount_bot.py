@@ -669,26 +669,36 @@ class RenewButtonTest(BotCase):
         self.assertIn(discount_messages.REASONS[DiscountReason.not_found], sent["text"])
         self.assertEqual(self.buttons(sent), [f"recharge_service_1:{self.account.id}"])
 
-    def test_not_a_usable_account_gives_the_buy_button_and_saves_nothing(self):
+    def test_a_gone_or_foreign_account_still_saves_the_code_with_the_buy_button(self):
         other = self.make_user()
         theirs = self.mine(other)
         test = self.mine(email="test_x")
         self.make_code(self.make_offer(), "A_B1")
         self.db.commit()
-        for data in (
-            f"dc:renew:{theirs.id}:A_B1",
-            f"dc:renew:{test.id}:A_B1",
-            "dc:renew:99999:A_B1",
-            "dc:renew:",
-            "dc:renew:x:ABC",
-            "dc:renew:-1:ABC",
-            f"dc:renew:{self.account.id}",
-            "dc:renew:" + "9" * 400 + ":A",
-        ):
+        for account_id in (theirs.id, test.id, 99999, "x", "-1", "9" * 400):
+            with self.subTest(account=account_id):
+                sent = self.renew(f"dc:renew:{account_id}:A_B1")
+                self.assertEqual(self.buttons(sent), ["buy_service:"])
+                self.assertIsNotNone(self.saved_row())
+                self.db.query(DiscountSavedCode).delete()
+                self.db.commit()
+
+    def test_data_without_a_code_part_gets_the_buy_button(self):
+        for data in ("dc:renew:", "dc:renew:5", "dc:renew"):
             with self.subTest(data=data):
                 sent = self.renew(data)
                 self.assertEqual(self.buttons(sent), ["buy_service:"])
                 self.assertIsNone(self.saved_row())
+
+    def test_a_deleted_account_then_a_purchase_uses_the_discount(self):
+        self.save()
+        gone = self.account.id
+        self.db.query(type(self.account)).filter_by(id=gone).delete()
+        self.db.commit()
+        sent = self.renew(f"dc:renew:{gone}:SAVE20")
+        self.assertEqual(self.buttons(sent), ["buy_service:"])
+        self.press_buy(shown=400_000)
+        self.assertEqual(self.db.query(DiscountUse).count(), 1)
 
     def test_a_long_or_colon_code_is_just_an_unknown_code(self):
         for code in ("A" * 500, "A:B:C", ""):

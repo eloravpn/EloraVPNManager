@@ -134,6 +134,12 @@ class ListTest(RouterCase):
 
     def test_offer_flags_and_blocked_reasons(self):
         offer = self.personal_offer(name="Back", ends_at=None, min_purchases=1)
+        balance = self.personal_offer(min_balance=5, channel="c")
+        valid = self.personal_offer(valid_days=7)
+        self.put(RENEW, offer_id=balance.id)
+        self.assertFalse(self.card(RENEW)["offer_has_customer_rules"])
+        self.put(RENEW, offer_id=valid.id)
+        self.assertTrue(self.card(RENEW)["offer_has_end"])
         self.put(WIN, days=30, repeat_days=90, offer_id=offer.id, enabled=True)
         card = self.card(WIN)
         self.assertEqual(card["offer_name"], "Back")
@@ -358,6 +364,36 @@ class UpdateTest(RouterCase):
                 else:
                     with self.assertRaises(service.AutoMessageError):
                         service.validate_message(kind, message)
+
+    def test_telegram_html_rules(self):
+        bad = [
+            "<b>{discount_code}",
+            "{discount_code}</b>",
+            "<b><i>{discount_code}</b></i>",
+            "<div>{discount_code}</div>",
+            "<a>{discount_code}</a>",
+            "a < b {discount_code}",
+            "<!-- x -->{discount_code}",
+            "<!DOCTYPE html>{discount_code}",
+            '<a href="https://x/{discount_code}">t</a>',
+            '<span class="x">{discount_code}</span>',
+            "<br/>{discount_code}",
+            "<b {discount_code}",
+        ]
+        good = [
+            "<b>x</b> <i>y</i> <u>z</u> <s>w</s> <code>{discount_code}</code>",
+            '<a href="https://example.com">t</a> {discount_code}',
+            '<span class="tg-spoiler">s</span> <tg-spoiler>t</tg-spoiler> {discount_code}',
+            "<pre>p</pre><blockquote>q</blockquote> {discount_code} a &lt; b",
+            '<tg-emoji emoji-id="1">x</tg-emoji>{discount_code}',
+        ]
+        for text in bad:
+            with self.subTest(bad=text):
+                with self.assertRaises(service.AutoMessageError):
+                    service.validate_message(RENEW, text)
+        for text in good:
+            with self.subTest(good=text):
+                service.validate_message(RENEW, text)
 
     def test_the_body_limits_the_message_length(self):
         with self.assertRaises(ValidationError):

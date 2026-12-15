@@ -4,9 +4,10 @@ Does not import the bot at module level: the jobs deliver what is queued here.
 """
 
 import html
+from html.parser import HTMLParser
 from datetime import datetime, timedelta
 from types import SimpleNamespace
-from typing import Callable, List, Optional, Set
+from typing import List, Optional, Set
 
 from sqlalchemy import and_, case, func, or_
 from sqlalchemy.exc import IntegrityError
@@ -284,6 +285,65 @@ class AutoMessageError(EloraApplicationError):
     """The admin asked for something that cannot be saved. Maps to HTTP 400."""
 
 
+_TG_TAGS = {
+    "b", "strong", "i", "em", "u", "ins", "s", "strike", "del", "code", "pre",
+    "a", "span", "tg-spoiler", "blockquote", "tg-emoji",
+}  # fmt: skip
+
+
+class _TelegramHtml(HTMLParser):
+    """Raises AutoMessageError for anything Telegram would refuse to send."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=False)  # &lt; stays escaped
+        self.open = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag not in _TG_TAGS:
+            raise AutoMessageError(f"The tag <{tag}> is not supported by Telegram")
+        for name, value in attrs:
+            if "{" in (value or "") or "{" in name:
+                raise AutoMessageError("Placeholders cannot be used inside a tag")
+        names = dict(attrs)
+        if tag == "a" and not names.get("href"):
+            raise AutoMessageError("A link <a> needs an href")
+        if tag == "span" and names.get("class") != "tg-spoiler":
+            raise AutoMessageError('Only <span class="tg-spoiler"> is supported')
+        self.open.append(tag)
+
+    def handle_startendtag(self, tag, attrs):
+        raise AutoMessageError(f"The tag <{tag}/> must be written with a closing tag")
+
+    def handle_endtag(self, tag):
+        if not self.open or self.open[-1] != tag:
+            raise AutoMessageError(f"The closing tag </{tag}> does not match")
+        self.open.pop()
+
+    def handle_data(self, data):
+        if "<" in data:
+            raise AutoMessageError("A stray < in the text: write it as &lt;")
+
+    def handle_comment(self, data):
+        raise AutoMessageError("Comments are not supported")
+
+    def handle_decl(self, decl):
+        raise AutoMessageError("Declarations are not supported")
+
+    def handle_pi(self, data):
+        raise AutoMessageError("Declarations are not supported")
+
+    def unknown_decl(self, data):
+        raise AutoMessageError("Declarations are not supported")
+
+
+def _check_html(message: str) -> None:
+    parser = _TelegramHtml()
+    parser.feed(message)
+    parser.close()
+    if parser.open:
+        raise AutoMessageError(f"The tag <{parser.open[-1]}> is never closed")
+
+
 def validate_message(kind: AutoMessageKind, message: str) -> None:
     if CODE_PLACEHOLDER not in message:
         raise AutoMessageError(f"The message must contain {CODE_PLACEHOLDER}")
@@ -293,6 +353,7 @@ def validate_message(kind: AutoMessageKind, message: str) -> None:
                 raise AutoMessageError(
                     f"{placeholder} can only be used in the renewal reminder"
                 )
+    _check_html(message)
     names = message.count(PLACEHOLDER)
     codes = message.count(CODE_PLACEHOLDER)
     services = message.count("{service_name}")
@@ -475,6 +536,7 @@ def overview(db: Session) -> dict:
                 enabled=setting.enabled,
                 offer_id=setting.offer_id,
                 offer_name=None if offer is None else offer.name,
+                # only what check_customer skips customers for when sending
                 offer_has_customer_rules=offer is not None
                 and any(
                     value is not None
@@ -483,14 +545,12 @@ def overview(db: Session) -> dict:
                         offer.max_purchases,
                         offer.min_total_spent,
                         offer.max_total_spent,
-                        offer.min_balance,
-                        offer.max_balance,
                         offer.min_member_days,
                         offer.max_member_days,
-                        offer.channel,
                     )
                 ),
-                offer_has_end=offer is not None and offer.ends_at is not None,
+                offer_has_end=offer is not None
+                and (offer.ends_at is not None or offer.valid_days is not None),
                 days=setting.days,
                 repeat_days=setting.repeat_days,
                 daily_limit=setting.daily_limit,

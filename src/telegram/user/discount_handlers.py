@@ -127,11 +127,7 @@ def renew_with_code(call: types.CallbackQuery):
     try:
         # at most 4 parts: whatever follows the account id is the code text
         parts = call.data.split(":", 3)
-        account = None
-        # a real id is short; a huge number would overflow the database column
-        if len(parts) == 4 and len(parts[2]) <= 9:
-            account = utils.get_own_account(call.from_user, parts[2])
-        if account is None or account.is_test:
+        if len(parts) < 4:
             bot.send_message(
                 chat_id=call.from_user.id,
                 text=dm.RENEW_UNAVAILABLE,
@@ -139,11 +135,22 @@ def renew_with_code(call: types.CallbackQuery):
                 parse_mode="html",
             )
         else:
+            # the code is saved whatever the account: its owner is checked there,
+            # and the service may be gone by now (expired accounts get deleted)
             text = purchase.save_code_for(call.from_user.id, parts[3])
+            account = None
+            # a real id is short; a huge number would overflow the database column
+            if len(parts[2]) <= 9:
+                account = utils.get_own_account(call.from_user, parts[2])
+            keyboard = (
+                _buy_button()
+                if account is None or account.is_test
+                else _renew_button(account.id)
+            )
             bot.send_message(
                 chat_id=call.from_user.id,
                 text=text,
-                reply_markup=_renew_button(account.id),
+                reply_markup=keyboard,
                 parse_mode="html",
             )
     except Exception as error:
