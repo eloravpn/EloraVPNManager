@@ -38,6 +38,12 @@ const menu = {
         page: 'discounts'
       },
       {
+        title: 'Automatic Messages',
+        root: true,
+        icon: 'auto_mode',
+        page: 'auto-messages'
+      },
+      {
         title: 'Zones',
         root: true,
         icon: 'dashboard',

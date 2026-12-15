@@ -27,7 +27,9 @@ const Editor = ({
   onPhotoUrlChange,
   photoError,
   areaRef: outerRef,
-  extraToken
+  extraToken,
+  hidePhoto = false,
+  extraTokens = []
 }) => {
   const ownRef = useRef(null);
   const areaRef = outerRef || ownRef;
@@ -90,6 +92,17 @@ const Editor = ({
         >
           {'{first_name}'}
         </MuiButton>
+        {extraTokens.map((token) => (
+          <MuiButton
+            key={token}
+            size="small"
+            variant="outlined"
+            onClick={() => insertPlaceholder(token)}
+            sx={{ textTransform: 'none' }}
+          >
+            {token}
+          </MuiButton>
+        ))}
         {extraToken && (
           <MuiButton
             size="small"
@@ -118,14 +131,16 @@ const Editor = ({
         }
         fullWidth
       />
-      <TextField
-        label="Photo URL (optional)"
-        value={photoUrl}
-        onChange={(e) => onPhotoUrlChange(e.target.value)}
-        error={Boolean(photoError)}
-        helperText={photoError || 'Leave empty for a text-only message'}
-        fullWidth
-      />
+      {!hidePhoto && (
+        <TextField
+          label="Photo URL (optional)"
+          value={photoUrl}
+          onChange={(e) => onPhotoUrlChange(e.target.value)}
+          error={Boolean(photoError)}
+          helperText={photoError || 'Leave empty for a text-only message'}
+          fullWidth
+        />
+      )}
     </Stack>
   );
 };
