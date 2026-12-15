@@ -7,7 +7,7 @@ import html
 from datetime import datetime, timedelta
 from typing import Callable, List, Optional, Set
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -117,6 +117,9 @@ def run(
     if _usable_offer(db, setting, utc()) is None:
         return 0
 
+    # shortcut: the limit is read once per run, so two processes running at the
+    # same moment could together send up to twice the limit; the log's unique key
+    # still stops double sends. Upgrade with a row lock on the setting if needed.
     remaining = setting.daily_limit - _sent_last_24h(db, kind, utc())
     if remaining <= 0:
         return 0
@@ -213,9 +216,16 @@ def covered_accounts(db: Session, now: datetime) -> Set[int]:
     """Accounts whose current end date already got a renew_early message."""
     sends = (
         db.query(AutoMessageSend.occasion)
+        .outerjoin(Notification, Notification.id == AutoMessageSend.notification_id)
         .filter(
             AutoMessageSend.kind == AutoMessageKind.renew_early,
             AutoMessageSend.created_at >= now - timedelta(days=RENEW_MAX_DAYS + 2),
+            # a message that failed to reach the customer covers nothing: the
+            # plain reminder goes out (the log still stops a second code)
+            or_(
+                Notification.status.is_(None),
+                Notification.status != NotificationStatus.failed,
+            ),
         )
         .all()
     )

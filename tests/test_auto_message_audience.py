@@ -196,6 +196,13 @@ class TestRenewEarly(Base):
             ),
         )
 
+    def test_a_service_without_a_title_is_named_by_its_email(self):
+        for title in (None, ""):
+            with self.subTest(title=title):
+                self.db.query(Account).delete()
+                self.one(email="abc123", service_title=title)
+                self.assertEqual(self.found(K.renew_early)[0].service_name, "abc123")
+
     def test_days_left_rounds_up_to_at_least_one(self):
         self.one(timedelta(seconds=1))
         self.assertEqual(self.found(K.renew_early)[0].days_left, 1)

@@ -76,7 +76,13 @@ def _no_purchase():
 
 def _renew_early(db: Session, days: int, now: datetime) -> List[Match]:
     rows = (
-        db.query(Account.id, Account.user_id, Account.service_title, Account.expired_at)
+        db.query(
+            Account.id,
+            Account.user_id,
+            Account.service_title,
+            Account.email,
+            Account.expired_at,
+        )
         .join(User, User.id == Account.user_id)
         .filter(
             reachable_condition(),
@@ -121,12 +127,14 @@ def _renew_early(db: Session, days: int, now: datetime) -> List[Match]:
     }
 
     result = []
-    for account_id, user_id, service_title, expired_at in rows:
+    for account_id, user_id, service_title, email, expired_at in rows:
         occasion = f"{account_id}:{expired_at:%Y%m%d%H%M%S}"
         if occasion in sent_occasions or str(account_id) in recent_accounts:
             continue
         left = max(1, math.ceil((expired_at - now).total_seconds() / 86400))
-        result.append(Match(user_id, occasion, account_id, service_title, left))
+        result.append(  # a service without a title is named by its email
+            Match(user_id, occasion, account_id, service_title or email, left)
+        )
     return result
 
 

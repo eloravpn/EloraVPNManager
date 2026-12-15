@@ -332,6 +332,37 @@ class TestCovered(Sending):
         self.db.flush()
         self.assertEqual(auto_service.covered_accounts(self.db, NOW), {other.id})
 
+    def test_a_failed_message_covers_nothing_but_the_others_do(self):
+        cases = {
+            NotificationStatus.failed: False,
+            NotificationStatus.pending: True,
+            NotificationStatus.sent: True,
+            None: True,  # the notification was deleted: the log row stays
+        }
+        for status, covered in cases.items():
+            with self.subTest(status=status):
+                self.db.query(AutoMessageSend).delete()
+                self.db.query(Notification).delete()
+                self.db.query(DiscountCode).delete()
+                self.db.query(Account).delete()
+                self.db.commit()
+                user, account = self.ending()
+                auto_service.run(self.db, K.renew_early, now=NOW)
+                note = self.notes()[0]
+                if status is None:
+                    log = self.logs()[0]
+                    log.notification_id = None
+                    self.db.delete(note)
+                else:
+                    note.status = status
+                self.db.commit()
+                self.assertEqual(
+                    auto_service.covered_accounts(self.db, NOW),
+                    {account.id} if covered else set(),
+                )
+                # either way the code is never sent twice for this term
+                self.assertEqual(auto_service.run(self.db, K.renew_early, now=NOW), 0)
+
     def test_nothing_sent_covers_nothing(self):
         self.ending()
         self.assertEqual(auto_service.covered_accounts(self.db, NOW), set())
