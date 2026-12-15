@@ -34,7 +34,7 @@ SAVED_REMINDER = (
 )
 
 ASK_CODE = "🎟 کد تخفیف خود را بفرستید.\n\nبرای لغو، «انصراف» را بفرستید."
-CODE_CANCELLED = "«وارد کردن کد تخفیف لغو شد.»"
+CODE_CANCELLED = "وارد کردن کد تخفیف لغو شد."
 
 CONFIRM_TITLE = "✴️ شما در حال خرید<b> {name} </b> هستید."
 LINE_PRICE = "قیمت: {amount} تومان"

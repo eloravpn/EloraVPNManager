@@ -387,6 +387,14 @@ class PayTest(BotCase):
         self.assertIsNone(self.saved_row())
         self.assertIn("100,000", self.edited()["text"])
 
+    def test_a_failing_saved_amount_lookup_keeps_the_final_message(self):
+        self.save()
+        with patch.object(purchase, "DiscountUse", object()):  # the query raises
+            self.press_buy(shown=400_000)
+        self.assertEqual(self.balance(), 600_000)
+        self.assertIn("سفارش شما", self.edited()["text"])
+        self.bot.answer_callback_query.assert_called()
+
     def test_code_ends_before_payment_balance_unchanged_and_button_reusable(self):
         offer, _ = self.save()
         call = self.call(f"buy_service_step_2:{self.service.id}:0:400000")

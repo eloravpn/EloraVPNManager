@@ -187,6 +187,11 @@ def shortfall_text(chat_id: int, service) -> Optional[str]:
 
 
 def saved_by_code(order_id: int) -> int:
-    with utils.GetDB() as db:
-        use = db.query(DiscountUse).filter(DiscountUse.order_id == order_id).first()
-        return 0 if use is None else use.code_discount
+    """Only decorates the final message: it runs after the money is taken."""
+    try:
+        with utils.GetDB() as db:
+            use = db.query(DiscountUse).filter(DiscountUse.order_id == order_id).first()
+            return 0 if use is None else use.code_discount
+    except Exception as error:
+        logger.error(error)
+        return 0
