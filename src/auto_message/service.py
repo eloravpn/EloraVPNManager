@@ -5,30 +5,44 @@ Does not import the bot at module level: the jobs deliver what is queued here.
 
 import html
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 from typing import Callable, List, Optional, Set
 
-from sqlalchemy import func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.accounts.models import Account
+from src import config
 from src.auto_message.audience import (
     RENEW_MAX_DAYS,
+    WIN_BACK_REPEAT_DEFAULT,
     Match,
     matches,
 )
 from src.auto_message.models import AutoMessage, AutoMessageSend
 from src.auto_message.schemas import AutoMessageKind
-from src.campaign.service import fill_code, render_message
+from src.campaign.schemas import (
+    CODE_MAX,
+    CODE_PLACEHOLDER,
+    ESCAPED_NAME_MAX,
+    NAME_UNITS,
+    PLACEHOLDER,
+    TEXT_LIMIT,
+    visible_length,
+)
+from src.campaign.service import deliver_to_admin, fill_code, render_message
 from src.discount import service as discount_service
 from src.discount.exc import DiscountRefused
-from src.discount.models import DiscountCode, DiscountOffer
+from src.discount.models import DiscountCode, DiscountOffer, DiscountUse
 from src.discount.rules import check_customer
 from src.discount.schemas import OfferKind, OfferStatus
+from src.exc import EloraApplicationError
 from src.logger import logger
 from src.notification.models import Notification
 from src.notification.schemas import NotificationStatus, NotificationType
 from src.users.models import User
+from src.utils.telebot import KeyboardFactory
 
 issue_codes = discount_service.issue_codes  # patched by tests
 
@@ -245,3 +259,275 @@ def covered_accounts(db: Session, now: datetime) -> Set[int]:
             if f"{account_id}:{expired_at:%Y%m%d%H%M%S}" in occasions:
                 covered.add(account_id)
     return covered
+
+
+# ---- settings, results and the test message (the admin API) ---------------
+
+DAYS_RANGE = {
+    AutoMessageKind.renew_early: (3, 14),
+    AutoMessageKind.test_to_paid: (0, 14),
+    AutoMessageKind.win_back: (7, 365),
+}
+REPEAT_RANGE = (30, 365)
+LIMIT_RANGE = (1, 1000)
+ORDER = [
+    AutoMessageKind.renew_early,
+    AutoMessageKind.test_to_paid,
+    AutoMessageKind.win_back,
+]
+RENEW_ONLY = ("{service_name}", "{days_left}")
+SAMPLE_CODE = "SAMPLE-CODE"
+SAMPLE_SERVICE = "Sample service"
+
+
+class AutoMessageError(EloraApplicationError):
+    """The admin asked for something that cannot be saved. Maps to HTTP 400."""
+
+
+def validate_message(kind: AutoMessageKind, message: str) -> None:
+    if CODE_PLACEHOLDER not in message:
+        raise AutoMessageError(f"The message must contain {CODE_PLACEHOLDER}")
+    if kind != AutoMessageKind.renew_early:
+        for placeholder in RENEW_ONLY:
+            if placeholder in message:
+                raise AutoMessageError(
+                    f"{placeholder} can only be used in the renewal reminder"
+                )
+    names = message.count(PLACEHOLDER)
+    codes = message.count(CODE_PLACEHOLDER)
+    services = message.count("{service_name}")
+    days = message.count("{days_left}")
+    # the longest each placeholder can get: the name is cut to 32 and escaped
+    # (up to 6 characters each), the service name to 64
+    raw = (
+        len(message)
+        + names * (ESCAPED_NAME_MAX - len(PLACEHOLDER))
+        + codes * (CODE_MAX - len(CODE_PLACEHOLDER))
+        + services * (SERVICE_NAME_MAX * 6 - len("{service_name}"))
+        + days * (2 - len("{days_left}"))
+    )
+    if raw > TEXT_LIMIT:
+        raise AutoMessageError(f"The message is longer than {TEXT_LIMIT} characters")
+    # the placeholder text itself still counts: a little strict, never too loose
+    visible = (
+        visible_length(message)
+        + names * NAME_UNITS
+        + codes * CODE_MAX
+        + services * SERVICE_NAME_MAX * 2
+        + days * 2
+    )
+    if visible > TEXT_LIMIT:
+        raise AutoMessageError(
+            f"The message is longer than {TEXT_LIMIT} visible characters"
+        )
+
+
+def _check_range(label: str, value: int, bounds) -> None:
+    low, high = bounds
+    if not low <= value <= high:
+        raise AutoMessageError(f"{label} must be between {low} and {high}")
+
+
+def _chosen_offer(db: Session, offer_id: Optional[int]) -> Optional[DiscountOffer]:
+    if offer_id is None:
+        return None
+    offer = db.get(DiscountOffer, offer_id)
+    if offer is None:
+        raise AutoMessageError("The discount offer does not exist")
+    if offer.kind != OfferKind.personal:
+        raise AutoMessageError(
+            "Choose a personal offer: a shared offer has one code for everyone"
+        )
+    return offer
+
+
+def _get_setting(db: Session, kind: AutoMessageKind) -> AutoMessage:
+    setting = db.get(AutoMessage, kind)
+    if setting is None:
+        raise AutoMessageError("This automatic message is not set up")
+    return setting
+
+
+def update_setting(
+    db: Session, kind: AutoMessageKind, data, admin_username: str
+) -> AutoMessage:
+    setting = _get_setting(db, kind)
+    _check_range("Days", data.days, DAYS_RANGE[kind])
+    _check_range("Daily limit", data.daily_limit, LIMIT_RANGE)
+    repeat_days = None
+    if kind == AutoMessageKind.win_back:
+        repeat_days = (
+            data.repeat_days
+            if data.repeat_days is not None
+            else WIN_BACK_REPEAT_DEFAULT
+        )
+        _check_range("Repeat after days", repeat_days, REPEAT_RANGE)
+    validate_message(kind, data.message)
+    offer = _chosen_offer(db, data.offer_id)
+
+    # Only turning on, or changing the offer of one that is on, needs a usable
+    # offer: text edits and switching off must work after the offer has ended.
+    if data.enabled and (not setting.enabled or data.offer_id != setting.offer_id):
+        if offer is None:
+            raise AutoMessageError("Choose a discount offer before switching on")
+        status = discount_service.offer_status(offer, datetime.utcnow())
+        if status not in (OfferStatus.active, OfferStatus.scheduled):
+            raise AutoMessageError(f"The discount offer cannot be used: {status.value}")
+        if kind == AutoMessageKind.test_to_paid and not config.TEST_SERVICE_ID:
+            raise AutoMessageError("No free test service is set up")
+
+    setting.enabled = data.enabled
+    setting.offer_id = data.offer_id
+    setting.days = data.days
+    setting.repeat_days = repeat_days
+    setting.daily_limit = data.daily_limit
+    setting.message = data.message
+    setting.modified_by = admin_username
+    db.commit()
+    return setting
+
+
+def blocked_reason(
+    setting: AutoMessage, offer: Optional[DiscountOffer], utc: datetime
+) -> Optional[str]:
+    """Why this message cannot send right now, in a sentence; None when it can."""
+    if setting.kind == AutoMessageKind.test_to_paid and not config.TEST_SERVICE_ID:
+        return "No free test service is set up."
+    if setting.offer_id is None:
+        return "No discount offer is chosen."
+    if offer is None:
+        return "The chosen discount offer no longer exists."
+    if offer.kind != OfferKind.personal:
+        return "The chosen discount offer is not a personal one."
+    status = discount_service.offer_status(offer, utc)
+    return {
+        OfferStatus.paused: "The discount offer is paused.",
+        OfferStatus.ended: "The discount offer has ended.",
+        OfferStatus.used_up: "The discount offer is used up.",
+        OfferStatus.scheduled: "The discount offer has not started yet.",
+    }.get(status)
+
+
+def _result_sets(db: Session, utc: datetime) -> dict:
+    """{kind: {"last_30_days": {...}, "all_time": {...}}} in two queries."""
+    cut = utc - timedelta(days=30)
+    recent = AutoMessageSend.created_at >= cut
+    delivered = and_(
+        AutoMessageSend.notification_id == Notification.id,
+        Notification.status == NotificationStatus.sent,
+    )
+
+    def blank():
+        return {"sent": 0, "used": 0, "sales": 0, "cost": 0}
+
+    out = {
+        kind: {"last_30_days": blank(), "all_time": blank()} for kind in AutoMessageKind
+    }
+    sent = (
+        db.query(
+            AutoMessageSend.kind,
+            func.count(AutoMessageSend.id),
+            func.coalesce(func.sum(case((recent, 1), else_=0)), 0),
+        )
+        .join(Notification, delivered)
+        .group_by(AutoMessageSend.kind)
+    )
+    for kind, total, last in sent:
+        out[kind]["all_time"]["sent"] = int(total)
+        out[kind]["last_30_days"]["sent"] = int(last)
+    uses = (
+        db.query(
+            AutoMessageSend.kind,
+            func.count(DiscountUse.id),
+            func.coalesce(func.sum(DiscountUse.paid), 0),
+            func.coalesce(func.sum(DiscountUse.code_discount), 0),
+            func.coalesce(func.sum(case((recent, 1), else_=0)), 0),
+            func.coalesce(func.sum(case((recent, DiscountUse.paid), else_=0)), 0),
+            func.coalesce(
+                func.sum(case((recent, DiscountUse.code_discount), else_=0)), 0
+            ),
+        )
+        .join(Notification, delivered)
+        .join(DiscountUse, DiscountUse.code_id == AutoMessageSend.code_id)
+        .group_by(AutoMessageSend.kind)
+    )
+    for kind, used, sales, cost, used30, sales30, cost30 in uses:
+        out[kind]["all_time"].update(used=int(used), sales=int(sales), cost=int(cost))
+        out[kind]["last_30_days"].update(
+            used=int(used30), sales=int(sales30), cost=int(cost30)
+        )
+    return out
+
+
+def overview(db: Session) -> dict:
+    """Everything the admin page shows, for the three messages."""
+    utc = datetime.utcnow()
+    local = datetime.now()  # expired_at is written on this clock
+    results = _result_sets(db, utc)
+    messages = []
+    for kind in ORDER:
+        setting = _get_setting(db, kind)
+        offer = db.get(DiscountOffer, setting.offer_id) if setting.offer_id else None
+        clock = local if kind == AutoMessageKind.renew_early else utc
+        messages.append(
+            dict(
+                kind=kind,
+                enabled=setting.enabled,
+                offer_id=setting.offer_id,
+                offer_name=None if offer is None else offer.name,
+                offer_has_customer_rules=offer is not None
+                and any(
+                    value is not None
+                    for value in (
+                        offer.min_purchases,
+                        offer.max_purchases,
+                        offer.min_total_spent,
+                        offer.max_total_spent,
+                        offer.min_balance,
+                        offer.max_balance,
+                        offer.min_member_days,
+                        offer.max_member_days,
+                        offer.channel,
+                    )
+                ),
+                offer_has_end=offer is not None and offer.ends_at is not None,
+                days=setting.days,
+                repeat_days=setting.repeat_days,
+                daily_limit=setting.daily_limit,
+                message=setting.message,
+                modified_by=setting.modified_by,
+                blocked_reason=blocked_reason(setting, offer, utc),
+                matching=len(matches(db, setting, clock)),
+                results=results[kind],
+            )
+        )
+    return {
+        "messages": messages,
+        "jobs_enabled": config.ENABLE_NOTIFICATION_JOBS,
+        "has_test_service": bool(config.TEST_SERVICE_ID),
+    }
+
+
+def send_test(
+    db: Session, kind: AutoMessageKind, message: str, offer_id: Optional[int]
+) -> Optional[str]:
+    """Show the admin how the message looks. Creates nothing; needs no saved
+    setting, switch or usable offer. Returns an error text, or None."""
+    validate_message(kind, message)
+    _chosen_offer(db, offer_id)
+    days = DAYS_RANGE[kind][0]
+    setting = db.get(AutoMessage, kind)
+    if setting is not None:
+        days = max(setting.days, 1)
+    renew = kind == AutoMessageKind.renew_early
+    sample = Match(
+        user_id=0,
+        occasion="",
+        service_name=SAMPLE_SERVICE if renew else None,
+        days_left=days if renew else None,
+    )
+    text = render(SimpleNamespace(message=message), sample, "Admin", SAMPLE_CODE)
+    keyboard = keyboard_for(sample, SAMPLE_CODE)  # dc:use: never a real renewal
+    if renew:
+        keyboard[0][0]["text"] = RENEW_LABEL
+    return deliver_to_admin(text, KeyboardFactory.from_json_string(keyboard))

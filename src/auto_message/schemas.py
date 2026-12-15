@@ -36,3 +36,61 @@ DEFAULTS: Dict[AutoMessageKind, dict] = {
         days=30, repeat_days=90, daily_limit=100, message=WIN_BACK_MESSAGE
     ),
 }
+
+
+# ---- API (spec section 6) -------------------------------------------------
+
+from typing import List, Optional  # noqa: E402
+
+from pydantic import BaseModel, Field  # noqa: E402
+
+MESSAGE_LIMIT = 4096
+
+
+class AutoMessageUpdate(BaseModel):
+    enabled: bool
+    offer_id: Optional[int] = None
+    days: int
+    repeat_days: Optional[int] = None
+    daily_limit: int
+    message: str = Field(..., min_length=1, max_length=MESSAGE_LIMIT)
+
+
+class AutoMessageTest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=MESSAGE_LIMIT)
+    offer_id: Optional[int] = None
+
+
+class ResultSet(BaseModel):
+    sent: int
+    used: int
+    sales: int
+    cost: int
+
+
+class Results(BaseModel):
+    last_30_days: ResultSet
+    all_time: ResultSet
+
+
+class AutoMessageResponse(BaseModel):
+    kind: AutoMessageKind
+    enabled: bool
+    offer_id: Optional[int]
+    offer_name: Optional[str]
+    offer_has_customer_rules: bool
+    offer_has_end: bool
+    days: int
+    repeat_days: Optional[int]
+    daily_limit: int
+    message: str
+    modified_by: Optional[str]
+    blocked_reason: Optional[str]
+    matching: int
+    results: Results
+
+
+class AutoMessagesResponse(BaseModel):
+    messages: List[AutoMessageResponse]
+    jobs_enabled: bool
+    has_test_service: bool
