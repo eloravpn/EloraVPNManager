@@ -168,6 +168,10 @@ from src.discount.router import discount_router  # noqa: E402
 
 app.include_router(discount_router, prefix="/api", tags=["Discount"])
 
+from src.auto_message.router import auto_message_router  # noqa: E402
+
+app.include_router(auto_message_router, prefix="/api", tags=["AutoMessage"])
+
 from src import jobs, telegram  # noqa
 from src.club import jobs  # noqa
 

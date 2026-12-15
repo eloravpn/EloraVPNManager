@@ -21,6 +21,7 @@ import Campaigns from 'pages/campaigns';
 import CampaignComposer from 'pages/campaigns/new';
 import InviteCampaign from 'pages/campaigns/invite';
 import Discounts from 'pages/discounts';
+import AutoMessages from 'pages/auto_messages';
 import DiscountForm from 'pages/discounts/form';
 import DiscountResults from 'pages/discounts/results';
 
@@ -177,6 +178,14 @@ const Routerr = () => {
           element={
             <PrivateRoute>
               <InviteCampaign />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="auto-messages"
+          element={
+            <PrivateRoute>
+              <AutoMessages />
             </PrivateRoute>
           }
         />

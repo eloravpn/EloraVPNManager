@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 from typing import Optional
 
-from sqlalchemy import exists
+from sqlalchemy import and_, exists
 from sqlalchemy.orm import Query, Session
 
 from src.accounts.models import Account
@@ -21,6 +21,15 @@ def _has_purchase(since: Optional[datetime] = None):
     if since is not None:
         conditions.append(Order.created_at >= since)
     return exists().where(*conditions)
+
+
+def reachable_condition():
+    """Boolean over User: enabled, not banned, and has a Telegram chat."""
+    return and_(
+        User.enable.is_(True),
+        User.banned.is_(False),
+        User.telegram_chat_id.isnot(None),
+    )
 
 
 def segment_condition(segment: CampaignSegment, days: Optional[int], now: datetime):
@@ -60,11 +69,7 @@ def recipients_query(
     now: Optional[datetime] = None,
 ) -> Query:
     now = now or datetime.utcnow()
-    query = db.query(User).filter(
-        User.enable.is_(True),
-        User.banned.is_(False),
-        User.telegram_chat_id.isnot(None),
-    )
+    query = db.query(User).filter(reachable_condition())
     condition = segment_condition(segment, days, now)
     if condition is not None:
         query = query.filter(condition)

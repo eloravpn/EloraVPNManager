@@ -109,6 +109,56 @@ def use_code(call: types.CallbackQuery):
         bot.answer_callback_query(callback_query_id=call.id)
 
 
+def _renew_button(account_id: int) -> types.InlineKeyboardMarkup:
+    keyboard = types.InlineKeyboardMarkup()
+    keyboard.add(
+        types.InlineKeyboardButton(
+            text=dm.BTN_RENEW, callback_data=f"recharge_service_1:{account_id}"
+        )
+    )
+    return keyboard
+
+
+@bot.callback_query_handler(
+    func=lambda call: call.data.startswith("dc:renew:"), is_subscribed_user=True
+)
+def renew_with_code(call: types.CallbackQuery):
+    """`dc:renew:<account id>:<code>`; the data can be forged, so nothing is trusted."""
+    try:
+        # at most 4 parts: whatever follows the account id is the code text
+        parts = call.data.split(":", 3)
+        if len(parts) < 4:
+            bot.send_message(
+                chat_id=call.from_user.id,
+                text=dm.RENEW_UNAVAILABLE,
+                reply_markup=_buy_button(),
+                parse_mode="html",
+            )
+        else:
+            # the code is saved whatever the account: its owner is checked there,
+            # and the service may be gone by now (expired accounts get deleted)
+            text = purchase.save_code_for(call.from_user.id, parts[3])
+            account = None
+            # a real id is short; a huge number would overflow the database column
+            if len(parts[2]) <= 9:
+                account = utils.get_own_account(call.from_user, parts[2])
+            keyboard = (
+                _buy_button()
+                if account is None or account.is_test
+                else _renew_button(account.id)
+            )
+            bot.send_message(
+                chat_id=call.from_user.id,
+                text=text,
+                reply_markup=keyboard,
+                parse_mode="html",
+            )
+    except Exception as error:
+        logger.error(error)
+    finally:
+        bot.answer_callback_query(callback_query_id=call.id)
+
+
 def _waiting(message: types.Message) -> bool:
     text = message.text or ""
     if not text or text.startswith("/") or text in purchase.CANCEL_WORDS:

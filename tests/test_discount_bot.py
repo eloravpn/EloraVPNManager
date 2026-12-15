@@ -629,6 +629,106 @@ class CallbackTest(BotCase):
         self.bot.answer_callback_query.assert_called_once()
 
 
+class RenewButtonTest(BotCase):
+    def setUp(self):
+        super().setUp()
+        from tests.auto_message_db import AutoMessageTestCase
+
+        self._maker = AutoMessageTestCase.make_account
+        self._seq = 0
+        self.account = self.mine()
+
+    def mine(self, user=None, email=None):
+        self._seq += 1
+        return self._maker(
+            self,
+            user or self.customer,
+            datetime.now() + timedelta(days=3),
+            email=email,
+        )
+
+    def renew(self, data):
+        self.bot.send_message.reset_mock()
+        self.discount.renew_with_code(self.call(data))
+        self.bot.answer_callback_query.assert_called()
+        return self.bot.send_message.call_args.kwargs
+
+    def buttons(self, sent):
+        return [b.callback_data for row in sent["reply_markup"].keyboard for b in row]
+
+    def test_saves_the_code_and_offers_that_account_to_renew(self):
+        self.make_code(self.make_offer(), "A_B1")
+        self.db.commit()
+        sent = self.renew(f"dc:renew:{self.account.id}:A_B1")
+        self.assertIsNotNone(self.saved_row())
+        self.assertEqual(self.buttons(sent), [f"recharge_service_1:{self.account.id}"])
+
+    def test_a_refused_code_shows_why_and_still_offers_renewal(self):
+        sent = self.renew(f"dc:renew:{self.account.id}:NOPE")
+        self.assertIsNone(self.saved_row())
+        self.assertIn(discount_messages.REASONS[DiscountReason.not_found], sent["text"])
+        self.assertEqual(self.buttons(sent), [f"recharge_service_1:{self.account.id}"])
+
+    def test_a_gone_or_foreign_account_still_saves_the_code_with_the_buy_button(self):
+        other = self.make_user()
+        theirs = self.mine(other)
+        test = self.mine(email="test_x")
+        self.make_code(self.make_offer(), "A_B1")
+        self.db.commit()
+        for account_id in (theirs.id, test.id, 99999, "x", "-1", "9" * 400):
+            with self.subTest(account=account_id):
+                sent = self.renew(f"dc:renew:{account_id}:A_B1")
+                self.assertEqual(self.buttons(sent), ["buy_service:"])
+                self.assertIsNotNone(self.saved_row())
+                self.db.query(DiscountSavedCode).delete()
+                self.db.commit()
+
+    def test_data_without_a_code_part_gets_the_buy_button(self):
+        for data in ("dc:renew:", "dc:renew:5", "dc:renew"):
+            with self.subTest(data=data):
+                sent = self.renew(data)
+                self.assertEqual(self.buttons(sent), ["buy_service:"])
+                self.assertIsNone(self.saved_row())
+
+    def test_a_deleted_account_then_a_purchase_uses_the_discount(self):
+        self.save()
+        gone = self.account.id
+        self.db.query(type(self.account)).filter_by(id=gone).delete()
+        self.db.commit()
+        sent = self.renew(f"dc:renew:{gone}:SAVE20")
+        self.assertEqual(self.buttons(sent), ["buy_service:"])
+        self.press_buy(shown=400_000)
+        self.assertEqual(self.db.query(DiscountUse).count(), 1)
+
+    def test_a_long_or_colon_code_is_just_an_unknown_code(self):
+        for code in ("A" * 500, "A:B:C", ""):
+            with self.subTest(code=code):
+                sent = self.renew(f"dc:renew:{self.account.id}:{code}")
+                self.assertEqual(
+                    self.buttons(sent), [f"recharge_service_1:{self.account.id}"]
+                )
+                self.assertIsNone(self.saved_row())
+
+    def test_the_longest_callback_fits_telegram(self):
+        data = f"dc:renew:{2 ** 31}:" + "A" * 8
+        self.assertLessEqual(len(data.encode()), 64)
+
+    def test_the_use_button_still_offers_buying(self):
+        self.make_code(self.make_offer(), "A_B1")
+        self.db.commit()
+        self.discount.use_code(self.call("dc:use:A_B1"))
+        self.assertEqual(
+            self.buttons(self.bot.send_message.call_args.kwargs), ["buy_service:"]
+        )
+
+    def test_buying_from_that_button_renews_the_account_with_the_discount(self):
+        self.save()
+        self.press_buy(shown=400_000, account=self.account.id)
+        order = self.db.query(Order).one()
+        self.assertEqual(order.account_id, self.account.id)
+        self.assertEqual(self.db.query(DiscountUse).count(), 1)
+
+
 class CheckChannelTest(unittest.TestCase):
     def test_member_statuses(self):
         for status, expected in (

@@ -307,11 +307,20 @@ def send_test(content: CampaignContent, db: Optional[Session] = None) -> Optiona
         keyboard = fill_keyboard(keyboard, code)
     text = render_message(message, "Admin")
     markup = KeyboardFactory.from_json_string(keyboard)
+    return deliver_to_admin(text, markup, content.photo_url)
+
+
+def deliver_to_admin(
+    text: str, markup, photo_url: Optional[str] = None
+) -> Optional[str]:
+    """Send one message to the admin chat. Returns Telegram's error text, or None."""
+    if not (utils.bot and TELEGRAM_ADMIN_ID):
+        return "Telegram bot is not configured"
     try:
-        if content.photo_url:
+        if photo_url:
             utils.bot.send_photo(
                 TELEGRAM_ADMIN_ID,
-                photo=content.photo_url,
+                photo=photo_url,
                 caption=text,
                 parse_mode="html",
                 reply_markup=markup,
