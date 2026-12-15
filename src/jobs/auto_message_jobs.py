@@ -36,5 +36,7 @@ if config.ENABLE_NOTIFICATION_JOBS:
         func=run_auto_messages,
         max_instances=1,
         trigger="cron",
+        hour=f"{FIRST_HOUR}-{LAST_HOUR}",
         minute=0,
+        timezone=TEHRAN,
     )
