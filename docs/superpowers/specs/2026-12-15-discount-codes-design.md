@@ -35,7 +35,7 @@ The owner wants discount codes that bring in new customers and win back lost one
 **Anti-goals** (failure even if it technically works)
 - A customer is charged more than the confirmation message showed.
 - A limited code is used more times than its limit.
-- A customer tops up and finds the code gone.
+- Topping up makes the bot forget the customer's saved code.
 - A personal code works for someone else.
 - A code problem blocks a normal full-price purchase.
 
@@ -71,7 +71,7 @@ The owner wants discount codes that bring in new customers and win back lost one
 | Condition | Meaning |
 |---|---|
 | Starts / ends | Valid from the start and until the end moment. |
-| Services | Only the listed services. Empty means all, including services added later. |
+| Services | Either all services, including ones added later, or only the listed ones. |
 | Order amount min / max | Compared with `base`. |
 | Total spent min / max | Sum of what the customer paid for past purchases. |
 | Purchases min / max | Number of past purchases. Max 0 is a first-purchase-only offer. |
@@ -110,6 +110,8 @@ All three save the code for that customer. One code is saved at a time, and a ne
 
 **Saving from a link must happen before the join-channel check**, in the same place referral links are read. Otherwise a new customer who has to join first loses the code. That filter can run more than once for one message, so saving must be repeatable without side effects. Once the customer is in, the welcome message (both from `/start` and from "I have subscribed") adds one line with the saved offer and a Buy button.
 
+The top-up amount step currently reads all text, including `/start`, as an amount, so a code link tapped at that moment would be lost. It must let `/start` through, and so must the new code-entry step.
+
 A link with a code doesn't credit an inviter.
 
 ### What is checked when
@@ -138,8 +140,10 @@ The confirm button carries the amount it showed: `buy_service_step_2:<service>:<
 ### Not enough balance
 The message gives the amount needed and says the code is saved and until when it is valid. The code is still there after the top-up.
 
+**OPEN, owner to decide:** saving a code doesn't reserve a use. While an admin reviews the receipt, the code can end, be paused, or run out. Proposed: accept this, and have the message say the code is limited and when it ends.
+
 ### After paying
-The saved code is cleared. The "order registered" message shows the amount saved.
+The saved code is cleared if it was used. A full-price purchase where it didn't apply keeps it. The "order registered" message shows the amount saved.
 
 ### Reasons for refusal
 Each has its own Persian text: not found, paused, not started, ended, used up, already used by you, wrong service, order amount too low or high, first purchase only, other purchase-count rule, total-spent rule, balance rule (with the amount), membership-age rule, channel needed (with a join button), channel can't be checked now, not with discounted services, free service.
@@ -164,7 +168,9 @@ The **channel check** is a Telegram call, so the bot layer makes it before the t
 
 A fully discounted order (payable 0) goes through as paid with no transaction row, as free orders do today.
 
-**Effects elsewhere:** invite rewards are based on what was actually paid, so they shrink with the discount, and a fully free order earns none. This needs no change.
+**Effects elsewhere:** the inviter's percent-per-order reward is based on what was actually paid, so it shrinks with the discount. The fixed invite rewards (inviter points and friend bonus) do not: any completed order that cost more than 0 unlocks them in full, and rewards set to pay on joining need no order at all.
+
+**OPEN, owner to decide:** should a discounted first order still unlock the full fixed rewards? Proposed: yes, no change to the invite code.
 
 ## 9. Data
 
@@ -172,7 +178,7 @@ New folder `src/discount/` with the usual `models.py`, `schemas.py`, `service.py
 
 **`discount_offer`**: id, name, kind (`shared`/`personal`), discount_type (`percent`/`fixed`), discount_value, max_discount, every condition from section 5 as its own nullable column, channel, stacks_with_service_discount, max_uses, max_uses_per_user, valid_days, used_count (not null, default 0), active, created_by, created_at, modified_at.
 
-**`discount_offer_service`**: offer_id, service_id. Deleting a service removes its rows. If that would leave a limited offer with no services, the offer is paused, because an empty list means "all services".
+**`discount_offer_service`**: offer_id, service_id. `discount_offer.all_services` (bool) says whether the list applies, so an offer whose last listed service is deleted matches nothing instead of everything. Deleting a service removes its rows.
 
 **`discount_code`**: id, offer_id, code (unique), user_id (null for shared), campaign_id (nullable), expires_at (nullable), created_at.
 
@@ -221,6 +227,8 @@ The New campaign page gets an optional **Discount offer** picker listing active 
 - Personal codes are created in the same transaction as the campaign's messages. Length checks use the longest possible code.
 - A test send uses the shared code, or `SAMPLE-CODE` for personal offers, and creates no code.
 - An admin warning, not a block, appears if the offer isn't active yet or the chosen group is larger than the uses left.
+- Sending the same personal offer in two campaigns gives each customer a new single-use code each time.
+- The check that blocks an identical campaign sent twice also compares the offer.
 - Duplicating a campaign keeps the offer if it can still be used.
 - Canceling a campaign leaves unsent codes unused; nobody has received them. "Codes sent" counts only messages with status sent.
 
