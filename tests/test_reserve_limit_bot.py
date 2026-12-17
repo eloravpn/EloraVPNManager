@@ -98,20 +98,15 @@ class ReserveBotCase(DiscountTestCase):
 
 
 class AccountPageReserveTest(ReserveBotCase):
-    def test_account_detail_shows_oldest_reserve(self):
-        old_plan = self.make_plan("old-plan-name", duration=30)
-        new_plan = self.make_plan("new-plan-name", duration=90)
-        now = datetime.utcnow()
-        # two paid orders from before the one-reserve rule: the older one is the reserve
-        self.make_paid_order(self.account, new_plan, now)
-        self.make_paid_order(self.account, old_plan, now - timedelta(days=3))
+    def test_account_detail_shows_the_reserve(self):
+        plan = self.make_plan("reserve-plan-name", duration=30)
+        self.make_paid_order(self.account, plan, datetime.utcnow())
         self.db.commit()
 
         text = self.open_account_page(self.account)["text"]
 
-        self.assertIn("old-plan-name", text)
+        self.assertIn("reserve-plan-name", text)
         self.assertIn("30", text)
-        self.assertNotIn("new-plan-name", text)
 
     def test_account_detail_without_reserve_shows_prompt(self):
         text = self.open_account_page(self.account)["text"]

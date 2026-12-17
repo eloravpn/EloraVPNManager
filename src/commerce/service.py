@@ -4,6 +4,7 @@ from enum import Enum
 from typing import List, Tuple, Optional
 
 from sqlalchemy import or_, String, cast, and_, func, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import src.users.service as user_service
@@ -462,6 +463,9 @@ def create_order(
             db_service=db_service,
             require_funds=not order.is_debt,
         )
+    except IntegrityError as error:
+        db.rollback()
+        _raise_reserve_conflict(error)
     except Exception:
         db.rollback()
         raise
@@ -504,6 +508,9 @@ def update_order(db: Session, db_order: Order, modify: OrderModify):
             db_service=db_service,
             require_funds=True,
         )
+    except IntegrityError as error:
+        db.rollback()
+        _raise_reserve_conflict(error)
     except Exception:
         db.rollback()
         raise
@@ -592,6 +599,13 @@ def get_orders(
 
 def get_order(db: Session, order_id: int):
     return db.query(Order).filter(Order.id == order_id).first()
+
+
+def _raise_reserve_conflict(error: IntegrityError):
+    """Turn the paid-order-per-account index firing into the same refusal as the check."""
+    if "uq_order_account_paid" in str(error) or "order.account_id" in str(error):
+        raise ReserveAlreadyExistsError(0) from error
+    raise error
 
 
 def get_reserved_order(
@@ -912,6 +926,9 @@ def create_payment_with_order(
                 raise NoEnoughBalanceError(total=sub_total)
 
         db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        _raise_reserve_conflict(error)
     except Exception:
         db.rollback()
         raise

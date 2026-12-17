@@ -29,7 +29,10 @@ class Transaction(Base):
     __tablename__ = "transaction"
     __table_args__ = (
         Index(
-            "ux_transaction_payment_type", "payment_id", "type", unique=True,
+            "ux_transaction_payment_type",
+            "payment_id",
+            "type",
+            unique=True,
             sqlite_where=text("payment_id IS NOT NULL"),
             postgresql_where=text("payment_id IS NOT NULL"),
         ),
@@ -68,7 +71,9 @@ class Payment(Base):
     __tablename__ = "payment"
     __table_args__ = (
         Index(
-            "ux_payment_one_open_bot_topup", "user_id", unique=True,
+            "ux_payment_one_open_bot_topup",
+            "user_id",
+            unique=True,
             sqlite_where=text("status = 'pending' AND source = 'BOT_TOPUP'"),
             postgresql_where=text("status = 'pending' AND source = 'BOT_TOPUP'"),
         ),
@@ -116,6 +121,16 @@ class Payment(Base):
 
 class Order(Base):
     __tablename__ = "order"
+    # One reserve (paid order) per account; orders without an account are free.
+    __table_args__ = (
+        Index(
+            "uq_order_account_paid",
+            "account_id",
+            unique=True,
+            postgresql_where=text("status = 'paid' AND account_id IS NOT NULL"),
+            sqlite_where=text("status = 'paid' AND account_id IS NOT NULL"),
+        ),
+    )
     id = Column(Integer, primary_key=True, index=True)
 
     # Relations

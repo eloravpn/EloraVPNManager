@@ -1,9 +1,10 @@
 """An account can hold only one reserve (a paid order) at a time."""
 
-import datetime
 import unittest
+from unittest import mock
 
 from sqlalchemy import create_engine
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 import src.commerce.models as commerce_models
@@ -71,6 +72,26 @@ class ReserveLimitTest(unittest.TestCase):
             ),
         )
 
+    def test_database_refuses_two_paid_orders_on_one_account(self):
+        self.paid_order(self.db.get(Account, 10))
+        self.db.add(Order(user_id=1, account_id=10, status=OrderStatus.paid))
+        with self.assertRaises(IntegrityError):
+            self.db.commit()
+        self.db.rollback()
+
+    def test_database_allows_many_paid_orders_without_account(self):
+        self.db.add(Order(user_id=1, account_id=None, status=OrderStatus.paid))
+        self.db.add(Order(user_id=1, account_id=None, status=OrderStatus.paid))
+        self.db.commit()
+
+    def test_race_past_the_check_is_still_refused(self):
+        # two requests both passed the check: the index is the last guard
+        self.paid_order(self.db.get(Account, 10))
+        with mock.patch.object(service, "get_reserved_order", return_value=None):
+            with self.assertRaises(ReserveAlreadyExistsError):
+                self.paid_order(self.db.get(Account, 10))
+        self.assertEqual(self.db.query(Order).count(), 1)
+
     def test_second_paid_order_on_same_account_is_refused(self):
         first = self.paid_order(self.db.get(Account, 10))
         with self.assertRaises(ReserveAlreadyExistsError) as ctx:
@@ -111,33 +132,15 @@ class ReserveLimitTest(unittest.TestCase):
         self.db.refresh(db_order)
         self.assertEqual(db_order.status, OrderStatus.completed)
 
-    def test_get_reserved_order_returns_oldest(self):
-        now = datetime.datetime.utcnow()
-        newer = Order(
-            user_id=1,
-            account_id=10,
-            status=OrderStatus.paid,
-            duration=30,
-            total=0,
-            total_discount_amount=0,
-            created_at=now,
-        )
-        older = Order(
-            user_id=1,
-            account_id=10,
-            status=OrderStatus.paid,
-            duration=30,
-            total=0,
-            total_discount_amount=0,
-            created_at=now - datetime.timedelta(days=1),
-        )
-        self.db.add_all([newer, older])
+    def test_get_reserved_order_finds_only_the_paid_one(self):
+        done = Order(user_id=1, account_id=10, status=OrderStatus.completed)
+        reserve = self.paid_order(self.db.get(Account, 10))
+        self.db.add(done)
         self.db.commit()
 
-        self.assertEqual(service.get_reserved_order(self.db, 10).id, older.id)
-        self.assertEqual(
-            service.get_reserved_order(self.db, 10, exclude_order_id=older.id).id,
-            newer.id,
+        self.assertEqual(service.get_reserved_order(self.db, 10).id, reserve.id)
+        self.assertIsNone(
+            service.get_reserved_order(self.db, 10, exclude_order_id=reserve.id)
         )
         self.assertIsNone(service.get_reserved_order(self.db, 0))
 
