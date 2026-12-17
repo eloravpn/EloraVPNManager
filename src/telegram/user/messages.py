@@ -48,7 +48,7 @@ MY_ACCOUNT_MESSAGE = """
 """
 
 RESERVED_SERVICE_DETAIL = (
-    """<b>{name}</b> | مدت: {duration} روز | حجم: {traffic} | تاریخ خرید: {date}"""
+    """{name} | مدت: {duration} روز | حجم: {traffic} | تاریخ خرید: {date}"""
 )
 
 NO_RESERVED_SERVICE = """

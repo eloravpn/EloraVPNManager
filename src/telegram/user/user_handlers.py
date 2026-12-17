@@ -789,7 +789,7 @@ def account_detail(call: types.CallbackQuery):
         reserved_service_detail = html.escape(str(account.service_title or ""))
         db_service = (
             utils.get_service(service_id=db_order.service_id)
-            if db_order.service_id > 0
+            if (db_order.service_id or 0) > 0
             else None
         )
         if db_service:
@@ -805,8 +805,8 @@ def account_detail(call: types.CallbackQuery):
             message_id=call.message.message_id,
             text=messages.MY_ACCOUNT_MESSAGE.format(
                 captions.ENABLE if account.enable else captions.DISABLE,
-                account.email,
-                account.service_title,
+                html.escape(str(account.email)),
+                html.escape(str(account.service_title)),
                 html.escape(str(account.user_title)),
                 reserved_service_detail,
                 expired_at,
