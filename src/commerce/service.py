@@ -19,6 +19,7 @@ from src.commerce.exc import (
     OrderStatusConflictError,
     AccountOwnershipError,
     PriceChangedError,
+    ReserveAlreadyExistsError,
 )
 from src.commerce.models import Transaction, Order, Payment, Service, PaymentAccount
 from src.commerce.schemas import (
@@ -593,6 +594,21 @@ def get_order(db: Session, order_id: int):
     return db.query(Order).filter(Order.id == order_id).first()
 
 
+def get_reserved_order(
+    db: Session, account_id: int, exclude_order_id: Optional[int] = None
+) -> Optional[Order]:
+    """The oldest paid order of the account (its reserve), if any."""
+    if not account_id:
+        return None
+
+    query = db.query(Order).filter(
+        Order.account_id == account_id, Order.status == OrderStatus.paid
+    )
+    if exclude_order_id:
+        query = query.filter(Order.id != exclude_order_id)
+    return query.order_by(Order.created_at, Order.id).first()
+
+
 def _process_order(
     db: Session,
     db_order: Order,
@@ -700,6 +716,11 @@ def _validate_order(
     if (db_order.status == OrderStatus.paid and modify is None) or (
         modify and modify.status == OrderStatus.paid
     ):
+        if account_id:
+            existing = get_reserved_order(db, account_id, exclude_order_id=db_order.id)
+            if existing:
+                raise ReserveAlreadyExistsError(existing.id)
+
         total = db_order.total - db_order.total_discount_amount
 
         if (
@@ -748,7 +769,9 @@ def create_payment(
     db_payment = Payment(
         user_id=db_user.id,
         order_id=None if db_order is None else db_order.id,
-        payment_account_id=None if db_payment_account is None else db_payment_account.id,
+        payment_account_id=(
+            None if db_payment_account is None else db_payment_account.id
+        ),
         paid_at=payment.paid_at,
         verify=payment.verify,
         status=payment.status,
