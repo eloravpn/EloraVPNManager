@@ -139,6 +139,23 @@ const AddEdit = (props) => {
       });
   };
 
+  const handleCancelPaid = () => {
+    // a stuck reserve: the customer gets back what they paid
+    if (!window.confirm('Cancel this paid order and refund the customer?')) return;
+    setPostDataLoading(true);
+    HttpService()
+      .post(`${api.orders}/${initial?.id}/cancel`)
+      .then((res) => {
+        Http.success(res);
+        refrence.current.changeStatus();
+        editRow(res.data);
+      })
+      .catch((err) => Http.error(err))
+      .finally(() => {
+        setPostDataLoading(false);
+      });
+  };
+
   const handleBlurUserId = async (user) => {
     setBalance(user?.balance);
     setAccounts(user?.accounts);
@@ -501,6 +518,16 @@ const AddEdit = (props) => {
               >
                 Submit
               </Button>
+              {initial?.id && initial?.status === 'PAID' && (
+                <Button
+                  variant={'outlined'}
+                  color="warning"
+                  isLoading={postDataLoading}
+                  onClick={handleCancelPaid}
+                >
+                  Cancel order and refund
+                </Button>
+              )}
               <Button
                 variant={'outlined'}
                 color="error"

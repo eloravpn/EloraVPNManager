@@ -17,8 +17,8 @@ from src.commerce.exc import (
     NoEnoughBalanceError,
     AccountOwnershipError,
     PriceChangedError,
+    ReserveAlreadyExistsError,
 )
-from src.commerce.schemas import OrderStatus
 from src.telegram import bot, utils
 from src.telegram.user import captions, discount_messages, messages, purchase
 from src.telegram.user.keyboard import BotUserKeyboard
@@ -453,6 +453,14 @@ def recharge_service_1(call: types.CallbackQuery):
         return
     account_id = account.id
 
+    if utils.get_reserved_order(account_id) is not None:
+        bot.answer_callback_query(
+            callback_query_id=call.id,
+            text=messages.RESERVE_ALREADY_EXISTS,
+            show_alert=True,
+        )
+        return
+
     service_detail = html.escape(utils.service_detail(account))
 
     available_services = utils.get_available_service()
@@ -610,6 +618,13 @@ def buy_service_step_2(call: types.CallbackQuery):
             text=messages.NEW_ORDER_MAX_OPEN_ORDERS.format(total="1"),
             parse_mode="html",
         )
+    except ReserveAlreadyExistsError:
+        bot.edit_message_text(
+            message_id=call.message.message_id,
+            chat_id=call.message.chat.id,
+            text=messages.RESERVE_ALREADY_EXISTS,
+            parse_mode="html",
+        )
     except PriceChangedError:
         # the code ended or the price rose: show what it costs now, never charge more
         text, keyboard = purchase.confirmation(
@@ -764,28 +779,34 @@ def account_detail(call: types.CallbackQuery):
         else utils.get_jalali_date(account.expired_at.timestamp())
     )
 
-    db_orders = utils.get_orders(
-        account_id=account.id, status=OrderStatus.paid, return_with_count=False
-    )
+    db_order = utils.get_reserved_order(account.id)
 
     reserved_service_detail = messages.NO_RESERVED_SERVICE
-    has_reserved_service = False
+    has_reserved_service = db_order is not None
 
-    if db_orders is not None and len(db_orders) > 0:
-        has_reserved_service = True
-        db_order = db_orders[0]
-        if db_order.service_id > 0:
-            db_service = utils.get_service(service_id=db_order.service_id)
-            if db_service:
-                reserved_service_detail = db_service.name
+    if db_order is not None:
+        # the plain account label when the plan is gone or was never recorded
+        reserved_service_detail = html.escape(str(account.service_title or ""))
+        db_service = (
+            utils.get_service(service_id=db_order.service_id)
+            if (db_order.service_id or 0) > 0
+            else None
+        )
+        if db_service:
+            reserved_service_detail = messages.RESERVED_SERVICE_DETAIL.format(
+                name=html.escape(db_service.name),
+                duration=db_order.duration,
+                traffic=utils.get_readable_size(db_order.data_limit or 0),
+                date=utils.get_jalali_date(db_order.created_at.timestamp()),
+            )
 
     try:
         bot.edit_message_text(
             message_id=call.message.message_id,
             text=messages.MY_ACCOUNT_MESSAGE.format(
                 captions.ENABLE if account.enable else captions.DISABLE,
-                account.email,
-                account.service_title,
+                html.escape(str(account.email)),
+                html.escape(str(account.service_title)),
                 html.escape(str(account.user_title)),
                 reserved_service_detail,
                 expired_at,

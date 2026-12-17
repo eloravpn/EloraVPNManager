@@ -12,6 +12,10 @@ ORDER_PAID_DESCRIPTION = """
 ✳️ از طریق سفارش شناسه <code>{id}</code>
 """
 
+ORDER_CANCELED_REFUND_DESCRIPTION = """
+↩️ بازگشت وجه سفارش شناسه <code>{id}</code>
+"""
+
 REFERRAL_BONUS_DESCRIPTION = """
 🎁 هدیه دعوت از کاربر {full_name} برای پیوستن به جمع ما.
 

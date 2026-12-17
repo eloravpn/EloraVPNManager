@@ -4,10 +4,12 @@ from enum import Enum
 from typing import List, Tuple, Optional
 
 from sqlalchemy import or_, String, cast, and_, func, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import src.users.service as user_service
 from src import messages
+from src.logger import logger
 from src.accounts.models import Account
 from src.commerce.exc import (
     MaxOpenOrderError,
@@ -19,6 +21,7 @@ from src.commerce.exc import (
     OrderStatusConflictError,
     AccountOwnershipError,
     PriceChangedError,
+    ReserveAlreadyExistsError,
 )
 from src.commerce.models import Transaction, Order, Payment, Service, PaymentAccount
 from src.commerce.schemas import (
@@ -461,6 +464,9 @@ def create_order(
             db_service=db_service,
             require_funds=not order.is_debt,
         )
+    except IntegrityError as error:
+        db.rollback()
+        _raise_reserve_conflict(error)
     except Exception:
         db.rollback()
         raise
@@ -503,6 +509,61 @@ def update_order(db: Session, db_order: Order, modify: OrderModify):
             db_service=db_service,
             require_funds=True,
         )
+    except IntegrityError as error:
+        db.rollback()
+        _raise_reserve_conflict(error)
+    except Exception:
+        db.rollback()
+        raise
+    _refresh_committed(db, db_order)
+
+    return db_order
+
+
+def cancel_paid_order(db: Session, db_order: Order, admin: str = "") -> Order:
+    """Cancel a paid order and give back what the customer paid, in one commit."""
+    if db_order.status != OrderStatus.paid:
+        raise OrderStatusConflictError
+
+    # claim the status first, so two requests (or the job) cannot both win
+    claimed = db.execute(
+        update(Order)
+        .where(Order.id == db_order.id, Order.status == OrderStatus.paid)
+        .values(status=OrderStatus.canceled)
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    if claimed != 1:
+        db.rollback()
+        raise OrderStatusConflictError
+
+    db_order.status = OrderStatus.canceled
+    # never more than was really taken (the charge may have been removed)
+    debited = -(
+        db.query(func.coalesce(func.sum(Transaction.amount), 0))
+        .filter(Transaction.order_id == db_order.id, Transaction.amount < 0)
+        .scalar()
+    )
+    refund = min((db_order.total or 0) - (db_order.total_discount_amount or 0), debited)
+    logger.info(
+        f"Order {db_order.id} canceled by {admin or 'unknown'}, refund {refund}"
+    )
+    try:
+        if refund > 0:
+            create_transaction(
+                db,
+                db_user=user_service.get_user(db, db_order.user_id),
+                db_order=db_order,
+                transaction=TransactionCreate(
+                    user_id=db_order.user_id,
+                    description=messages.ORDER_CANCELED_REFUND_DESCRIPTION.format(
+                        id=db_order.id
+                    ),
+                    amount=refund,
+                    type=TransactionType.order,
+                ),
+            )
+        else:
+            db.commit()
     except Exception:
         db.rollback()
         raise
@@ -591,6 +652,37 @@ def get_orders(
 
 def get_order(db: Session, order_id: int):
     return db.query(Order).filter(Order.id == order_id).first()
+
+
+RESERVE_INDEX = "uq_order_account_paid"
+
+
+def _raise_reserve_conflict(error: IntegrityError):
+    """Turn the paid-order-per-account index firing into the same refusal as the check."""
+    # PostgreSQL drivers name the constraint; SQLite only names the column
+    name = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+    if (
+        name == RESERVE_INDEX
+        or RESERVE_INDEX in str(error)
+        or "order.account_id" in str(error)
+    ):
+        raise ReserveAlreadyExistsError(0) from error
+    raise error
+
+
+def get_reserved_order(
+    db: Session, account_id: int, exclude_order_id: Optional[int] = None
+) -> Optional[Order]:
+    """The oldest paid order of the account (its reserve), if any."""
+    if not account_id:
+        return None
+
+    query = db.query(Order).filter(
+        Order.account_id == account_id, Order.status == OrderStatus.paid
+    )
+    if exclude_order_id:
+        query = query.filter(Order.id != exclude_order_id)
+    return query.order_by(Order.created_at, Order.id).first()
 
 
 def _process_order(
@@ -700,6 +792,11 @@ def _validate_order(
     if (db_order.status == OrderStatus.paid and modify is None) or (
         modify and modify.status == OrderStatus.paid
     ):
+        if account_id:
+            existing = get_reserved_order(db, account_id, exclude_order_id=db_order.id)
+            if existing:
+                raise ReserveAlreadyExistsError(existing.id)
+
         total = db_order.total - db_order.total_discount_amount
 
         if (
@@ -748,7 +845,9 @@ def create_payment(
     db_payment = Payment(
         user_id=db_user.id,
         order_id=None if db_order is None else db_order.id,
-        payment_account_id=None if db_payment_account is None else db_payment_account.id,
+        payment_account_id=(
+            None if db_payment_account is None else db_payment_account.id
+        ),
         paid_at=payment.paid_at,
         verify=payment.verify,
         status=payment.status,
@@ -889,6 +988,9 @@ def create_payment_with_order(
                 raise NoEnoughBalanceError(total=sub_total)
 
         db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        _raise_reserve_conflict(error)
     except Exception:
         db.rollback()
         raise

@@ -99,6 +99,19 @@ class AccountOwnershipError(EloraApplicationError, Exception):
         super().__init__(self._message)
 
 
+class ReserveAlreadyExistsError(EloraApplicationError, Exception):
+    """The account already holds a paid order (its reserve)
+
+    Attributes:
+        order_id -- the existing reserve order
+    """
+
+    def __init__(self, order_id: int = 0):
+        self.order_id = order_id
+        self._message = "This account already has a reserved order"
+        super().__init__(self._message)
+
+
 class PriceChangedError(EloraApplicationError, Exception):
     """The price to pay is higher than the one the customer confirmed
 

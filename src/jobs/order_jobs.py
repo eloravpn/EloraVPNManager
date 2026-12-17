@@ -60,6 +60,11 @@ def process_paid_orders():
                 logger.info(f"Process order with id: {db_order.id}")
                 if db_order.service_id:
 
+                    # an admin may have canceled it since the list was read
+                    db.refresh(db_order)
+                    if db_order.status != OrderStatus.paid:
+                        continue
+
                     db_service = db_order.service
                     db_account = db_order.account
                     db_user = db_order.user

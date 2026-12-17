@@ -108,7 +108,7 @@ class BotAccessTest(unittest.TestCase):
                 self.assert_nothing_sent()
 
     def test_owner_sees_the_account_with_an_escaped_title(self):
-        with patch.object(utils, "get_orders", return_value=[]):
+        with patch.object(utils, "get_reserved_order", return_value=None):
             self.user.account_detail(self.call("account_detail:10"))
         text = self.bot.edit_message_text.call_args.kwargs["text"]
         self.assertIn("00000000-0000-4000-8000-000000000001", text)
