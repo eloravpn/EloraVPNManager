@@ -118,6 +118,28 @@ def modify_order(
     return db_order
 
 
+@order_router.post(
+    "/orders/{order_id}/cancel", tags=["Order"], response_model=OrderResponse
+)
+def cancel_paid_order(
+    order_id: int,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    """Cancel a paid order that cannot be processed and refund the customer."""
+    db_order = commerce_service.get_order(db, order_id=order_id)
+
+    if not db_order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    try:
+        return commerce_service.cancel_paid_order(
+            db=db, db_order=db_order, admin=admin.username
+        )
+    except EloraApplicationError as error:
+        raise HTTPException(status_code=409, detail=error.message())
+
+
 @order_router.get("/orders/{order_id}", tags=["Order"], response_model=OrderResponse)
 def get_order(
     order_id: int,

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 import src.users.service as user_service
 from src import messages
+from src.logger import logger
 from src.accounts.models import Account
 from src.commerce.exc import (
     MaxOpenOrderError,
@@ -519,6 +520,58 @@ def update_order(db: Session, db_order: Order, modify: OrderModify):
     return db_order
 
 
+def cancel_paid_order(db: Session, db_order: Order, admin: str = "") -> Order:
+    """Cancel a paid order and give back what the customer paid, in one commit."""
+    if db_order.status != OrderStatus.paid:
+        raise OrderStatusConflictError
+
+    # claim the status first, so two requests (or the job) cannot both win
+    claimed = db.execute(
+        update(Order)
+        .where(Order.id == db_order.id, Order.status == OrderStatus.paid)
+        .values(status=OrderStatus.canceled)
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    if claimed != 1:
+        db.rollback()
+        raise OrderStatusConflictError
+
+    db_order.status = OrderStatus.canceled
+    # never more than was really taken (the charge may have been removed)
+    debited = -(
+        db.query(func.coalesce(func.sum(Transaction.amount), 0))
+        .filter(Transaction.order_id == db_order.id, Transaction.amount < 0)
+        .scalar()
+    )
+    refund = min((db_order.total or 0) - (db_order.total_discount_amount or 0), debited)
+    logger.info(
+        f"Order {db_order.id} canceled by {admin or 'unknown'}, refund {refund}"
+    )
+    try:
+        if refund > 0:
+            create_transaction(
+                db,
+                db_user=user_service.get_user(db, db_order.user_id),
+                db_order=db_order,
+                transaction=TransactionCreate(
+                    user_id=db_order.user_id,
+                    description=messages.ORDER_CANCELED_REFUND_DESCRIPTION.format(
+                        id=db_order.id
+                    ),
+                    amount=refund,
+                    type=TransactionType.order,
+                ),
+            )
+        else:
+            db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    _refresh_committed(db, db_order)
+
+    return db_order
+
+
 def update_order_status(
     db: Session,
     db_order: Order,
@@ -601,9 +654,18 @@ def get_order(db: Session, order_id: int):
     return db.query(Order).filter(Order.id == order_id).first()
 
 
+RESERVE_INDEX = "uq_order_account_paid"
+
+
 def _raise_reserve_conflict(error: IntegrityError):
     """Turn the paid-order-per-account index firing into the same refusal as the check."""
-    if "uq_order_account_paid" in str(error) or "order.account_id" in str(error):
+    # PostgreSQL drivers name the constraint; SQLite only names the column
+    name = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+    if (
+        name == RESERVE_INDEX
+        or RESERVE_INDEX in str(error)
+        or "order.account_id" in str(error)
+    ):
         raise ReserveAlreadyExistsError(0) from error
     raise error
 
