@@ -119,6 +119,40 @@ class AccountPageReserveTest(ReserveBotCase):
         self.assertIn(messages.NO_RESERVED_SERVICE, text)
 
 
+class SecondReserveTest(ReserveBotCase):
+    def test_second_reserve_tap_shows_refusal(self):
+        plan = self.make_plan("plan", duration=30)
+        self.db.commit()
+        call = self.call(f"buy_service_step_2:{plan.id}:{self.account.id}")
+
+        with patch.object(
+            utils,
+            "add_or_get_user",
+            return_value=SimpleNamespace(balance_readable="1,000", id=self.customer.id),
+        ), patch.object(
+            utils,
+            "place_paid_order_once",
+            side_effect=ReserveAlreadyExistsError(1),
+        ):
+            self.user.buy_service_step_2(call)
+
+        edit = self.bot.edit_message_text.call_args.kwargs
+        self.assertEqual(edit["text"], messages.RESERVE_ALREADY_EXISTS)
+        self.assertEqual(self.db.query(Order).count(), 0)
+
+    def test_recharge_step_1_blocks_when_reserve_exists(self):
+        plan = self.make_plan("plan", duration=30)
+        self.make_paid_order(self.account, plan, datetime.utcnow())
+        self.db.commit()
+
+        self.user.recharge_service_1(self.call(f"recharge_service_1:{self.account.id}"))
+
+        answer = self.bot.answer_callback_query.call_args.kwargs
+        self.assertEqual(answer["text"], messages.RESERVE_ALREADY_EXISTS)
+        self.assertTrue(answer["show_alert"])
+        self.bot.reply_to.assert_not_called()
+
+
 if __name__ == "__main__":
     import unittest
 

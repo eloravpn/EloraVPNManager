@@ -17,6 +17,7 @@ from src.commerce.exc import (
     NoEnoughBalanceError,
     AccountOwnershipError,
     PriceChangedError,
+    ReserveAlreadyExistsError,
 )
 from src.telegram import bot, utils
 from src.telegram.user import captions, discount_messages, messages, purchase
@@ -452,6 +453,14 @@ def recharge_service_1(call: types.CallbackQuery):
         return
     account_id = account.id
 
+    if utils.get_reserved_order(account_id) is not None:
+        bot.answer_callback_query(
+            callback_query_id=call.id,
+            text=messages.RESERVE_ALREADY_EXISTS,
+            show_alert=True,
+        )
+        return
+
     service_detail = html.escape(utils.service_detail(account))
 
     available_services = utils.get_available_service()
@@ -607,6 +616,13 @@ def buy_service_step_2(call: types.CallbackQuery):
             message_id=call.message.message_id,
             chat_id=call.message.chat.id,
             text=messages.NEW_ORDER_MAX_OPEN_ORDERS.format(total="1"),
+            parse_mode="html",
+        )
+    except ReserveAlreadyExistsError:
+        bot.edit_message_text(
+            message_id=call.message.message_id,
+            chat_id=call.message.chat.id,
+            text=messages.RESERVE_ALREADY_EXISTS,
             parse_mode="html",
         )
     except PriceChangedError:
