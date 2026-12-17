@@ -4,7 +4,6 @@ from telebot import types  # noqa
 
 from src import config
 from src.accounts.models import Account
-from src.commerce.schemas import OrderStatus
 from src.telegram import utils
 from src.telegram.user import captions, discount_messages
 
@@ -95,11 +94,7 @@ class BotUserKeyboard:
 
         for account in accounts:
 
-            db_orders = utils.get_orders(
-                account_id=account.id, status=OrderStatus.paid, return_with_count=False
-            )
-
-            if db_orders is not None and len(db_orders) > 0:
+            if utils.get_reserved_order(account.id) is not None:
                 continue
 
             service_name = utils.service_detail(account)
@@ -249,5 +244,3 @@ class BotUserKeyboard:
         )
 
         return keyboard
-
-

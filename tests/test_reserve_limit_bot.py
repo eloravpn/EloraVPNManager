@@ -1,0 +1,125 @@
+"""Bot side of the one-reserve rule: the account page and the purchase messages."""
+
+import contextlib
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from src.accounts.models import Account
+from src.commerce.exc import ReserveAlreadyExistsError
+from src.commerce.models import Order, Service
+from src.commerce.schemas import OrderStatus
+from src.telegram import utils
+from src.telegram.user import messages
+from tests.discount_db import DiscountTestCase, NOW
+from tests.test_discount_bot import load_handlers
+
+
+class ReserveBotCase(DiscountTestCase):
+    def setUp(self):
+        super().setUp()
+        self.bot, _, modules = load_handlers()
+        self.user = modules[2]  # user_handlers: the account page and purchases
+        for target in (utils,):
+            patcher = patch.object(
+                target, "GetDB", lambda: contextlib.nullcontext(self.db)
+            )
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = patch.object(utils, "bot", self.bot)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        self.customer = self.make_user(balance=1_000_000)
+        self.chat = self.customer.telegram_chat_id
+        self.account = self.make_account(service_title="current-plan")
+        self.db.commit()
+
+    def make_account(self, service_title="plan", email="acc@x"):
+        account = Account(
+            user_id=self.customer.id,
+            host_zone_id=1,
+            uuid=f"00000000-0000-4000-8000-{self._seq:012d}",
+            email=email,
+            service_title=service_title,
+            user_title="customer",
+            enable=True,
+            used_traffic=0,
+            data_limit=10 * 1024**3,
+            created_at=NOW,
+            modified_at=NOW,
+        )
+        self.db.add(account)
+        self.db.flush()
+        return account
+
+    def make_plan(self, name, duration):
+        service = Service(
+            name=name, duration=duration, data_limit=5 * 1024**3, price=0, enable=True
+        )
+        self.db.add(service)
+        self.db.flush()
+        return service
+
+    def make_paid_order(self, account, service, created_at):
+        order = Order(
+            user_id=self.customer.id,
+            host_zone_id=1,
+            account_id=account.id,
+            service_id=None if service is None else service.id,
+            status=OrderStatus.paid,
+            duration=30 if service is None else service.duration,
+            data_limit=5 * 1024**3,
+            total=0,
+            total_discount_amount=0,
+            created_at=created_at,
+            modified_at=created_at,
+        )
+        self.db.add(order)
+        self.db.flush()
+        return order
+
+    def call(self, data):
+        return SimpleNamespace(
+            id="c",
+            data=data,
+            from_user=SimpleNamespace(id=self.chat, username="u"),
+            message=SimpleNamespace(
+                id=1,
+                message_id=7,
+                chat=SimpleNamespace(id=self.chat),
+                content_type="text",
+            ),
+        )
+
+    def open_account_page(self, account):
+        self.user.account_detail(self.call(f"account_detail:{account.id}"))
+        return self.bot.edit_message_text.call_args.kwargs
+
+
+class AccountPageReserveTest(ReserveBotCase):
+    def test_account_detail_shows_oldest_reserve(self):
+        old_plan = self.make_plan("old-plan-name", duration=30)
+        new_plan = self.make_plan("new-plan-name", duration=90)
+        now = datetime.utcnow()
+        # two paid orders from before the one-reserve rule: the older one is the reserve
+        self.make_paid_order(self.account, new_plan, now)
+        self.make_paid_order(self.account, old_plan, now - timedelta(days=3))
+        self.db.commit()
+
+        text = self.open_account_page(self.account)["text"]
+
+        self.assertIn("old-plan-name", text)
+        self.assertIn("30", text)
+        self.assertNotIn("new-plan-name", text)
+
+    def test_account_detail_without_reserve_shows_prompt(self):
+        text = self.open_account_page(self.account)["text"]
+
+        self.assertIn(messages.NO_RESERVED_SERVICE, text)
+
+
+if __name__ == "__main__":
+    import unittest
+
+    unittest.main()

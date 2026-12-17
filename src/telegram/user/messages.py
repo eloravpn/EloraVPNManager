@@ -47,6 +47,10 @@ MY_ACCOUNT_MESSAGE = """
  <code>{}/{}</code>
 """
 
+RESERVED_SERVICE_DETAIL = (
+    """<b>{name}</b> | مدت: {duration} روز | حجم: {traffic} | تاریخ خرید: {date}"""
+)
+
 NO_RESERVED_SERVICE = """
 ⚠️  بسته رزرو برای این سرویس خریداری نشده است، جهت جلوگیری از قطعی یک بسته رزرو برای این سرویس خریداری نمایید.
 """

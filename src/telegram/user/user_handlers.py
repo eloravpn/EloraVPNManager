@@ -18,7 +18,6 @@ from src.commerce.exc import (
     AccountOwnershipError,
     PriceChangedError,
 )
-from src.commerce.schemas import OrderStatus
 from src.telegram import bot, utils
 from src.telegram.user import captions, discount_messages, messages, purchase
 from src.telegram.user.keyboard import BotUserKeyboard
@@ -764,20 +763,26 @@ def account_detail(call: types.CallbackQuery):
         else utils.get_jalali_date(account.expired_at.timestamp())
     )
 
-    db_orders = utils.get_orders(
-        account_id=account.id, status=OrderStatus.paid, return_with_count=False
-    )
+    db_order = utils.get_reserved_order(account.id)
 
     reserved_service_detail = messages.NO_RESERVED_SERVICE
-    has_reserved_service = False
+    has_reserved_service = db_order is not None
 
-    if db_orders is not None and len(db_orders) > 0:
-        has_reserved_service = True
-        db_order = db_orders[0]
-        if db_order.service_id > 0:
-            db_service = utils.get_service(service_id=db_order.service_id)
-            if db_service:
-                reserved_service_detail = db_service.name
+    if db_order is not None:
+        # the plain account label when the plan is gone or was never recorded
+        reserved_service_detail = html.escape(str(account.service_title or ""))
+        db_service = (
+            utils.get_service(service_id=db_order.service_id)
+            if db_order.service_id > 0
+            else None
+        )
+        if db_service:
+            reserved_service_detail = messages.RESERVED_SERVICE_DETAIL.format(
+                name=html.escape(db_service.name),
+                duration=db_order.duration,
+                traffic=utils.get_readable_size(db_order.data_limit or 0),
+                date=utils.get_jalali_date(db_order.created_at.timestamp()),
+            )
 
     try:
         bot.edit_message_text(

@@ -481,6 +481,11 @@ def get_orders(
         )
 
 
+def get_reserved_order(account_id: int) -> Optional[Order]:
+    with GetDB() as db:
+        return commerce_service.get_reserved_order(db=db, account_id=account_id)
+
+
 def get_transaction_sum(
     delta: int = 0,
     type_: TransactionType = None,
