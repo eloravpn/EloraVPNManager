@@ -8,6 +8,7 @@ from typing import List, Optional
 import humanize as humanize
 import requests
 import pytz
+from sqlalchemy.exc import IntegrityError
 from persiantools.jdatetime import JalaliDateTime
 from telebot import types
 from telebot.apihelper import ApiException, ApiTelegramException
@@ -365,53 +366,70 @@ def get_user_referral_count(telegram_user) -> int:
 
 
 def add_or_get_user(telegram_user, referral_user: User = None) -> UserResponse:
+    # The chat ID is the only identity; usernames never match or merge rows.
     try:
+        referral_id = referral_user.id if referral_user else None
+        if referral_user:
+            logger.info(f"Referral User is 👤 {referral_user.full_name}")
+        tg_username = telegram_user.username or None  # NULL, not "", so no clash
+
         with GetDB() as db:
-            username = (
-                telegram_user.username if telegram_user.username else telegram_user.id
-            )
+            for attempt in (1, 2):
+                try:
+                    db_user = user_service.get_user_by_telegram_chat_id(
+                        db=db, telegram_chat_id=telegram_user.id
+                    )
+                    # Clear the old holder first; the commit below saves both.
+                    user_service.release_telegram_username(
+                        db, tg_username, keep_user_id=db_user.id if db_user else None
+                    )
+
+                    if not db_user:
+                        logger.info("Create telegram user for:" + str(telegram_user))
+                        user = UserCreate(
+                            username=user_service.pick_free_username(
+                                db, tg_username, telegram_user.id
+                            ),
+                            referral_user_id=referral_id,
+                            first_name=telegram_user.first_name,
+                            last_name=telegram_user.last_name,
+                            telegram_chat_id=telegram_user.id,
+                            telegram_username=tg_username,
+                            password=get_random_string(10),
+                            enable=True,
+                        )
+                        db_user = user_service.create_user(db=db, user=user)
+                        if referral_id:
+                            try:
+                                register_referral(db, referral_id, db_user.id)
+                            except Exception as error:
+                                db.rollback()
+                                logger.error(error)
+                    else:
+                        db_user = user_service.update_user_info(
+                            db=db,
+                            db_user=db_user,
+                            username=db_user.username,
+                            first_name=telegram_user.first_name,
+                            last_name=telegram_user.last_name,
+                            telegram_username=tg_username,
+                        )
+
+                        logger.info(
+                            f"Telegram user info updated for 👤 {db_user.full_name} ({db_user.telegram_username}/{db_user.telegram_chat_id})"
+                        )
+
+                    return UserResponse.from_orm(db_user)
+                except IntegrityError as error:
+                    # Lost a race (same insert or name): undo, read again, retry once.
+                    db.rollback()
+                    logger.warning(f"add_or_get_user attempt {attempt}: {error}")
+
             db_user = user_service.get_user_by_telegram_chat_id(
                 db=db, telegram_chat_id=telegram_user.id
             )
-
-            if referral_user:
-                logger.info(f"Referral User is 👤 {referral_user.full_name}")
-
-            if not db_user:
-                logger.info("Create telegram user for:" + str(telegram_user))
-
-                user = UserCreate(
-                    username=username,
-                    referral_user_id=referral_user.id if referral_user else None,
-                    first_name=telegram_user.first_name,
-                    last_name=telegram_user.last_name,
-                    telegram_chat_id=telegram_user.id,
-                    telegram_username=telegram_user.username,
-                    password=get_random_string(10),
-                    enable=True,
-                )
-                db_user = user_service.create_user(db=db, user=user)
-                if referral_user:
-                    try:
-                        register_referral(db, referral_user.id, db_user.id)
-                    except Exception as error:
-                        db.rollback()
-                        logger.error(error)
-            else:
-                db_user = user_service.update_user_info(
-                    db=db,
-                    db_user=db_user,
-                    username=db_user.username,
-                    first_name=telegram_user.first_name,
-                    last_name=telegram_user.last_name,
-                    telegram_username=telegram_user.username,
-                )
-
-                logger.info(
-                    f"Telegram user info updated for 👤 {db_user.full_name} ({db_user.telegram_username}/{db_user.telegram_chat_id})"
-                )
-
-            return UserResponse.from_orm(db_user)
+            if db_user:
+                return UserResponse.from_orm(db_user)
     except Exception as err:
         logger.error(err)
 
