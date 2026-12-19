@@ -26,6 +26,7 @@ from src.accounts.models import Account
 from src.accounts.schemas import (
     AccountUsedTrafficReportResponse,
 )
+from src.commerce.exc import AccountOwnershipError
 from src.commerce.models import Service, Order, PaymentAccount
 from src.commerce.schemas import (
     OrderCreate,
@@ -336,6 +337,8 @@ def _place(chat_id, account_id, service_id, code_id, channel_ok, shown) -> Order
 
         if account_id > 0:
             db_account = account_service.get_account(db, account_id=account_id)
+            if db_account is None:  # deleted since the confirmation: never buy a new one
+                raise AccountOwnershipError()
 
         order = OrderCreate(user_id=db_user.id, status=OrderStatus.paid)
 
