@@ -24,7 +24,7 @@ from src.commerce.exc import (
 from src.telegram import bot, utils
 from src.telegram.user import captions, discount_messages, messages, purchase
 from src.telegram.user.keyboard import BotUserKeyboard
-from src.topup import flow
+from src.topup import flow, resume
 from src.topup.messages import support_link
 from src.users.models import User
 
@@ -180,6 +180,14 @@ def _delete_old_message(call: types.CallbackQuery) -> None:
         logger.warning(error)
 
 
+def _button_ids(data: str):
+    """(service_id, account_id) from `name:<service>:<account>...`; button data can be forged."""
+    parts = data.split(":")
+    if len(parts) > 2 and all(p.isdecimal() and len(p) < 19 for p in parts[1:3]):
+        return int(parts[1]), int(parts[2])
+    return None
+
+
 def _purchase_failed(call: types.CallbackQuery) -> None:
     try:
         bot.edit_message_text(
@@ -266,21 +274,44 @@ def send_welcome(message: types.Message):
 #     bot.reply_to(message, message.text)
 
 
-@bot.message_handler(regexp=captions.HELP, is_subscribed_user=True)
-def help_command(message):
-    bot.reply_to(
-        message,
-        messages.USAGE_HELP_MESSAGE,
+def _help_message() -> dict:
+    return dict(
+        text=messages.USAGE_HELP_MESSAGE,
         reply_markup=BotUserKeyboard.help_links(),
         parse_mode="html",
     )
+
+
+@bot.message_handler(regexp=captions.HELP, is_subscribed_user=True)
+def help_command(message):
+    bot.reply_to(message, **_help_message())
+
+
+# other messages (reminders, receipts) carry this button
+@bot.callback_query_handler(
+    func=lambda call: call.data.split(":")[0] == "help_links", is_subscribed_user=True
+)
+def help_links(call: types.CallbackQuery):
+    bot.send_message(call.from_user.id, **_help_message())
+    bot.answer_callback_query(callback_query_id=call.id)
 
 
 @bot.message_handler(
     regexp=f"{captions.PRICE_LIST}|{captions.OLD_PRICE_LIST}", is_subscribed_user=True
 )
 def price_list(message):
-    bot.reply_to(message, messages.PRICE_LIST, parse_mode="html")
+    services = utils.get_available_service()
+    if not services:
+        bot.reply_to(message, messages.NO_SERVICE_FOR_SALE)
+        return
+    pages = purchase.price_list_pages(services)
+    for number, page in enumerate(pages, 1):
+        bot.send_message(
+            message.chat.id,
+            page,
+            reply_markup=_buy_button() if number == len(pages) else None,
+            parse_mode="html",
+        )
 
 
 @bot.message_handler(regexp=captions.MY_PROFILE, is_subscribed_user=True)
@@ -607,16 +638,13 @@ def recharge_service(call: types.CallbackQuery):
     is_subscribed_user=True,
 )
 def buy_service_step_1(call: types.CallbackQuery):
-    service_id = call.data.split(":")[1]
+    ids = _button_ids(call.data)
+    service = utils.get_service(service_id=ids[0]) if ids else None
 
-    account_id = call.data.split(":")[2]
-
-    service = utils.get_service(service_id=int(service_id))
-
-    if service and service.enable:
-        text, keyboard = purchase.confirmation(
-            call.from_user.id, service, int(account_id)
-        )
+    if not ids:
+        bot.send_message(call.from_user.id, discount_messages.ACCOUNT_REFUSED)
+    elif service and service.enable:
+        text, keyboard = purchase.confirmation(call.from_user.id, service, ids[1])
         try:
             utils.edit_or_send(
                 call, text=text, reply_markup=keyboard, parse_mode="html"
@@ -637,9 +665,13 @@ def buy_service_step_1(call: types.CallbackQuery):
 def buy_service_step_2(call: types.CallbackQuery):
     telegram_user = call.from_user
 
+    ids = _button_ids(call.data)
+    if not ids:
+        bot.send_message(telegram_user.id, discount_messages.ACCOUNT_REFUSED)
+        bot.answer_callback_query(callback_query_id=call.id)
+        return
     parts = call.data.split(":")
-    service_id = parts[1]
-    account_id = parts[2]
+    service_id, account_id = ids
     # the amount the customer saw; old buttons have none and never use a code
     shown = int(parts[3]) if len(parts) > 3 and parts[3].isdecimal() else None
 
@@ -744,19 +776,31 @@ def buy_service_step_2(call: types.CallbackQuery):
         except ApiTelegramException as error:
             if "message is not modified" not in str(error):
                 raise
-    except NoEnoughBalanceError as error:
-        balance = user.balance_readable if user.balance_readable else 0
-        text = (
-            purchase.shortfall_text(telegram_user.id, service)
-            if shown is not None
-            else None
-        ) or messages.NEW_ORDER_NO_ENOUGH_BALANCE.format(balance=balance)
-        bot.edit_message_text(
-            message_id=call.message.message_id,
-            chat_id=call.message.chat.id,
-            text=text,
-            parse_mode="html",
+    except NoEnoughBalanceError:
+        # the quote and balance are read again: the button's numbers may be old
+        text = purchase.shortfall_text(
+            telegram_user.id, service, with_code=shown is not None
         )
+        if text is None:  # the balance covers it now: ask again, never "missing 0"
+            text, keyboard = purchase.confirmation(
+                telegram_user.id,
+                service,
+                account_id,
+                note=discount_messages.BALANCE_CHANGED,
+            )
+        else:
+            keyboard = BotUserKeyboard.low_balance(
+                service.id,
+                account_id,
+                resume.START_PREFIX + f"{service.id}:{account_id}",
+            )
+        try:
+            utils.edit_or_send(
+                call, text=text, reply_markup=keyboard, parse_mode="html"
+            )
+        except ApiTelegramException as error:
+            if "message is not modified" not in str(error):
+                raise
     except Exception:
         # may come after the debit: the button stays used, and the customer is told to check
         logger.exception(f"Purchase failed for user {telegram_user.id}")

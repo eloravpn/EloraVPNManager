@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Optional, Tuple
 
-from telebot.types import InlineKeyboardMarkup
+from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 import src.users.service as user_service
 from src.discount import service as discount_service
@@ -22,6 +22,7 @@ from src.telegram import utils
 from src.telegram.user import captions, discount_messages as dm
 from src.telegram.user import messages
 from src.telegram.user.keyboard import BotUserKeyboard
+from src.topup import resume
 
 STEP = "ENTER_DISCOUNT_CODE"
 CANCEL_WORDS = {"/cancel", "انصراف"}
@@ -40,6 +41,7 @@ MENU_CAPTIONS = {
     captions.OLD_PRICE_LIST,
     captions.OLD_SUPPORT,
 }
+PAGE_MAX = 3500  # Telegram refuses more than 4096
 _LINK = re.compile(r"^/start c_(\S+)$")
 
 
@@ -170,38 +172,84 @@ def _look(chat_id: int, service) -> SimpleNamespace:
     return found
 
 
+def _volume(service) -> str:
+    """Zero or NULL volume and device limit both mean no limit: the x-ui client gets
+    0 for totalGB and limitIp, and accounts with 0 are shown as unlimited."""
+    if service.data_limit:
+        return utils.get_readable_size_fa(service.data_limit)
+    return captions.UNLIMITED
+
+
+def _plan_lines(service) -> list:
+    return [
+        dm.LINE_DURATION.format(days=service.duration),
+        dm.LINE_VOLUME.format(volume=_volume(service)),
+        dm.LINE_DEVICES.format(devices=service.ip_limit or captions.UNLIMITED),
+    ]
+
+
+def _topup_token(service, account_id: int) -> str:
+    return f"{resume.START_PREFIX}{service.id}:{account_id}"
+
+
+def _refused() -> Tuple[str, InlineKeyboardMarkup]:
+    keyboard = InlineKeyboardMarkup()
+    keyboard.add(InlineKeyboardButton(text=captions.RETURN, callback_data="main_menu:"))
+    return dm.ACCOUNT_REFUSED, keyboard
+
+
 def confirmation(
     chat_id: int, service, account_id: int, note: str = ""
 ) -> Tuple[str, InlineKeyboardMarkup]:
+    # account_id comes from button data: name the service only if it is theirs
+    if account_id:
+        account = utils.get_own_account(SimpleNamespace(id=chat_id), account_id)
+        if account is None:
+            return _refused()
+        target = dm.LINE_RENEW.format(detail=html.escape(utils.service_detail(account)))
+    else:
+        target = dm.LINE_NEW
     look = _look(chat_id, service)
     join = None
-    if look.quote is not None:
-        quote = look.quote
-        lines = [dm.CONFIRM_TITLE.format(name=html.escape(service.name)), ""]
-        lines.append(dm.LINE_PRICE.format(amount=f"{quote.gross:,}"))
-        if quote.service_discount:
-            lines.append(
-                dm.LINE_SERVICE_DISCOUNT.format(amount=f"{quote.service_discount:,}")
-            )
+    quote = look.quote
+    lines = [dm.CONFIRM_TITLE.format(name=html.escape(service.name or ""))]
+    lines += _plan_lines(service) + [target, ""]
+    if quote is not None:
+        gross, service_discount, payable = (
+            quote.gross,
+            quote.service_discount,
+            quote.payable,
+        )
+    else:
+        gross, service_discount, payable = (
+            service.price or 0,
+            service.discount or 0,
+            look.base,
+        )
+    lines.append(dm.LINE_PRICE.format(amount=f"{gross:,}"))
+    if service_discount:
+        lines.append(dm.LINE_SERVICE_DISCOUNT.format(amount=f"{service_discount:,}"))
+    if quote is not None:
         lines.append(
             dm.LINE_CODE_DISCOUNT.format(
                 code=html.escape(look.code_text), amount=f"{quote.code_discount:,}"
             )
         )
-        lines.append(dm.LINE_PAYABLE.format(amount=f"{quote.payable:,}"))
-        lines += ["", dm.CONFIRM_FOOTER]
-        text, payable = "\n".join(lines), quote.payable
-    else:
-        text = messages.BUY_NEW_SERVICE_CONFIRMATION.format(
-            html.escape(service.name), service.price_readable
+    lines.append(dm.LINE_PAYABLE.format(amount=f"{payable:,}"))
+    lines.append(dm.LINE_BALANCE.format(balance=f"{look.balance:,}"))
+    need = payable - look.balance
+    short = payable > 0 and need > 0
+    lines += [
+        "",
+        dm.LINE_MISSING.format(need=f"{need:,}") if short else dm.CONFIRM_FOOTER,
+    ]
+    text = "\n".join(lines)
+    if quote is None and look.refused is not None:
+        text += "\n" + dm.NOT_APPLIED.format(
+            code=html.escape(look.code_text), reason=reason_text(look.refused)
         )
-        payable = look.base
-        if look.refused is not None:
-            text += "\n" + dm.NOT_APPLIED.format(
-                code=html.escape(look.code_text), reason=reason_text(look.refused)
-            )
-            if look.refused.reason.value == "channel_required":
-                join = look.offer.channel
+        if look.refused.reason.value == "channel_required":
+            join = look.offer.channel
     if note:
         text = note + "\n\n" + text
     keyboard = BotUserKeyboard.buy_service_step_1(
@@ -211,34 +259,61 @@ def confirmation(
         show_code=look.base > 0,
         has_code=look.code is not None,
         join_channel=join,
+        topup=_topup_token(service, account_id) if short else None,
     )
     return text, keyboard
 
 
-def shortfall_text(chat_id: int, service) -> Optional[str]:
-    """The not-enough-balance text for a working code, from a fresh quote.
+def shortfall_text(chat_id: int, service, with_code: bool = True) -> Optional[str]:
+    """The not-enough-balance text, from a fresh quote and balance.
 
-    None when no code applies: the caller shows today's message.
+    The code counts only when `with_code`: a button without an amount never uses
+    one. None when the balance now covers the price, so the caller shows the
+    confirmation again instead of a missing amount of 0.
     """
     look = _look(chat_id, service)
-    if look.quote is None:
+    quote = look.quote if with_code else None
+    payable = quote.payable if quote is not None else look.base
+    need = payable - look.balance
+    if need <= 0:
         return None
     lines = [
-        dm.NO_BALANCE_WITH_CODE.format(
-            code=html.escape(look.code_text),
-            payable=f"{look.quote.payable:,}",
-            need=f"{max(look.quote.payable - look.balance, 0):,}",
+        dm.NO_BALANCE.format(
+            name=html.escape(service.name or ""),
+            payable=f"{payable:,}",
+            balance=f"{look.balance:,}",
+            need=f"{need:,}",
         )
     ]
-    if look.offer.max_uses is not None:
-        lines.append(dm.LINE_LIMITED)
-    ends = [d for d in (look.offer.ends_at, look.expires_at) if d is not None]
-    if ends:
-        # database times are naive UTC
-        until = min(ends).replace(tzinfo=timezone.utc).timestamp()
-        lines.append(dm.LINE_UNTIL.format(until=utils.get_jalali_datetime(until)))
-    lines += ["", dm.LINE_BALANCE.format(balance=f"{look.balance:,}")]
+    if quote is not None:
+        lines += ["", dm.NO_BALANCE_CODE.format(code=html.escape(look.code_text))]
+        if look.offer.max_uses is not None:
+            lines.append(dm.LINE_LIMITED)
+        ends = [d for d in (look.offer.ends_at, look.expires_at) if d is not None]
+        if ends:
+            # database times are naive UTC
+            until = min(ends).replace(tzinfo=timezone.utc).timestamp()
+            lines.append(dm.LINE_UNTIL.format(until=utils.get_jalali_datetime(until)))
     return "\n".join(lines)
+
+
+def price_list_pages(services) -> list:
+    """The price list as HTML pages under Telegram's limit, cut between plans."""
+    pages, current = [], dm.PRICE_LIST_TITLE
+    for service in services:
+        item = dm.PRICE_LIST_ITEM.format(
+            name=html.escape(service.name or ""),
+            days=service.duration,
+            volume=_volume(service),
+            devices=service.ip_limit or captions.UNLIMITED,
+            price=service.price_readable,
+        )
+        if len(current) + len(item) + 2 > PAGE_MAX:
+            pages.append(current)
+            current = ""
+        current += ("\n\n" if current else "") + item
+    pages.append(current + "\n\n" + dm.PRICE_LIST_FOOTER)
+    return pages
 
 
 def saved_by_code(order_id: int) -> int:

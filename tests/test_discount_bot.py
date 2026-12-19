@@ -586,7 +586,8 @@ class PayTest(BotCase):
         self.press_buy(shown=None)
         text = self.edited()["text"]
         self.assertNotIn("SAVE20", text)
-        self.assertIn("1,000", text)  # today's message prints the balance
+        self.assertIn("100,000", text)  # the real balance, not the button's
+        self.assertIn("400,000", text)  # missing: the full price, no code
 
     def test_not_enough_balance_without_a_code_keeps_todays_message(self):
         self.customer.balance = 100_000
