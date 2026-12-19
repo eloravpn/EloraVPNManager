@@ -312,7 +312,12 @@ class MenuTrapTest(BotCase):
 
     def test_cancel_and_amount_still_work(self):
         self.start_step("ENTER_AMOUNT")
-        self.send("500000")
+        with patch.object(
+            utils,
+            "get_available_payment_accounts",
+            lambda user_id: [self.db.get(PaymentAccount, 5)],
+        ):  # the amount step re-reads the account
+            self.send("500000")
         self.assertEqual(self.step(), "UPLOAD_RECEIPT")
         self.send("انصراف")
         self.assertEqual(self.texts()[-1], topup_messages.CANCELLED)
@@ -335,7 +340,9 @@ class MenuTrapTest(BotCase):
                 rename.assert_called_once_with(account_id="3", title="12345")
                 self.assertIsNone(self.step())
                 self.assertEqual(self.payments(), [])
-                self.assertNotIn(topup_messages.ASK_RECEIPT, self.texts())
+                self.assertNotIn(
+                    topup_messages.AMOUNT_ACCEPTED.split("{")[0], "".join(self.texts())
+                )
                 self.assertNotIn(
                     user_messages.FALLBACK_MESSAGE.split("{")[0].strip(),
                     "".join(self.texts()),

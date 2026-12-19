@@ -14,7 +14,7 @@ class FlowState(Base):
 
     __tablename__ = "flow_state"
     chat_id = Column(BigInteger, primary_key=True)
-    role = Column(String(8), primary_key=True)  # "customer" | "admin"
+    role = Column(String(8), primary_key=True)  # "customer" | "admin" | "resume"
     step = Column(String(32), nullable=False)
     payload = Column(JSON, nullable=False, default=dict)
     expires_at = Column(DateTime, nullable=False)
@@ -23,9 +23,13 @@ class FlowState(Base):
 TTL = timedelta(minutes=15)
 # The customer may transfer the money before sending the receipt, so that step lasts longer.
 RECEIPT_TTL = timedelta(hours=24)
+# The chosen plan waits for the receipt and then for the admin's decision.
+RESUME_TTL = timedelta(days=7)
 
 
 def _ttl(role: str, step: str) -> timedelta:
+    if role == "resume":
+        return RESUME_TTL
     return RECEIPT_TTL if (role, step) == ("customer", "UPLOAD_RECEIPT") else TTL
 
 

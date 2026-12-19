@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 import src.accounts.service as account_service
 import src.users.service as user_service
+from src import messages
 from src.accounts.models import Account
 from src.notification.models import Notification
 from src.notification.schemas import (
@@ -225,3 +226,14 @@ def remove_notification(db: Session, db_notification: Notification):
 
 def get_notification(db: Session, notification_id: int) -> Notification:
     return db.query(Notification).filter(Notification.id == notification_id).first()
+
+
+def renew_keyboard(account):
+    """The "renew this service" button of a reminder, as NotificationCreate takes it."""
+    if getattr(account, "is_test", False):
+        return None
+    button = {
+        "text": messages.RENEW_SERVICE_BUTTON,
+        "callback_data": f"recharge_service_1:{account.id}",
+    }
+    return json.dumps([[button]])

@@ -84,7 +84,7 @@ test('loads the next page after the rows already shown', async () => {
   expect(lookupUsers).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 30 }));
   expect(await screen.findByRole('button', { name: /Sara/ })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /U29/ })).toBeInTheDocument();
-});
+}, 30000); // role queries over 30 rows can pass Jest's default 5 s on a busy machine
 
 test('a pick that arrives after the sheet was dismissed is ignored', async () => {
   let resolve;

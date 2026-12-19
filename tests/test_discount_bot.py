@@ -476,7 +476,13 @@ class TypingTest(BotCase):
         self.topup.messenger = MagicMock()
         self.topup.messenger.download_receipt.return_value = b"x"
         self.topup.post_admin_card = MagicMock()
-        self.topup.topup_amount(self.message("100000"))
+        with patch.object(
+            utils, "get_available_payment_accounts",
+            return_value=[self.db.get(PaymentAccount, 7)],
+        ), patch.object(
+            utils, "add_or_get_user", return_value=SimpleNamespace(id=self.customer.id)
+        ):  # the amount step re-reads the account
+            self.topup.topup_amount(self.message("100000"))
         photo = SimpleNamespace(
             photo=[SimpleNamespace(file_id="p1")],
             document=None,
@@ -586,7 +592,8 @@ class PayTest(BotCase):
         self.press_buy(shown=None)
         text = self.edited()["text"]
         self.assertNotIn("SAVE20", text)
-        self.assertIn("1,000", text)  # today's message prints the balance
+        self.assertIn("100,000", text)  # the real balance, not the button's
+        self.assertIn("400,000", text)  # missing: the full price, no code
 
     def test_not_enough_balance_without_a_code_keeps_todays_message(self):
         self.customer.balance = 100_000

@@ -1,5 +1,6 @@
 """Web-panel decisions on bot top-ups (journey review T-02, T-03)."""
 
+import json
 import unittest
 from datetime import datetime
 from unittest import mock
@@ -10,7 +11,7 @@ from src.commerce import service as commerce_service
 from src.commerce.exc import PaymentPaidStatusError
 from src.commerce.models import Payment, PaymentAccount, Transaction
 from src.commerce.schemas import PaymentMethod, PaymentModify, PaymentStatus
-from src.topup import flow, service
+from src.topup import flow, resume, service
 from src.users.models import User
 from tests.topup_db import make_engine
 
@@ -228,3 +229,47 @@ class TestPanelTopups(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPanelTopupContinueButton(TestPanelTopups):
+    """B-03: an approval offers the remembered plan back; nothing else does."""
+
+    def _keyboard(self):
+        raw = self.notify.call_args.kwargs["notification"].keyboard
+        return None if raw is None else json.loads(raw)
+
+    def test_approval_with_a_remembered_plan_carries_the_button(self):
+        resume.remember(self.db, 101, service_id=3, account_id=7)
+        p = self._submit(amount=600_000)
+        self._panel(p, PaymentStatus.paid, 600_000)
+        self.assertEqual(
+            self._keyboard(), [[{"text": resume.CONTINUE_PURCHASE, "callback_data": "tu:buy:3:7"}]]
+        )
+
+    def test_approval_without_a_plan_has_no_button(self):
+        p = self._submit(amount=600_000)
+        self._panel(p, PaymentStatus.paid, 600_000)
+        self.assertIsNone(self._keyboard())
+        self.assertEqual(len(self._messages()), 1)
+
+    def test_rejection_never_has_the_button(self):
+        resume.remember(self.db, 101, service_id=3)
+        p = self._submit(amount=600_000)
+        self._panel(p, PaymentStatus.canceled, 600_000)
+        self.assertIsNone(self._keyboard())
+
+    def test_failed_lookup_still_sends_and_keeps_the_approval(self):
+        p = self._submit(amount=600_000)
+        with mock.patch.object(resume, "keyboard", side_effect=RuntimeError("db")):
+            self._panel(p, PaymentStatus.paid, 600_000)
+        self.assertIsNone(self._keyboard())
+        self.assertEqual(len(self._messages()), 1)
+        self.assertEqual(self._balance(), 660_000)
+        self.db.execute(User.__table__.select())  # the session is still usable
+
+    def test_customer_without_a_chat_id_gets_the_text_only(self):
+        self.db.get(User, 1).telegram_chat_id = None
+        self.db.commit()
+        p = self._submit(amount=600_000)
+        self._panel(p, PaymentStatus.paid, 600_000)
+        self.assertIsNone(self._keyboard())

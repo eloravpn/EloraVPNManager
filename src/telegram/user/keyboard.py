@@ -202,6 +202,7 @@ class BotUserKeyboard:
         show_code: bool = False,
         has_code: bool = False,
         join_channel: Optional[str] = None,
+        topup: Optional[str] = None,
     ):
         keyboard = types.InlineKeyboardMarkup()
 
@@ -209,10 +210,21 @@ class BotUserKeyboard:
         confirm = f"buy_service_step_2:{service_id}:{account_id}"
         if payable is not None:
             confirm += f":{payable}"
-        keyboard.add(
-            types.InlineKeyboardButton(text="❌ انصراف", callback_data=f"main_menu:"),
-            types.InlineKeyboardButton(text="✅ تأیید خرید", callback_data=confirm),
+        cancel = types.InlineKeyboardButton(
+            text="❌ انصراف", callback_data=f"main_menu:"
         )
+        if topup:  # the balance is too low: a confirm button could only be refused
+            keyboard.add(
+                cancel,
+                types.InlineKeyboardButton(
+                    text=discount_messages.BTN_TOPUP, callback_data=topup
+                ),
+            )
+        else:
+            keyboard.add(
+                cancel,
+                types.InlineKeyboardButton(text="✅ تأیید خرید", callback_data=confirm),
+            )
         if join_channel:
             keyboard.add(
                 types.InlineKeyboardButton(
@@ -232,6 +244,20 @@ class BotUserKeyboard:
                 )
             )
 
+        return keyboard
+
+    @staticmethod
+    def low_balance(service_id: int, account_id: int, topup: str):
+        keyboard = types.InlineKeyboardMarkup(row_width=1)
+        keyboard.add(
+            types.InlineKeyboardButton(
+                text=discount_messages.BTN_TOPUP, callback_data=topup
+            ),
+            types.InlineKeyboardButton(
+                text=discount_messages.BTN_BACK,
+                callback_data=f"buy_service_step_1:{service_id}:{account_id}",
+            ),
+        )
         return keyboard
 
     @staticmethod
