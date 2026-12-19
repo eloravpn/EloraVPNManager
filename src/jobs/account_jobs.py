@@ -1,3 +1,4 @@
+import html
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
@@ -541,7 +542,9 @@ def review_accounts():
                     db_user=account.user,
                     message=messages.USER_NOTIFICATION_ACCOUNT_EXPIRED.format(
                         id=account.email,
-                        service_title=account.service_title,
+                        service_title=html.escape(
+                            account.service_title or captions.NO_NAME
+                        ),
                         due=captions.EXPIRE_TIME,
                     ),
                     type_=NotificationType.account,
@@ -564,7 +567,9 @@ def review_accounts():
                     db_user=account.user,
                     message=messages.USER_NOTIFICATION_ACCOUNT_EXPIRED.format(
                         id=account.email,
-                        service_title=account.service_title,
+                        service_title=html.escape(
+                            account.service_title or captions.NO_NAME
+                        ),
                         due=captions.EXCEEDED_DATA_LIMIT,
                     ),
                     type_=NotificationType.account,

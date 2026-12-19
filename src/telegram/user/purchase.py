@@ -36,6 +36,9 @@ MENU_CAPTIONS = {
     captions.MY_PROFILE,
     captions.HELP,
     captions.SUPPORT,
+    captions.OLD_MY_SERVICES,
+    captions.OLD_PRICE_LIST,
+    captions.OLD_SUPPORT,
 }
 _LINK = re.compile(r"^/start c_(\S+)$")
 

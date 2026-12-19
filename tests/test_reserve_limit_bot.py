@@ -10,7 +10,7 @@ from src.commerce.exc import ReserveAlreadyExistsError
 from src.commerce.models import Order, Service
 from src.commerce.schemas import OrderStatus
 from src.telegram import utils
-from src.telegram.user import messages
+from src.telegram.user import captions, messages
 from tests.discount_db import DiscountTestCase, NOW
 from tests.test_discount_bot import load_handlers
 
@@ -112,6 +112,19 @@ class AccountPageReserveTest(ReserveBotCase):
         text = self.open_account_page(self.account)["text"]
 
         self.assertIn(messages.NO_RESERVED_SERVICE, text)
+
+    def test_unlimited_unnamed_account_has_no_english(self):
+        self.account.data_limit = 0
+        self.account.user_title = None
+        self.account.expired_at = None
+        self.db.commit()
+
+        text = self.open_account_page(self.account)["text"]
+
+        self.assertIn(captions.UNLIMITED, text)
+        self.assertIn(captions.NO_NAME, text)
+        for word in ("Unlimited", "None", "Bytes"):
+            self.assertNotIn(word, text)
 
 
 class SecondReserveTest(ReserveBotCase):

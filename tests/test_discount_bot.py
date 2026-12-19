@@ -414,6 +414,9 @@ class TypingTest(BotCase):
             captions.MY_PROFILE,
             captions.HELP,
             captions.SUPPORT,
+            captions.OLD_MY_SERVICES,
+            captions.OLD_PRICE_LIST,
+            captions.OLD_SUPPORT,
             "/start c_SAVE20",
             "انصراف",
         ):

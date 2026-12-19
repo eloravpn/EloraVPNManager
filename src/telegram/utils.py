@@ -63,14 +63,14 @@ def send_message_to_admin(
 
 def service_detail(account):
     expired_at = (
-        "Unlimited"
+        captions.UNLIMITED
         if not account.expired_at
         else get_jalali_date(account.expired_at.timestamp())
     )
     data_limit = (
         get_readable_size_short(account.data_limit)
         if account.data_limit > 0
-        else "Unlimited"
+        else captions.UNLIMITED
     )
     service_name = captions.ACCOUNT_LIST_ITEM.format(
         data_limit,
@@ -569,6 +569,22 @@ def allow_to_get_new_test_service(user_id: int) -> bool:
 
 def get_readable_size(size: int):
     return humanize.naturalsize(size, binary=True, format="%.2f")
+
+
+SIZE_UNITS_FA = {
+    "Byte": "بایت",
+    "Bytes": "بایت",
+    "KiB": "کیلوبایت",
+    "MiB": "مگابایت",
+    "GiB": "گیگابایت",
+    "TiB": "ترابایت",
+}
+
+
+def get_readable_size_fa(size: int) -> str:
+    """For customers; the admin reports use get_readable_size."""
+    value, unit = get_readable_size(size or 0).split(" ")
+    return f"{value} {SIZE_UNITS_FA.get(unit, unit)}"
 
 
 def get_readable_size_short(size: int):

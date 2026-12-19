@@ -1,3 +1,4 @@
+import html
 import logging
 from datetime import datetime, timedelta
 from typing import Optional
@@ -27,7 +28,7 @@ from src.notification.service import (
     NotificationSortingOptions,
 )
 from src.telegram import utils
-from src.telegram.user import messages
+from src.telegram.user import captions, messages
 from src.telegram.user.keyboard import BotUserKeyboard
 from src.users.service import get_user
 from src.utils.telebot import KeyboardFactory
@@ -76,7 +77,9 @@ def percent_used_traffic_notification_job(min_percent: int, max_percent: int):
                             message=messages.USED_TRAFFIC_NOTIFICATION.format(
                                 admin_id=config.TELEGRAM_ADMIN_USER_NAME,
                                 account_email=account.email,
-                                service_title=account.service_title,
+                                service_title=html.escape(
+                                    account.service_title or captions.NO_NAME
+                                ),
                                 used_traffic_percent=min_percent,
                             ),
                             level=level.value,
@@ -137,7 +140,9 @@ def days_to_expire_notification_job(
                         notification=NotificationCreate(
                             user_id=account.user.id,
                             message=messages.EXPIRE_TIME_NOTIFICATION.format(
-                                service_title=account.service_title,
+                                service_title=html.escape(
+                                    account.service_title or captions.NO_NAME
+                                ),
                                 account_email=account.email,
                                 days=max_days,
                             ),

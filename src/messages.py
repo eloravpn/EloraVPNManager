@@ -1,19 +1,19 @@
 from src.commerce.schemas import PaymentMethod
 
 PAYMENT_PAID_DESCRIPTION = """
-✳️ از طریق پرداخت با شناسه <code>{id}</code> به روش {method}
+✳️ بابت پرداخت با شناسه <code>{id}</code> به روش {method}
 """
 
 USER_BALANCE = """
- 💰 موجودی حساب: <code>{balance}</code> تومان
+💰 موجودی حساب: <code>{balance}</code> تومان
 """
 
 ORDER_PAID_DESCRIPTION = """
-✳️ از طریق سفارش شناسه <code>{id}</code>
+✳️ بابت سفارش با شناسه <code>{id}</code>
 """
 
 ORDER_CANCELED_REFUND_DESCRIPTION = """
-↩️ بازگشت وجه سفارش شناسه <code>{id}</code>
+↩️ بازگشت وجه سفارش با شناسه <code>{id}</code>
 """
 
 REFERRAL_BONUS_DESCRIPTION = """
@@ -23,19 +23,19 @@ REFERRAL_BONUS_DESCRIPTION = """
 """
 
 REFERRAL_ORDER_BONUS_DESCRIPTION = """
-🎁 هدیه {percent} درصد از مبلغ خرید کاربر {full_name} از ما.
+🎁 هدیه شما: {percent} درصد از مبلغ خرید {full_name}
 
-✳️ کافیه ما رو به دوستان بیشتری معرفی کنی تا هدیه های بیشتری دریافت کنی!
+✳️ دوستان بیشتری دعوت کنید تا هدیه‌های بیشتری بگیرید!
 """
 
 REFERRAL_INVITER_REWARD_DESCRIPTION = """
-🎁 هدیه دعوت دوستت {full_name}.
+🎁 هدیه شما برای دعوت از {full_name}
 
-✳️ دوستان بیشتری دعوت کن تا هدیه های بیشتری دریافت کنی!
+✳️ دوستان بیشتری دعوت کنید تا هدیه‌های بیشتری بگیرید!
 """
 
 REFERRAL_FRIEND_BONUS_DESCRIPTION = """
-🎁 هدیه خوش‌آمدگویی به خاطر ورود با دعوت {full_name}.
+🎁 هدیه خوش‌آمدگویی شما برای ورود با دعوت {full_name}
 """
 
 PAYMENT_METHODS = {
@@ -45,24 +45,26 @@ PAYMENT_METHODS = {
 }
 
 TRANSACTION_DEPOSIT_NOTIFICATION = """
-➕ افزایش موجودی حساب به مبلغ <code>{amount}</code> تومان
- 
+➕ <code>{amount}</code> تومان به موجودی حساب شما اضافه شد.
 {description}"""
 
 TRANSACTION_WITHDRAW_NOTIFICATION = """
-➖ برداشت از حساب به مبلغ <code>{amount}</code> تومان {description}"""
+➖ برداشت از موجودی حساب: <code>{amount}</code> تومان
+{description}"""
 
 ORDER_PAID_NOTIFICATION = """
-✅ سفارش {title} با شناسه <code>{id}</code> با موفقیت پرداخت شد.
+✅ سفارش {title} با شناسه <code>{id}</code> پرداخت شد.
 """
 
 ORDER_COMPLETE_NOTIFICATION = """
-✅ سفارش {title} با شناسه <code>{id}</code> با موفقیت اعمال شد.
+✅ سفارش {title} با شناسه <code>{id}</code> انجام شد.
 """
 
-USER_NOTIFICATION_ACCOUNT_EXTENDED = """
+EXTENDED_DATA = "{gb} گیگابایت حجم"
+EXTENDED_DAYS = "{days} روز اعتبار"
 
-✅  ترافیک سرویس شما با آیدی {id} به میزان {extend_data_limit_gb}  گیگابایت و مدت زمان سرویس {extend_day} روز افزایش یافت.
+USER_NOTIFICATION_ACCOUNT_EXTENDED = """
+✅ به سرویس شما با شناسه {id}، {added} اضافه شد.
 
 <a href="https://t.me/{admin_id}">💬 ارتباط با پشتیبانی</a>
 """
