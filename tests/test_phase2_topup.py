@@ -66,6 +66,12 @@ class ParserTest(unittest.TestCase):
                 self.assertEqual(parse_toman_amount(text), expected)
 
 
+class ParserLimitTest(unittest.TestCase):
+    def test_a_long_run_of_spaces_is_refused_at_once(self):
+        self.assertIsNone(parse_toman_amount("1" + " " * 4000 + "x"))
+        self.assertEqual(parse_toman_amount("۱٬۵۰۰ هزار تومان"), 1_500_000)
+
+
 class Base(BotCase):
     def account(self, **fields):
         row = self.db.get(PaymentAccount, 5)
