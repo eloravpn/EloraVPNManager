@@ -25,19 +25,24 @@ def calculate_bonus(final_amount: int, rule: BonusRule) -> int:
 DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
 
-_AMOUNT = re.compile(r"([0-9]+)(هزار|میلیون)?(تومان|تومن)?")
+_AMOUNT = re.compile(r"([0-9][0-9,٬،\s]*?)\s*(هزار|میلیون)?\s*(تومان|تومن)?")
+_GROUPED = re.compile(r"[0-9]+|[0-9]{1,3}(?:[,٬،][0-9]{3})+")
 _UNITS = {"هزار": 1_000, "میلیون": 1_000_000}
 
 
 def parse_toman_amount(text: str) -> Optional[int]:
     """Persian/Arabic digits, separators, and an optional «هزار»/«میلیون» and «تومان»
     («۵۰۰ هزار تومان» = 500000). Anything else, such as «ریال» or decimals, is None:
-    money is never guessed."""
-    cleaned = re.sub(r"[\s,٬،\u200c]", "", text.translate(DIGITS).replace("ي", "ی").replace("ك", "ک"))
+    money is never guessed. Before a unit, a separator must be real thousands grouping
+    («1,5 میلیون» is not 15 million)."""
+    cleaned = text.translate(DIGITS).replace("ي", "ی").replace("ك", "ک").replace("\u200c", " ").strip()
     found = _AMOUNT.fullmatch(cleaned)
     if not found:
         return None
-    value = int(found.group(1)) * _UNITS.get(found.group(2), 1)
+    number, unit = found.group(1).strip(), found.group(2)
+    if unit and not _GROUPED.fullmatch(number):
+        return None
+    value = int(re.sub(r"[,٬،\s]", "", number)) * _UNITS.get(unit, 1)
     return value if 0 < value < 10**12 else None  # same 12-digit limit, on the result
 
 

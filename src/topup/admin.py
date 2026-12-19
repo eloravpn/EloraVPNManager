@@ -165,7 +165,7 @@ class TopupAdmin:
             flow.clear(db, chat_id, "admin")
             flow.set_step(db, chat_id, "admin", "REJECT_REASON",
                           {"payment_id": payment_id, "card_message_id": card_message_id})
-        self._admin.send_text(chat_id, messages.REJECT_PROMPT)
+        self._admin.send_text(chat_id, messages.REJECT_PROMPT.format(id=payment_id))
         return ""
 
     def handle_reject_input(self, user_id: int, chat_id: int, text: Optional[str]) -> None:

@@ -42,7 +42,14 @@ class ParserTest(unittest.TestCase):
             ("۱۵۰ ریال", None),  # rial: never guessed
             ("۱.۵ میلیون", None),
             ("۱٫۵ میلیون", None),
-            ("۱,۵ میلیون", 15_000_000),  # a separator is a thousands mark, as for digits
+            ("1,500 هزار", 1_500_000),
+            ("۱٬۵۰۰ هزار تومان", 1_500_000),
+            ("5,000", 5000),  # no unit: as before
+            ("1,5 میلیون", None),  # a decimal comma is never a thousands mark
+            ("۱٬۵ میلیون", None),
+            ("۱،۵ میلیون", None),
+            ("1 5 میلیون", None),
+            ("1,50 هزار", None),
             ("1000000000000", None),  # 13 digits
             ("۱۰۰۰۰۰۰ میلیون", None),  # the limit applies to the result
             ("۵۰ هزار هزار", None),
@@ -503,6 +510,7 @@ class RejectReasonTest(Admin):
     def test_typed_reason_is_stripped_limited_and_one_shot(self):
         self.press("rw")
         self.assertEqual(flow.get_step(self.db, 999, "admin").step, "REJECT_REASON")
+        self.assertIn(f"#{self.payment.id}", self.admin_msg.sent[-1][1])
         self.admin.handle_reject_input(999, 999, "  " + "ک" * 400 + "  ")
         reason = self.db.get(Payment, self.payment.id).reject_reason
         self.assertEqual(reason, "ک" * 300)
