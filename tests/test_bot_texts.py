@@ -155,6 +155,7 @@ class NoticeTitleTest(unittest.TestCase):
             GetDB=MagicMock(),
             get_accounts=MagicMock(return_value=[account]),
             get_notifications=MagicMock(return_value=([], 0)),
+            get_reserved_order=MagicMock(return_value=None),
             create_notification=MagicMock(
                 side_effect=lambda **kw: sent.append(kw["notification"].message)
             ),
@@ -167,6 +168,7 @@ class NoticeTitleTest(unittest.TestCase):
             account_jobs,
             GetDB=MagicMock(),
             update_account_status=MagicMock(),
+            get_reserved_order=MagicMock(return_value=None),
             _send_notification=MagicMock(
                 side_effect=lambda **kw: sent.append(kw["message"])
             ),
