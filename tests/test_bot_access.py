@@ -140,7 +140,11 @@ class BotAccessTest(unittest.TestCase):
         with patch.object(
             utils,
             "get_available_payment_accounts",
-            return_value=[SimpleNamespace(id=5)],
+            return_value=[
+                SimpleNamespace(
+                    id=5, min_payment_amount=0, bonus_threshold=None, bonus_percent=None
+                )
+            ],
         ), patch.object(utils, "add_or_get_user"), patch.object(
             self.topup.flow, "set_step"
         ) as set_step, patch.object(

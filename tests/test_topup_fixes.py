@@ -56,8 +56,11 @@ class TestCardAfterDecision(unittest.TestCase):
         self.assertIn(messages.CARD_APPROVED, text)
 
     def test_reject_edits_card(self):
+        # the reject button now only opens the reasons; a choice rejects
         self.admin.handle_callback(user_id=999, chat_id=999, data=f"tu:r:{self.payment.id}", message_id=77)
+        self.admin.handle_callback(user_id=999, chat_id=999, data=f"tu:rn:{self.payment.id}", message_id=78)
         self.assertIn(messages.CARD_REJECTED, self.admin_msg.edits[-1][2])
+        self.assertEqual({e[1] for e in self.admin_msg.edits}, {77, 78})
 
     def test_second_tap_is_reported_in_persian_not_english_status(self):
         self.admin.handle_callback(user_id=999, chat_id=999, data=f"tu:a:{self.payment.id}", message_id=77)

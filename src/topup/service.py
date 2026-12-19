@@ -47,17 +47,20 @@ class AlreadyProcessed(TopupError):
         self.status = status
 
 
-def has_open_topup(db: Session, user_id: int) -> bool:
+def get_open_topup(db: Session, user_id: int) -> Optional[Payment]:
     return (
-        db.query(Payment.id)
+        db.query(Payment)
         .filter(
             Payment.user_id == user_id,
             Payment.source == BOT_SOURCE,
             Payment.status == PaymentStatus.pending,
         )
         .first()
-        is not None
     )
+
+
+def has_open_topup(db: Session, user_id: int) -> bool:
+    return get_open_topup(db, user_id) is not None
 
 
 def submit_topup(
@@ -219,14 +222,18 @@ def adjust_and_approve(
 
 
 def reject_topup(
-    db: Session, *, payment_id: int, admin_id: Optional[int], reason: Optional[str] = None
+    db: Session, *, payment_id: int, admin_id: Optional[int], reason: Optional[str] = None,
+    user_id: Optional[int] = None,
 ) -> Payment:
+    """user_id (customer cancel) adds the owner to the claim: nobody cancels another's payment."""
+    owner = [] if user_id is None else [Payment.user_id == user_id]
     claimed = db.execute(
         update(Payment)
         .where(
             Payment.id == payment_id,
             Payment.source == BOT_SOURCE,
             Payment.status == PaymentStatus.pending,
+            *owner,
         )
         .values(
             status=PaymentStatus.canceled,
@@ -245,6 +252,17 @@ def reject_topup(
     return payment
 
 
+def cancel_topup(db: Session, *, payment_id: int, user_id: int) -> Payment:
+    """The customer withdraws their own open request. Same pending-only claim as a rejection."""
+    payment = db.get(Payment, payment_id)
+    if payment is None or payment.source != BOT_SOURCE or payment.user_id != user_id:
+        raise NotFound()
+    return reject_topup(
+        db, payment_id=payment_id, admin_id=None, reason=messages.CUSTOMER_CANCEL_REASON,
+        user_id=user_id,
+    )
+
+
 def _status_of(db: Session, payment_id: int) -> str:
     payment = db.get(Payment, payment_id)
     return payment.status.value if payment else "NOT_FOUND"
@@ -252,9 +270,10 @@ def _status_of(db: Session, payment_id: int) -> str:
 
 def approved_text(payment: Payment) -> str:
     """Customer message for an approved top-up (adjusted wording if the amount changed)."""
+    bonus = payment.bonus_amount or 0
     values = dict(
-        id=payment.id, amount=f"{payment.total:,}", bonus=f"{payment.bonus_amount:,}",
-        credited=f"{payment.total + payment.bonus_amount:,}",
+        id=payment.id, amount=f"{payment.total:,}", credited=f"{payment.total + bonus:,}",
+        bonus_line=messages.BONUS_LINE.format(bonus=f"{bonus:,}") if bonus else "",
     )
     if payment.total != payment.submitted_amount:
         return messages.ADJUSTED.format(submitted=f"{payment.submitted_amount:,}", **values)
