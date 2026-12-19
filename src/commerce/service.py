@@ -48,6 +48,8 @@ from src.messages import PAYMENT_METHODS
 from src.notification.schemas import NotificationType, NotificationCreate
 from src.notification.service import create_notification
 from src.hosts import service as host_service
+from src.exc import EloraApplicationError
+from src.topup import service as topup_service
 from src.users.models import User
 
 TransactionSortingOptions = Enum(
@@ -1034,11 +1036,58 @@ def create_payment_with_order(
     return db_payment, db_order
 
 
+class PaymentDecisionError(EloraApplicationError):
+    def __init__(self, message: str):
+        self._message = message
+        super().__init__(message)
+
+
+def _decide_bot_topup(
+    db: Session, db_payment: Payment, db_user: User, modify: PaymentModify, account
+):
+    """Panel decision on a pending bot top-up: same credit as the payment bot, one message."""
+    try:
+        if modify.status == PaymentStatus.paid:
+            # total <= 0 is refused by approve_topup, never guessed from the submitted amount
+            payment = topup_service.approve_topup(
+                db,
+                payment_id=db_payment.id,
+                admin_id=None,  # that column holds Telegram ids; a panel user has none
+                final_amount=modify.total,
+                payment_account_id=None if account is None else account.id,
+                verify=modify.verify,
+                paid_at=modify.paid_at,
+            )
+            text = topup_service.approved_text(payment)
+        else:
+            payment = topup_service.reject_topup(db, payment_id=db_payment.id, admin_id=None)
+            text = topup_service.rejected_text(payment)
+    except topup_service.AlreadyProcessed:
+        raise PaymentPaidStatusError
+    except topup_service.InvalidAmount:
+        raise PaymentDecisionError("Total must be greater than zero to approve a top-up")
+    except topup_service.NotFound:
+        raise PaymentDecisionError("Payment or payment account not found")
+
+    # committed: a failure from here on must not reach the admin, who would retry
+    _send_notification(
+        db=db, db_user=db_user, type_=NotificationType.transaction, message=text
+    )
+    return payment
+
+
 def update_payment(db: Session, db_payment: Payment, modify: PaymentModify):
     db_user = user_service.get_user(db=db, user_id=db_payment.user_id)
     db_payment_account = get_payment_account(db, modify.payment_account_id)
 
     _validate_payment(db_payment=db_payment)
+
+    if (
+        db_payment.source == topup_service.BOT_SOURCE
+        and db_payment.status == PaymentStatus.pending
+        and modify.status in (PaymentStatus.paid, PaymentStatus.canceled)
+    ):
+        return _decide_bot_topup(db, db_payment, db_user, modify, db_payment_account)
 
     # claim the row as it was read: a stale request must not credit it twice,
     # or move a paid payment back to a status that can be approved again

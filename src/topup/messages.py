@@ -24,6 +24,26 @@ REJECTED = "❌ درخواست شارژ شما با شماره پیگیری {id}
 REJECT_REASON = "\nدلیل: {reason}"
 CANCELLED = "فرایند شارژ لغو شد. برای شروع دوباره، «💰 افزایش موجودی» را انتخاب کنید."
 EXPIRED = "مهلت این درخواست تمام شده است. لطفاً دوباره از ابتدا شروع کنید."
+RECEIPT_DOWNLOAD_FAILED = "دریافت تصویر با مشکل روبه‌رو شد. لطفاً دوباره تصویر رسید را ارسال کنید."
+NO_OPEN_TOPUP = ("درخواست شارژ بازی که منتظر رسید باشد ندارید.\n"
+                 "برای ثبت رسید، ابتدا «💰 افزایش موجودی» را بزنید و حساب مقصد و مبلغ را وارد کنید؛ سپس رسید را بفرستید.\n"
+                 "اگر پیش‌تر واریز کرده‌اید، رسید را برای پشتیبانی بفرستید.")
+# to the main admin, in Telegram HTML
+ADMIN_CARD_FAILED = ("⚠️ درخواست شارژ #{id} ثبت شد اما کارت آن به ربات پرداخت نرسید.\n"
+                     "کاربر: {user_id}، مبلغ اعلامی: {amount} تومان\n"
+                     "لطفاً درخواست را از پنل وب بررسی کنید.")
+
+
+def support_link(admin_username) -> str:
+    """Telegram HTML link to the admin, or nothing when no username is set."""
+    if not admin_username:
+        return ""
+    username = html.escape(admin_username.lstrip("@"), quote=True)
+    return f'<a href="https://t.me/{username}">{SUPPORT_LINK}</a>'
+
+
+def no_open_topup(admin_username) -> str:
+    return "\n\n".join(part for part in (html.escape(NO_OPEN_TOPUP), support_link(admin_username)) if part)
 
 
 def no_destination(admin_username) -> str:

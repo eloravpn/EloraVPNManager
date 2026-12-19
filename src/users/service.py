@@ -12,7 +12,7 @@ from src.commerce.schemas import OrderStatus, PaymentStatus
 from src.commerce.schemas import TransactionCreate, TransactionType
 from src.commerce.service import create_transaction
 from src.referral.models import Referral
-from src.users.models import User
+from src.users.models import User, USERNAME_REGEXP
 from src.users.schemas import UserCreate, UserModify
 
 # Table alias (not orm.aliased) so importing this module never forces mapper setup.
@@ -254,6 +254,35 @@ def update_user_info(
     db.refresh(db_user)
 
     return db_user
+
+
+def release_telegram_username(db: Session, telegram_username, keep_user_id=None):
+    """Bot path only (never the panel): Telegram has one live holder per name.
+
+    Clears the name on any other row and flushes (no commit), so the caller's
+    own commit saves "cleared here, set there" together or not at all. Exact
+    match, like the unique constraint.
+    """
+    if not telegram_username:
+        return
+    query = db.query(User).filter(User.telegram_username == telegram_username)
+    if keep_user_id is not None:
+        query = query.filter(User.id != keep_user_id)
+    for old in query.all():
+        old.telegram_username = None
+    db.flush()  # must hit the DB before the new holder's write
+
+
+def pick_free_username(db: Session, preferred, telegram_id) -> str:
+    """Internal username for a new bot customer: Telegram name, else ID based."""
+    candidates = [preferred, str(telegram_id), f"tg_{telegram_id}"]
+    candidates += [f"tg_{telegram_id}_{n}" for n in range(2, 10)]
+    for name in candidates:
+        if not name or not USERNAME_REGEXP.match(str(name)):
+            continue
+        if not db.query(User.id).filter(User.username == str(name)).first():
+            return str(name)
+    raise ValueError("no free username")
 
 
 def get_users(

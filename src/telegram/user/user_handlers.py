@@ -1,4 +1,6 @@
 import html
+import threading
+import time
 
 import qrcode as qrcode
 from telebot import types, custom_filters
@@ -23,9 +25,17 @@ from src.telegram import bot, utils
 from src.telegram.user import captions, discount_messages, messages, purchase
 from src.telegram.user.keyboard import BotUserKeyboard
 from src.topup import flow
+from src.topup.messages import support_link
 from src.users.models import User
 
 change_account_name_message_ids = {}
+
+# Set on a message once the membership filter has answered it, so the catch-all
+# below does not add a second reply.
+GATE_REPLIED = "_gate_replied"
+CHANNEL_ALERT_EVERY = 600  # seconds between admin alerts about a failing check
+_channel_alert_lock = threading.Lock()
+_last_channel_alert = None
 
 
 @bot.message_handler(content_types=["web_app_data"])
@@ -68,6 +78,7 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
                     f"@{config.TELEGRAM_CHANNEL}", user_id=message.from_user.id
                 )
                 if result.status not in ["administrator", "creator", "member"]:
+                    setattr(message, GATE_REPLIED, True)
                     bot.send_message(
                         chat_id=message.from_user.id,
                         text=messages.PLEASE_SUBSCRIBE_MESSAGE.format(
@@ -81,9 +92,36 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
                 else:
                     return True
         except Exception as error:
-            logger.error(error)
+            logger.error(_safe_error_text(error))
+            IsSubscribedUser.report_failure(message, error)
 
         return False
+
+    @staticmethod
+    def report_failure(message, error) -> None:
+        """The check itself broke: access stays denied, but never in silence."""
+        global _last_channel_alert
+        setattr(message, GATE_REPLIED, True)
+        try:
+            bot.send_message(message.from_user.id, messages.TRY_AGAIN_LATER)
+        except Exception as send_error:
+            logger.error(send_error)
+        with _channel_alert_lock:
+            now = time.monotonic()
+            if (
+                _last_channel_alert is not None
+                and now - _last_channel_alert < CHANNEL_ALERT_EVERY
+            ):
+                return
+            _last_channel_alert = now
+        try:
+            utils.send_message_to_admin(
+                messages.CHANNEL_CHECK_ADMIN_ALERT.format(
+                    error=html.escape(_safe_error_text(error))
+                )
+            )
+        except Exception as alert_error:
+            logger.error(alert_error)
 
     @staticmethod
     def save_code_from(update) -> None:
@@ -122,6 +160,55 @@ def _buy_button():
         )
     )
     return keyboard
+
+
+def _safe_error_text(error: Exception) -> str:
+    """Class name, plus Telegram's own description for its API errors. Never str(error)
+    otherwise: a connection error carries the request URL, which contains the bot token.
+    """
+    text = type(error).__name__
+    if isinstance(error, ApiTelegramException):
+        text += f": {str(error.description)[:200]}"
+    return text
+
+
+def _delete_old_message(call: types.CallbackQuery) -> None:
+    """Telegram refuses to delete old messages: the new one must still be sent."""
+    try:
+        bot.delete_message(chat_id=call.from_user.id, message_id=call.message.id)
+    except ApiTelegramException as error:
+        logger.warning(error)
+
+
+def _purchase_failed(call: types.CallbackQuery) -> None:
+    try:
+        bot.edit_message_text(
+            message_id=call.message.message_id,
+            chat_id=call.message.chat.id,
+            text=messages.PURCHASE_UNKNOWN_ERROR,
+            parse_mode="html",
+        )
+    except Exception as error:
+        logger.error(error)
+        bot.send_message(
+            call.from_user.id, messages.PURCHASE_UNKNOWN_ERROR, parse_mode="html"
+        )
+
+
+def _service_disabled(call: types.CallbackQuery) -> None:
+    keyboard = types.InlineKeyboardMarkup()
+    keyboard.add(
+        types.InlineKeyboardButton(
+            text=captions.BUY_OR_RECHARGE_SERVICE,
+            callback_data="buy_or_recharge_service:",
+        )
+    )
+    bot.send_message(
+        call.from_user.id,
+        messages.SERVICE_DISABLED,
+        reply_markup=keyboard,
+        parse_mode="html",
+    )
 
 
 bot.add_custom_filter(IsSubscribedUser())
@@ -249,7 +336,7 @@ def support(message):
 )
 def my_services_call(call: types.CallbackQuery):
 
-    bot.delete_message(chat_id=call.from_user.id, message_id=call.message.id)
+    _delete_old_message(call)
 
     _my_services(call=call)
 
@@ -358,7 +445,7 @@ def get_test_service(message):
 )
 def buy_or_recharge_service_call(call: types.CallbackQuery):
 
-    bot.delete_message(chat_id=call.from_user.id, message_id=call.message.id)
+    _delete_old_message(call)
 
     _buy_or_recharge_service(call=call)
 
@@ -410,7 +497,7 @@ def _buy_or_recharge_service(
 )
 def main_menu(call: types.CallbackQuery):
 
-    bot.delete_message(chat_id=call.from_user.id, message_id=call.message.id)
+    _delete_old_message(call)
 
     bot.send_message(
         chat_id=call.from_user.id,
@@ -537,6 +624,8 @@ def buy_service_step_1(call: types.CallbackQuery):
         except ApiTelegramException as error:
             if "message is not modified" not in str(error):
                 raise
+    else:
+        _service_disabled(call)
 
     bot.answer_callback_query(callback_query_id=call.id)
 
@@ -561,6 +650,7 @@ def buy_service_step_2(call: types.CallbackQuery):
     # Button data can be forged: only enabled services (campaign buttons may link
     # any of them), and the free test one keeps the same limit as its own button.
     if not (service and service.enable):
+        _service_disabled(call)
         bot.answer_callback_query(callback_query_id=call.id)
         return
     if int(service_id) == config.TEST_SERVICE_ID and not (
@@ -585,7 +675,11 @@ def buy_service_step_2(call: types.CallbackQuery):
             shown=shown,
         )
         if order is None:  # a second tap on the same confirmation
-            bot.answer_callback_query(callback_query_id=call.id)
+            bot.answer_callback_query(
+                callback_query_id=call.id,
+                text=messages.PURCHASE_ALREADY_HANDLED,
+                show_alert=True,
+            )
             return
 
         saved = purchase.saved_by_code(order.id) if shown is not None else 0
@@ -620,6 +714,7 @@ def buy_service_step_2(call: types.CallbackQuery):
         logger.warning(
             f"User {telegram_user.id} tried to recharge account {account_id}"
         )
+        _purchase_failed(call)
     except MaxPendingOrderError as error:
         bot.edit_message_text(
             message_id=call.message.message_id,
@@ -662,6 +757,10 @@ def buy_service_step_2(call: types.CallbackQuery):
             text=text,
             parse_mode="html",
         )
+    except Exception:
+        # may come after the debit: the button stays used, and the customer is told to check
+        logger.exception(f"Purchase failed for user {telegram_user.id}")
+        _purchase_failed(call)
 
     bot.answer_callback_query(callback_query_id=call.id)
 
@@ -716,11 +815,9 @@ def change_service_name(call: types.CallbackQuery):
         bot.answer_callback_query(callback_query_id=call.id)
         return
 
-    # a typed reply must not be taken as a discount code
+    # a typed reply must not be taken as a discount code or a top-up amount
     with utils.GetDB() as db:
-        row = flow.get_step(db, call.from_user.id, "customer")
-        if row is not None and row.step == purchase.STEP:
-            flow.clear(db, call.from_user.id, "customer")
+        flow.clear(db, call.from_user.id, "customer")
 
     message = bot.send_message(
         call.from_user.id,
@@ -859,4 +956,39 @@ def restart_command(call: types.CallbackQuery):
         call.message.chat.id,
         call.message.message_id,
         reply_markup=BotUserKeyboard.main_menu(),
+    )
+
+
+def _unanswered(message: types.Message) -> bool:
+    return message.chat.type == "private" and not getattr(message, GATE_REPLIED, False)
+
+
+# Keep this last: the first matching handler wins, and this one matches any
+# private message. It is registered after every other handler (user_handlers.py
+# loads last) and has its own membership gate, so func comes before the filter.
+@bot.message_handler(
+    content_types=[
+        "text",
+        "photo",
+        "document",
+        "sticker",
+        "voice",
+        "video",
+        "audio",
+        "animation",
+        "video_note",
+        "contact",
+        "location",
+    ],
+    func=_unanswered,
+    is_subscribed_user=True,
+)
+def fallback(message: types.Message):
+    support = support_link(config.TELEGRAM_ADMIN_USER_NAME)
+    bot.send_message(
+        message.chat.id,
+        messages.FALLBACK_MESSAGE.format(support=f"\n\n{support}" if support else ""),
+        parse_mode="html",
+        reply_markup=BotUserKeyboard.main_menu(),
+        disable_web_page_preview=True,
     )

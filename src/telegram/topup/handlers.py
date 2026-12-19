@@ -10,6 +10,7 @@ from src.database import GetDB
 from src.telegram import bot, payment_bot, utils
 from src.telegram.topup.messenger import TelebotMessenger
 from src.telegram.user import captions, discount_messages, purchase
+from src.telegram.user.keyboard import BotUserKeyboard
 from src.topup import accounts as topup_accounts
 from src.topup import admin as topup_admin
 from src.topup import flow, messages, service
@@ -53,14 +54,43 @@ def _admin_step(chat_id):
 
 
 def post_admin_card(payment):
-    if admin is not None:
+    try:
+        if admin is None:
+            raise RuntimeError("payment bot is not configured")
         admin.post_card(payment.id)
+    except Exception:
+        # the customer was already told "submitted": the admin must hear about it another way
+        logger.exception("could not post top-up card %s", payment.id)
+        try:
+            utils.send_message_to_admin(messages.ADMIN_CARD_FAILED.format(
+                id=payment.id, user_id=payment.user_id, amount=_fmt(payment.submitted_amount)))
+        except Exception:
+            logger.exception("could not alert the admin about top-up %s", payment.id)
+
+
+def _waiting_at(message, step):
+    """The chat is at `step` and this message belongs to it. A menu button or command
+    passes through to its own handler. At the amount step it also clears the step, so
+    later text is not read as an amount; the receipt step stays open (money may
+    already be sent) because text is never read as an amount there."""
+    if _step(message.chat.id) != step:
+        return False
+    text = message.text or ""
+    if text in CANCEL_WORDS:
+        return False
+    if text in purchase.MENU_CAPTIONS or text.startswith("/"):
+        if step == "ENTER_AMOUNT":
+            with GetDB() as db:
+                flow.clear(db, message.chat.id, "customer")
+        return False
+    return True
 
 
 @bot.message_handler(regexp=captions.PAYMENT, is_subscribed_user=True)
 def topup_start(message):
     user = utils.add_or_get_user(telegram_user=message.from_user)
     with GetDB() as db:
+        flow.clear(db, message.chat.id, "customer")  # whatever step was open is stale now
         if service.has_open_topup(db, user.id):
             return messenger.send_text(message.chat.id, messages.ALREADY_OPEN)
     accounts = utils.get_available_payment_accounts(user_id=user.id)
@@ -89,8 +119,7 @@ def topup_pick(call):
     messenger.send_text(call.message.chat.id, messages.ASK_AMOUNT)
 
 
-@bot.message_handler(func=lambda m: _step(m.chat.id) == "ENTER_AMOUNT" and m.text not in CANCEL_WORDS
-                     and not (m.text or "").startswith("/start"))
+@bot.message_handler(func=lambda m: _waiting_at(m, "ENTER_AMOUNT"))
 def topup_amount(message):
     amount = parse_toman_amount(message.text or "")
     if amount is None:
@@ -106,7 +135,12 @@ def topup_receipt(message):
     ref = receipt_ref_from_message(message)
     if ref is None:
         return messenger.send_text(message.chat.id, messages.BAD_RECEIPT)
-    fingerprint = hashlib.sha256(messenger.download_receipt(ref)).hexdigest()
+    try:
+        data = messenger.download_receipt(ref)
+    except Exception:
+        logger.exception("could not download the receipt of chat %s", message.chat.id)
+        return messenger.send_text(message.chat.id, messages.RECEIPT_DOWNLOAD_FAILED)  # step stays open
+    fingerprint = hashlib.sha256(data).hexdigest()
     user = utils.add_or_get_user(telegram_user=message.from_user)
     with GetDB() as db:
         state = flow.get_step(db, message.chat.id, "customer")
@@ -128,10 +162,18 @@ def topup_receipt(message):
 
 
 @bot.message_handler(content_types=REPROMPT_CONTENT_TYPES,
-                     func=lambda m: _step(m.chat.id) == "UPLOAD_RECEIPT" and m.text not in CANCEL_WORDS
-                     and not (m.text or "").startswith("/start"))
+                     func=lambda m: _waiting_at(m, "UPLOAD_RECEIPT"))
 def topup_receipt_reprompt(message):
     messenger.send_text(message.chat.id, messages.BAD_RECEIPT)
+
+
+# A receipt with no open top-up (expired, or never started): say how to start one.
+@bot.message_handler(content_types=["photo", "document"],
+                     func=lambda m: m.chat.type == "private" and _step(m.chat.id) != "UPLOAD_RECEIPT",
+                     is_subscribed_user=True)
+def topup_receipt_without_topup(message):
+    bot.send_message(message.chat.id, messages.no_open_topup(config.TELEGRAM_ADMIN_USER_NAME),
+                     parse_mode="HTML", reply_markup=BotUserKeyboard.main_menu())
 
 
 @bot.message_handler(func=lambda m: m.text in CANCEL_WORDS and _step(m.chat.id) is not None)

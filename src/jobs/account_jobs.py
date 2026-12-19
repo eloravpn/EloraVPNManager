@@ -14,11 +14,13 @@ from src.accounts.service import (
     update_account_used_traffic,
     create_account_used_traffic,
 )
+from src.commerce.service import get_reserved_order
 from src.database import GetDB
 from src.hosts.schemas import HostResponse
 from src.hosts.service import get_host
 from src.inbounds.service import get_inbounds
 from src.middleware.x_ui import XUI
+from src.messages import USER_NOTIFICATION_ACCOUNT_EXPIRED_RESERVE
 from src.notification.schemas import NotificationType, NotificationCreate
 from src.notification.service import create_notification
 from src.telegram.user import messages, captions
@@ -515,6 +517,20 @@ def sync_accounts_traffic() -> None:
         )
 
 
+def _expired_message(db, account: Account, due: str) -> str:
+    # a paid reserve starts at the next order run, so do not ask for a purchase
+    template = (
+        USER_NOTIFICATION_ACCOUNT_EXPIRED_RESERVE
+        if get_reserved_order(db, account.id)
+        else messages.USER_NOTIFICATION_ACCOUNT_EXPIRED
+    )
+    return template.format(
+        id=account.email,
+        service_title=html.escape(account.service_title or captions.NO_NAME),
+        due=due,
+    )
+
+
 def review_accounts():
     now = datetime.utcnow().timestamp()
     logger.info("Start Review Accounts")
@@ -540,13 +556,7 @@ def review_accounts():
                 _send_notification(
                     db=db,
                     db_user=account.user,
-                    message=messages.USER_NOTIFICATION_ACCOUNT_EXPIRED.format(
-                        id=account.email,
-                        service_title=html.escape(
-                            account.service_title or captions.NO_NAME
-                        ),
-                        due=captions.EXPIRE_TIME,
-                    ),
+                    message=_expired_message(db, account, captions.EXPIRE_TIME),
                     type_=NotificationType.account,
                     send_to_admin=True,
                 )
@@ -565,13 +575,7 @@ def review_accounts():
                 _send_notification(
                     db=db,
                     db_user=account.user,
-                    message=messages.USER_NOTIFICATION_ACCOUNT_EXPIRED.format(
-                        id=account.email,
-                        service_title=html.escape(
-                            account.service_title or captions.NO_NAME
-                        ),
-                        due=captions.EXCEEDED_DATA_LIMIT,
-                    ),
+                    message=_expired_message(db, account, captions.EXCEEDED_DATA_LIMIT),
                     type_=NotificationType.account,
                     send_to_admin=True,
                 )
