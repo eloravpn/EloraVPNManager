@@ -21,6 +21,12 @@ class FlowState(Base):
 
 
 TTL = timedelta(minutes=15)
+# The customer may transfer the money before sending the receipt, so that step lasts longer.
+RECEIPT_TTL = timedelta(hours=24)
+
+
+def _ttl(role: str, step: str) -> timedelta:
+    return RECEIPT_TTL if (role, step) == ("customer", "UPLOAD_RECEIPT") else TTL
 
 
 def set_step(
@@ -29,7 +35,7 @@ def set_step(
     row = db.get(FlowState, (chat_id, role)) or FlowState(chat_id=chat_id, role=role)
     row.step = step
     row.payload = {**(row.payload or {}), **(payload or {})}
-    row.expires_at = datetime.utcnow() + TTL
+    row.expires_at = datetime.utcnow() + _ttl(role, step)
     db.merge(row)
     db.commit()
 
