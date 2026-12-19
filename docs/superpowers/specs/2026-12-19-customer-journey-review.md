@@ -1,6 +1,6 @@
 # Customer journey review: findings and phased fixes
 
-Date: 2026-12-19. Status: phase 1 is released in v1.23.0, phase 2 is in progress. Later phases wait.
+Date: 2026-12-19. Status: phase 1 is released in v1.23.0, phase 2 is built and reviewed, not released. Later phases wait.
 Reviewed at commit `3d7a9b6`. Phases are tracked in [`docs/ROADMAP.md`](../../ROADMAP.md).
 
 Marks: **[call]** = my proposal, open to correction. **[owner]** = decided by the owner. Everything below is a **[call]** unless marked **[owner]**.
@@ -169,6 +169,11 @@ How phase 2 fits together:
 - Approval in the payment bot or the web panel adds `tu:buy:<service_id>:<account_id>`, which opens a fresh confirmation. Price, code and ownership are checked then, never taken from the button.
 - Account details are shown after the amount, so a too-small amount is refused before the transfer.
 
+Known limits of phase 2:
+- The free test limit is checked before the order, so two taps on two old confirmations at almost the same moment can give a second free test service.
+- A remembered plan stays for 7 days and is not cleared by a purchase. "Continue purchase" opens a fresh confirmation, so it never buys by itself.
+- With a unit, decimals are refused: «1.5 میلیون» gets the invalid-amount message, not a guess.
+
 **Phase 3: clearer services and self-service**
 - S-03 to S-08, B-07, B-08, N-03, N-04.
 
@@ -217,6 +222,7 @@ Before releasing phase 2:
 In the final phase, live, with the owner's own account (moved here from phase 1 by the owner):
 - A receipt sent 20 minutes after starting is recorded.
 - Approving 200,000 in the web panel on an account with a 10% bonus credits 220,000 with one message; cancelling sends one message and changes no balance.
+- Phase 2: low balance, top up, approval, "continue purchase", then the completion message with a working link, QR and guide button, and no link in the admin copy. Also cancel an open request, reject one with a typed reason, and tap "renew" on a reminder.
 - A new purchase on a full test zone sends one notice to the customer and one to the admin, then completes without a second charge once there is room. Use a temporary zone and service, never a real zone.
 
 Other open points:
