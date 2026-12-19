@@ -22,7 +22,7 @@ from src.inbounds.service import get_inbounds
 from src.middleware.x_ui import XUI
 from src.messages import USER_NOTIFICATION_ACCOUNT_EXPIRED_RESERVE
 from src.notification.schemas import NotificationType, NotificationCreate
-from src.notification.service import create_notification
+from src.notification.service import create_notification, renew_keyboard
 from src.telegram.user import messages, captions
 from src.users.models import User
 
@@ -531,6 +531,11 @@ def _expired_message(db, account: Account, due: str) -> str:
     )
 
 
+def _expired_keyboard(db, account: Account):
+    # a reserve starts by itself: no renew button then
+    return None if get_reserved_order(db, account.id) else renew_keyboard(account)
+
+
 def review_accounts():
     now = datetime.utcnow().timestamp()
     logger.info("Start Review Accounts")
@@ -547,7 +552,7 @@ def review_accounts():
 
             if (0 < account_expire_time <= now) and account.enable:
                 logger.info("Account has been expired due to expired time.")
-                logger.info(f"Account uuid: {account.uuid}")
+                logger.info(f"Account id: {account.id}")
                 logger.info(f"Account email: {account.email}")
                 logger.info(f"Account Expire time: {account.expired_at}")
                 logger.info(f"Account status: {account.enable}")
@@ -559,13 +564,14 @@ def review_accounts():
                     message=_expired_message(db, account, captions.EXPIRE_TIME),
                     type_=NotificationType.account,
                     send_to_admin=True,
+                    keyboard=_expired_keyboard(db, account),
                 )
 
             elif account.used_traffic >= account.data_limit > 0 and account.enable:
                 logger.info(
                     "Account has been expired due to exceeded Data limit usage."
                 )
-                logger.info(f"Account uuid: {account.uuid}")
+                logger.info(f"Account id: {account.id}")
                 logger.info(f"Account email: {account.email}")
                 logger.info(f"Account Expire time: {account.expired_at}")
                 logger.info(f"Account status: {account.enable}")
@@ -578,6 +584,7 @@ def review_accounts():
                     message=_expired_message(db, account, captions.EXCEEDED_DATA_LIMIT),
                     type_=NotificationType.account,
                     send_to_admin=True,
+                    keyboard=_expired_keyboard(db, account),
                 )
     logger.info("End Review Accounts")
 
@@ -593,7 +600,7 @@ def sync_accounts_status():
                 second_ago_updated = now - account.modified_at.timestamp()
 
             if second_ago_updated < config.REVIEW_ACCOUNTS_INTERVAL * 2:
-                logger.info(f"Account uuid: {account.uuid}")
+                logger.info(f"Account id: {account.id}")
                 logger.info(f"Account email: {account.email}")
                 logger.info(f"Account expire time: {account.expired_at}")
                 logger.info(f"Account status: {account.enable}")
@@ -681,6 +688,7 @@ def _send_notification(
     type_: NotificationType,
     level: int = 0,
     send_to_admin: bool = False,
+    keyboard=None,
 ):
     create_notification(
         db=db,
@@ -692,6 +700,7 @@ def _send_notification(
             level=level,
             type=type_,
             send_to_admin=send_to_admin,
+            keyboard=keyboard,
         ),
     )
 
