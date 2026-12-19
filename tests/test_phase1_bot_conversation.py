@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import requests
 from sqlalchemy.orm import sessionmaker
 from telebot import TeleBot, types
 from telebot.apihelper import ApiTelegramException
@@ -379,7 +380,31 @@ class NoSilentTapTest(BotCase):
             self.texts(), [user_messages.TRY_AGAIN_LATER]
         )  # no welcome, no fallback
         self.assertEqual(len(self.texts(ADMIN)), 1)
-        self.assertIn("chat not found", self.texts(ADMIN)[0])
+        self.assertIn("RuntimeError", self.texts(ADMIN)[0])
+        self.assertNotIn("chat not found", self.texts(ADMIN)[0])
+
+    def test_connection_error_text_never_reaches_the_admin_or_the_log(self):
+        token = "123456:FAKE-TOKEN-abcdef"
+        self._break_channel_check()
+        self.bot.get_chat_member.side_effect = requests.exceptions.ConnectionError(
+            f"HTTPSConnectionPool: /bot{token}/getChatMember failed"
+        )
+        with self.assertLogs(level="ERROR") as logs:
+            self.send("/start")
+        self.assertEqual(self.texts(), [user_messages.TRY_AGAIN_LATER])
+        (alert,) = self.texts(ADMIN)
+        self.assertIn("ConnectionError", alert)
+        self.assertNotIn(token, alert)
+        self.assertNotIn(token, "\n".join(logs.output))
+
+    def test_telegram_api_error_shows_its_description_in_the_alert(self):
+        self._break_channel_check()
+        self.bot.get_chat_member.side_effect = api_error(
+            "Bad Request: <chat> not found"
+        )
+        self.send("/start")
+        (alert,) = self.texts(ADMIN)
+        self.assertIn("Bad Request: &lt;chat&gt; not found", alert)
 
     def test_failing_check_does_not_flood_the_admin(self):
         self._break_channel_check()

@@ -92,7 +92,7 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
                 else:
                     return True
         except Exception as error:
-            logger.error(error)
+            logger.error(_safe_error_text(error))
             IsSubscribedUser.report_failure(message, error)
 
         return False
@@ -117,7 +117,7 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
         try:
             utils.send_message_to_admin(
                 messages.CHANNEL_CHECK_ADMIN_ALERT.format(
-                    error=html.escape(str(error)[:200])
+                    error=html.escape(_safe_error_text(error))
                 )
             )
         except Exception as alert_error:
@@ -160,6 +160,16 @@ def _buy_button():
         )
     )
     return keyboard
+
+
+def _safe_error_text(error: Exception) -> str:
+    """Class name, plus Telegram's own description for its API errors. Never str(error)
+    otherwise: a connection error carries the request URL, which contains the bot token.
+    """
+    text = type(error).__name__
+    if isinstance(error, ApiTelegramException):
+        text += f": {str(error.description)[:200]}"
+    return text
 
 
 def _delete_old_message(call: types.CallbackQuery) -> None:
