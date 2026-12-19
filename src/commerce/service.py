@@ -1,5 +1,6 @@
 import datetime
 import html
+import json
 import traceback
 from enum import Enum
 from typing import List, Tuple, Optional
@@ -9,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import src.users.service as user_service
-from src import messages
+from src import config, messages
 from src.logger import logger
 from src.accounts.models import Account
 from src.commerce.exc import (
@@ -49,7 +50,7 @@ from src.notification.schemas import NotificationType, NotificationCreate
 from src.notification.service import create_notification
 from src.hosts import service as host_service
 from src.exc import EloraApplicationError
-from src.topup import service as topup_service
+from src.topup import resume, service as topup_service
 from src.users.models import User
 
 TransactionSortingOptions = Enum(
@@ -733,15 +734,56 @@ def _process_order(
         )
 
     if db_order.status == OrderStatus.completed:
+        message, keyboard = _completion_notice(db, db_order, db_user, order_title)
         _send_notification(
             db=db,
             db_user=db_user,
             type_=NotificationType.order,
-            message=messages.ORDER_COMPLETE_NOTIFICATION.format(
-                title=order_title, id=db_order.id
-            ),
+            message=message,
             send_to_admin=True,
+            keyboard=keyboard,
         )
+
+
+def _completion_notice(db: Session, db_order: Order, db_user: User, title: str):
+    """Completion text with link, end date and buttons; today's text if anything is missing."""
+    plain = (
+        messages.ORDER_COMPLETE_NOTIFICATION.format(title=title, id=db_order.id),
+        None,
+    )
+    try:
+        # account_id is set by the status update; db_order.account may be a stale None
+        account = db.get(Account, db_order.account_id) if db_order.account_id else None
+        if account is None or account.user_id != db_user.id or not account.uuid:
+            return plain
+        if not config.SUBSCRIPTION_BASE_URL:
+            return plain
+        # lazy: src.telegram.utils imports this module
+        from src.telegram import utils as telegram_utils
+        from src.telegram.user import captions
+
+        expired_at = (
+            captions.UNLIMITED
+            if not account.expired_at
+            else telegram_utils.get_jalali_date(account.expired_at.timestamp())
+        )
+        message = messages.ORDER_COMPLETE_WITH_LINK_NOTIFICATION.format(
+            title=title,
+            id=db_order.id,
+            link=html.escape(account.subscription_url),
+            expired_at=expired_at,
+        )
+        buttons = [
+            (messages.ORDER_COMPLETE_QR_BUTTON, f"qrcode:{account.id}"),
+            (messages.ORDER_COMPLETE_GUIDE_BUTTON, "help_links"),
+            (messages.ORDER_COMPLETE_DETAIL_BUTTON, f"account_detail:{account.id}"),
+        ]
+        keyboard = [[{"text": t, "callback_data": c}] for t, c in buttons]
+        return message, keyboard
+    except Exception:
+        # the account exists and the money is taken: never fail the completion for a link
+        logger.error("completion notice fell back to plain text")
+        return plain
 
 
 def _validate_order(
@@ -1070,8 +1112,20 @@ def _decide_bot_topup(
         raise PaymentDecisionError("Payment or payment account not found")
 
     # committed: a failure from here on must not reach the admin, who would retry
+    keyboard = None
+    if modify.status == PaymentStatus.paid:
+        try:
+            chat_id = db_user.telegram_chat_id
+            keyboard = resume.keyboard(db, chat_id) if chat_id else None
+        except Exception as error:
+            logger.error(f"resume keyboard failed: {error}")
+            db.rollback()
     _send_notification(
-        db=db, db_user=db_user, type_=NotificationType.transaction, message=text
+        db=db,
+        db_user=db_user,
+        type_=NotificationType.transaction,
+        message=text,
+        keyboard=keyboard,
     )
     return payment
 
@@ -1342,6 +1396,7 @@ def _send_notification(
     type_: NotificationType,
     level: int = 0,
     send_to_admin: bool = False,
+    keyboard=None,
 ):
     try:
         create_notification(
@@ -1351,6 +1406,8 @@ def _send_notification(
                 user_id=db_user.id,
                 approve=True,
                 send_to_admin=send_to_admin,
+                # NotificationCreate takes the JSON text; create_notification decodes it
+                keyboard=json.dumps(keyboard) if keyboard else None,
                 message=message,
                 level=level,
                 type=type_,

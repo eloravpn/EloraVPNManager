@@ -1,3 +1,4 @@
+import re
 import html
 import logging
 from datetime import datetime, timedelta
@@ -25,6 +26,7 @@ from src.notification.schemas import (
 from src.notification.service import (
     create_notification,
     get_notifications,
+    renew_keyboard,
     update_status,
     NotificationSortingOptions,
 )
@@ -87,6 +89,7 @@ def percent_used_traffic_notification_job(min_percent: int, max_percent: int):
                             level=level.value,
                             approve=True,
                             type=NotificationType.used_traffic,
+                            keyboard=renew_keyboard(account),
                         ),
                     )
                     # utils.send_approval_message(account, db_notification)
@@ -152,9 +155,18 @@ def days_to_expire_notification_job(
                             approve=True,
                             level=level.value,
                             type=NotificationType.expire_time,
+                            keyboard=renew_keyboard(account),
                         ),
                     )
                     # utils.send_approval_message(account, db_notification)
+
+
+def _without_subscription_link(message: str) -> str:
+    """The admin copy never carries a customer's subscription link."""
+    if not config.SUBSCRIPTION_BASE_URL:
+        return message
+    link = re.escape(html.escape(config.SUBSCRIPTION_BASE_URL))
+    return re.sub(rf"<code>{link}/[^<]*</code>", "<code>…</code>", message)
 
 
 def process_pending_notifications():
@@ -239,7 +251,7 @@ def process_pending_notifications():
                         admin_message = messages.ADMIN_NOTIFICATION.format(
                             type=db_notification.type.value,
                             user_detail=f"{db_user.telegram_profile_full}",
-                            message=db_notification.message,
+                            message=_without_subscription_link(db_notification.message),
                         )
                         utils.send_message_to_admin(
                             message=admin_message,

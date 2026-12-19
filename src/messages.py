@@ -60,6 +60,20 @@ ORDER_COMPLETE_NOTIFICATION = """
 ✅ سفارش {title} با شناسه <code>{id}</code> انجام شد.
 """
 
+ORDER_COMPLETE_WITH_LINK_NOTIFICATION = """
+✅ سفارش {title} با شناسه <code>{id}</code> انجام شد.
+
+🔗 لینک اشتراک:
+<code>{link}</code>
+
+📅 تاریخ پایان: {expired_at}
+"""
+
+ORDER_COMPLETE_QR_BUTTON = "🔳 دریافت کد QR"
+ORDER_COMPLETE_GUIDE_BUTTON = "📚 راهنمای اتصال"
+ORDER_COMPLETE_DETAIL_BUTTON = "📋 جزئیات سرویس"
+RENEW_SERVICE_BUTTON = "🛍 تمدید یا رزرو بسته"
+
 EXTENDED_DATA = "{gb} گیگابایت حجم"
 EXTENDED_DAYS = "{days} روز اعتبار"
 
