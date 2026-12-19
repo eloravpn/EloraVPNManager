@@ -26,7 +26,6 @@ const initialForm = {
   max_daily_transactions: 100,
   min_payment_amount: 0,
   max_daily_amount: 1000000000,
-  min_daily_amount: 0,
   bonus_threshold: '',
   bonus_percent: '',
   user_id: null
@@ -43,7 +42,6 @@ const validationSchema = yup.object({
   max_daily_transactions: yup.number().min(0),
   min_payment_amount: yup.number().min(0),
   max_daily_amount: yup.number().min(0),
-  min_daily_amount: yup.number().min(0),
   bonus_threshold: optionalBonusNumber(Number.MAX_SAFE_INTEGER),
   bonus_percent: optionalBonusNumber(100),
   user_id: yup.number().nullable()
@@ -165,13 +163,10 @@ const AddEdit = (props) => {
               />
             </Grid>
             <Grid item xs={12} md={6}>
-              <TextField name="min_payment_amount" label="Min Daily Amount" type="number" />
+              <TextField name="min_payment_amount" label="Min Amount per Payment" type="number" />
             </Grid>
             <Grid item xs={12} md={6}>
               <TextField name="max_daily_amount" label="Max Daily Amount" type="number" />
-            </Grid>
-            <Grid item xs={12} md={6}>
-              <TextField name="min_daily_amount" label="Min Daily Amount" type="number" />
             </Grid>
             <Grid item xs={12}>
               <CheckBox name="enable" label="Enable Account" />

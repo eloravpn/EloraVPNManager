@@ -1,6 +1,6 @@
 # Customer journey review: findings and phased fixes
 
-Date: 2026-12-19. Status: phase 1 is built and security-reviewed, not released. Later phases wait.
+Date: 2026-12-19. Status: phase 1 is released in v1.23.0, phase 2 is in progress. Later phases wait.
 Reviewed at commit `3d7a9b6`. Phases are tracked in [`docs/ROADMAP.md`](../../ROADMAP.md).
 
 Marks: **[call]** = my proposal, open to correction. **[owner]** = decided by the owner. Everything below is a **[call]** unless marked **[owner]**.
@@ -164,6 +164,11 @@ In this order. Each item needs a test that fails before the fix.
 - T-07 to T-11: reject reason, request status and cancel, bonus hint, flexible amounts, limits (if the owner wants them enforced).
 - N-02: a "renew this service" button on reminders, using the existing renew callback.
 
+How phase 2 fits together:
+- The low-balance screen's button is `tu:start:<service_id>:<account_id>`. Tapping it starts a top-up and remembers the plan (`src/topup/resume.py`, 7 days, no migration).
+- Approval in the payment bot or the web panel adds `tu:buy:<service_id>:<account_id>`, which opens a fresh confirmation. Price, code and ownership are checked then, never taken from the button.
+- Account details are shown after the amount, so a too-small amount is refused before the transfer.
+
 **Phase 3: clearer services and self-service**
 - S-03 to S-08, B-07, B-08, N-03, N-04.
 
@@ -195,9 +200,9 @@ No baseline exists, so take one before phase 1 ships. Targets are **[call]**.
 1. A receipt stays acceptable for 24 hours.
 2. When servers are full the order keeps waiting; no automatic refund.
 
-**Before phase 2**
-3. What review time may we promise for top-ups?
-4. Should minimum payment and daily limits be enforced, only shown, or removed?
+**Decided for phase 2 [owner]**
+3. No fixed review time: the bot says the request is in the queue and the result will be sent.
+4. Only the minimum payment (`min_payment_amount`) is shown and enforced. Daily limits stay ignored.
 
 **Before phase 4**
 5. Which online gateway?
@@ -205,6 +210,16 @@ No baseline exists, so take one before phase 1 ships. Targets are **[call]**.
 7. What should a banned customer see, and do they keep existing services?
 
 ## 10. To check, not counted as findings
+
+Before releasing phase 2:
+- Look at "Min Amount per Payment" on every live payment account. The panel used to call this field "Min Daily Amount", so it may hold a daily figure, and the bot will now refuse anything below it.
+
+In the final phase, live, with the owner's own account (moved here from phase 1 by the owner):
+- A receipt sent 20 minutes after starting is recorded.
+- Approving 200,000 in the web panel on an account with a 10% bonus credits 220,000 with one message; cancelling sends one message and changes no balance.
+- A new purchase on a full test zone sends one notice to the customer and one to the admin, then completes without a second charge once there is room. Use a temporary zone and service, never a real zone.
+
+Other open points:
 
 - Telegram's age limit for deleting messages (48 hours, from memory), which decides how often X-03 happens.
 - Whether the help-page URLs are set in production. If empty, the help buttons would probably fail.

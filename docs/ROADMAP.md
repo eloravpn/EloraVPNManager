@@ -8,8 +8,8 @@ Spec: [Customer journey review](superpowers/specs/2026-12-19-customer-journey-re
 
 | Phase | Outcome | Findings | Status |
 |---|---|---|---|
-| 1 | Nobody pays or asks and hears nothing | T-01 to T-06, B-01, B-02, S-01, S-02, N-01, X-01 to X-04 | Built and reviewed, not released: try on a test bot first |
-| 2 | Buy and top up without starting over | B-03 to B-06, T-07 to T-11, N-02 | Planned (decisions 3, 4) |
+| 1 | Nobody pays or asks and hears nothing | T-01 to T-06, B-01, B-02, S-01, S-02, N-01, X-01 to X-04 | Released in v1.23.0; live checks moved to the final phase |
+| 2 | Buy and top up without starting over | B-03 to B-06, T-07 to T-11, N-02 | In progress |
 | 3 | Clearer services and self-service | S-03 to S-08, B-07, B-08, N-03, N-04 | Planned |
 | 4 | New capabilities | B-09, S-09 to S-11, T-12, X-05 | Needs decisions 5 to 7 and own specs |
 
