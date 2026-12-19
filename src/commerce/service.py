@@ -1414,6 +1414,7 @@ def _send_notification(
             ),
         )
     except Exception as ex:
-        traceback.print_exception(type(ex), ex, ex.__traceback__)
+        # no traceback: SQLAlchemy errors echo the statement parameters, which hold the message
+        logger.error(f"notification not saved: {type(ex).__name__}")
         # every caller has committed by now; leave the session usable for them
         db.rollback()

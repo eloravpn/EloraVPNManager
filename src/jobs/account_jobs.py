@@ -552,7 +552,7 @@ def review_accounts():
 
             if (0 < account_expire_time <= now) and account.enable:
                 logger.info("Account has been expired due to expired time.")
-                logger.info(f"Account uuid: {account.uuid}")
+                logger.info(f"Account id: {account.id}")
                 logger.info(f"Account email: {account.email}")
                 logger.info(f"Account Expire time: {account.expired_at}")
                 logger.info(f"Account status: {account.enable}")
@@ -571,7 +571,7 @@ def review_accounts():
                 logger.info(
                     "Account has been expired due to exceeded Data limit usage."
                 )
-                logger.info(f"Account uuid: {account.uuid}")
+                logger.info(f"Account id: {account.id}")
                 logger.info(f"Account email: {account.email}")
                 logger.info(f"Account Expire time: {account.expired_at}")
                 logger.info(f"Account status: {account.enable}")
@@ -600,7 +600,7 @@ def sync_accounts_status():
                 second_ago_updated = now - account.modified_at.timestamp()
 
             if second_ago_updated < config.REVIEW_ACCOUNTS_INTERVAL * 2:
-                logger.info(f"Account uuid: {account.uuid}")
+                logger.info(f"Account id: {account.id}")
                 logger.info(f"Account email: {account.email}")
                 logger.info(f"Account expire time: {account.expired_at}")
                 logger.info(f"Account status: {account.enable}")

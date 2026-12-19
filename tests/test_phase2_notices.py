@@ -1,5 +1,6 @@
 """Phase 2: completion message with link and buttons (B-04), reminder buttons (N-02)."""
 
+import io
 import json
 import uuid
 from datetime import datetime, timedelta
@@ -228,6 +229,33 @@ class CompletionNoticeTest(DiscountTestCase):
         admin_texts = [c.kwargs["message"] for c in admin.call_args_list]
         self.assertTrue(any(DONE in t for t in admin_texts))
         self.assertFalse(any(account.uuid in t or BASE in t for t in admin_texts))
+
+    def test_admin_copy_hides_the_link_after_the_base_url_changed(self):
+        account = self.account(enable=False)
+        self.order(account=account)
+        order_jobs.process_paid_orders()
+        (notice,) = self.completion()
+        with patch.object(config, "SUBSCRIPTION_BASE_URL", "https://new.example.org/s"):
+            hidden = notification_jobs._without_subscription_link(notice.message)
+        self.assertNotIn(account.uuid, hidden)
+        self.assertIn("<code>1</code>", hidden)  # the order id stays
+
+    def test_failed_insert_leaves_the_link_out_of_output_and_log(self):
+        account = self.account()
+        secret = f"{BASE}/{account.uuid}"
+        err = io.StringIO()
+        with patch.object(
+            commerce_service, "create_notification", side_effect=ValueError(secret)
+        ), patch("sys.stderr", err), patch.object(commerce_service, "logger") as log:
+            commerce_service._send_notification(
+                db=self.db,
+                db_user=self.db.get(User, 1),
+                message=secret,
+                type_=NotificationType.order,
+            )
+        logged = str(log.mock_calls)
+        self.assertTrue(log.error.called)
+        self.assertNotIn(account.uuid, err.getvalue() + logged)
 
 
 class ReminderButtonsTest(DiscountTestCase):

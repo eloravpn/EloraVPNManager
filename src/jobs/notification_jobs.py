@@ -162,11 +162,8 @@ def days_to_expire_notification_job(
 
 
 def _without_subscription_link(message: str) -> str:
-    """The admin copy never carries a customer's subscription link."""
-    if not config.SUBSCRIPTION_BASE_URL:
-        return message
-    link = re.escape(html.escape(config.SUBSCRIPTION_BASE_URL))
-    return re.sub(rf"<code>{link}/[^<]*</code>", "<code>…</code>", message)
+    """The admin copy never carries a link, whatever the base URL was when it was stored."""
+    return re.sub(r"<code>\s*https?://[^<]*</code>", "<code>…</code>", message)
 
 
 def process_pending_notifications():
