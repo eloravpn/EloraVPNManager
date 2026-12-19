@@ -267,21 +267,42 @@ class MenuTrapTest(BotCase):
         "/start",
     ]
 
-    def test_menu_buttons_and_commands_leave_both_topup_steps(self):
-        for step in ("ENTER_AMOUNT", "UPLOAD_RECEIPT"):
-            for text in self.LEAVERS:
-                with self.subTest(step=step, text=text):
-                    self.bot.send_message.reset_mock()
-                    self.start_step(step)
-                    self.send(text)
-                    shown = self.texts()
-                    self.assertTrue(shown)
-                    self.assertNotIn(topup_messages.BAD_AMOUNT, shown)
-                    self.assertNotIn(topup_messages.BAD_RECEIPT, shown)
-                    self.assertNotIn(step, (self.step(),))
-                    # cleared: a number typed later is not an amount
-                    self.send("500000")
-                    self.assertNotEqual(self.step(), "UPLOAD_RECEIPT")
+    def test_menu_buttons_and_commands_clear_the_amount_step(self):
+        for text in self.LEAVERS:
+            with self.subTest(text=text):
+                self.bot.send_message.reset_mock()
+                self.start_step("ENTER_AMOUNT")
+                self.send(text)
+                shown = self.texts()
+                self.assertTrue(shown)
+                self.assertNotIn(topup_messages.BAD_AMOUNT, shown)
+                self.assertNotEqual(self.step(), "ENTER_AMOUNT")
+                self.send("500000")  # cleared: not an amount any more
+                self.assertNotEqual(self.step(), "UPLOAD_RECEIPT")
+
+    def test_menu_buttons_and_commands_keep_the_receipt_step_open(self):
+        for text in [t for t in self.LEAVERS if t != captions.PAYMENT]:
+            with self.subTest(text=text):
+                self.bot.send_message.reset_mock()
+                for payment in self.payments():
+                    self.db.delete(payment)
+                self.db.commit()
+                self.start_step("UPLOAD_RECEIPT")
+                self.send(text)
+                shown = self.texts()
+                self.assertTrue(shown)
+                self.assertNotIn(topup_messages.BAD_RECEIPT, shown)
+                self.assertEqual(self.step(), "UPLOAD_RECEIPT")
+                self.send_photo()
+                (payment,) = self.payments()
+                self.assertEqual(
+                    (payment.payment_account_id, payment.submitted_amount), (5, 600_000)
+                )
+
+    def test_topup_button_restarts_the_flow_from_the_receipt_step(self):
+        self.start_step("UPLOAD_RECEIPT")
+        self.send(captions.PAYMENT)
+        self.assertNotEqual(self.step(), "UPLOAD_RECEIPT")
 
     def test_help_button_from_the_amount_step_shows_help(self):
         self.start_step("ENTER_AMOUNT")
@@ -297,20 +318,27 @@ class MenuTrapTest(BotCase):
         self.assertIsNone(self.step())
 
     def test_rename_closes_an_open_topup_step_so_digits_are_a_name(self):
-        self.start_step("ENTER_AMOUNT")
-        with patch.object(
-            utils, "get_own_account", return_value=SimpleNamespace(id=3)
-        ), patch.object(utils, "update_account_user_title") as rename:
-            self.press("change_service_name:3")
-            self.assertIsNone(self.step())
-            self.send("12345", reply_to_message={**self._message(), "message_id": 50})
-        rename.assert_called_once_with(account_id="3", title="12345")
-        self.assertEqual(self.step(), None)
-        self.assertEqual(self.payments(), [])
-        self.assertNotIn(topup_messages.ASK_RECEIPT, self.texts())
-        self.assertNotIn(
-            user_messages.FALLBACK_MESSAGE.split("{")[0].strip(), "".join(self.texts())
-        )
+        for step in ("ENTER_AMOUNT", "UPLOAD_RECEIPT"):
+            with self.subTest(step=step):
+                self.bot.send_message.reset_mock()
+                self.start_step(step)
+                with patch.object(
+                    utils, "get_own_account", return_value=SimpleNamespace(id=3)
+                ), patch.object(utils, "update_account_user_title") as rename:
+                    self.press("change_service_name:3")
+                    self.assertIsNone(self.step())
+                    self.send(
+                        "12345",
+                        reply_to_message={**self._message(), "message_id": 50},
+                    )
+                rename.assert_called_once_with(account_id="3", title="12345")
+                self.assertIsNone(self.step())
+                self.assertEqual(self.payments(), [])
+                self.assertNotIn(topup_messages.ASK_RECEIPT, self.texts())
+                self.assertNotIn(
+                    user_messages.FALLBACK_MESSAGE.split("{")[0].strip(),
+                    "".join(self.texts()),
+                )
 
 
 class NoSilentTapTest(BotCase):

@@ -70,15 +70,18 @@ def post_admin_card(payment):
 
 def _waiting_at(message, step):
     """The chat is at `step` and this message belongs to it. A menu button or command
-    ends the step instead (cleared, so later text is not read as an amount)."""
+    passes through to its own handler. At the amount step it also clears the step, so
+    later text is not read as an amount; the receipt step stays open (money may
+    already be sent) because text is never read as an amount there."""
     if _step(message.chat.id) != step:
         return False
     text = message.text or ""
     if text in CANCEL_WORDS:
         return False
     if text in purchase.MENU_CAPTIONS or text.startswith("/"):
-        with GetDB() as db:
-            flow.clear(db, message.chat.id, "customer")
+        if step == "ENTER_AMOUNT":
+            with GetDB() as db:
+                flow.clear(db, message.chat.id, "customer")
         return False
     return True
 
