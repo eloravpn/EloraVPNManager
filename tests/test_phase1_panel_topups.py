@@ -182,6 +182,49 @@ class TestPanelTopups(unittest.TestCase):
         with self.assertRaises(PaymentPaidStatusError):
             self._panel(p, PaymentStatus.canceled, 200_000)
 
+    def _orphan(self):
+        p = self._submit(amount=600_000, account_id=5)
+        self.db.query(Payment).filter_by(id=p.id).update({"payment_account_id": None})
+        self.db.commit()
+        self.db.expire_all()
+        return p
+
+    def test_missing_account_is_refused_and_nothing_changes(self):
+        p = self._orphan()
+        with self.assertRaises(commerce_service.PaymentDecisionError):
+            self._panel(p, PaymentStatus.paid, 600_000)
+        self.assertEqual(self.db.get(Payment, p.id).status, PaymentStatus.pending)
+        self.assertEqual((self._balance(), self._tx(), self._messages()), (0, [], []))
+
+    def test_missing_account_with_account_in_request_is_credited(self):
+        p = self._orphan()
+        self._panel(p, PaymentStatus.paid, 600_000, account_id=5)
+        self.assertEqual(self._balance(), 660_000)
+        self.assertEqual(self.db.get(Payment, p.id).payment_account_id, 5)
+
+    def test_payment_bot_answers_when_account_is_missing(self):
+        from src.topup import messages
+        from src.topup.admin import TopupAdmin
+        from contextlib import contextmanager
+
+        p = self._orphan()
+
+        @contextmanager
+        def session():
+            yield self.db
+
+        sent = mock.Mock()
+        admin = TopupAdmin(session, [999], sent, sent)
+        self.assertEqual(admin.approve(999, p.id), messages.NOT_FOUND)
+        flow.set_step(self.db, 7, "admin", "ADJUST_AMOUNT", {"payment_id": p.id})
+        admin.handle_adjust_input(7, "500000")
+        self.assertEqual(sent.send_text.call_args[0][1], messages.NOT_FOUND)
+        flow.set_step(self.db, 7, "admin", "PREVIEW", {"payment_id": p.id, "amount": 500_000})
+        self.assertEqual(admin.confirm_adjust(999, 7, p.id), messages.NOT_FOUND)
+        with self.assertRaises(service.NotFound):
+            service.preview_approval(self.db, payment_id=p.id, amount=500_000)
+        self.assertEqual(self._balance(), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -121,6 +121,8 @@ def preview_approval(db: Session, *, payment_id: int, amount: int) -> dict:
     if amount <= 0:
         raise InvalidAmount()
     _, account = _load_pending(db, payment_id)
+    if account is None:
+        raise NotFound()
     bonus = calculate_bonus(amount, BonusRule(account.bonus_threshold, account.bonus_percent))
     return {"amount": amount, "bonus": bonus, "credited": amount + bonus}
 
@@ -143,10 +145,10 @@ def approve_topup(
     payment, account = _load_pending(db, payment_id)
     if payment_account_id is not None:
         account = db.get(PaymentAccount, payment_account_id)
-        if account is None:
-            raise NotFound()
     else:
         payment_account_id = payment.payment_account_id
+    if account is None:  # no bonus rule to apply, and no account to guess
+        raise NotFound()
     amount = payment.submitted_amount if final_amount is None else final_amount
     if amount is None or amount <= 0:
         raise InvalidAmount()

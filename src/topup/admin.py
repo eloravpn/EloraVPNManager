@@ -137,6 +137,9 @@ class TopupAdmin:
                     flow.clear(db, chat_id, "admin")
                     reply = messages.ALREADY_PROCESSED.format(status=messages.status_label(error.status))
                     buttons = None
+                except service.NotFound:
+                    flow.clear(db, chat_id, "admin")
+                    reply, buttons = messages.NOT_FOUND, None
                 else:
                     flow.set_step(db, chat_id, "admin", "PREVIEW", {"amount": amount})
                     reply = messages.PREVIEW.format(
@@ -162,6 +165,9 @@ class TopupAdmin:
             except service.AlreadyProcessed as error:
                 flow.clear(db, chat_id, "admin")
                 return messages.ALREADY_PROCESSED.format(status=messages.status_label(error.status))
+            except service.NotFound:
+                flow.clear(db, chat_id, "admin")
+                return messages.NOT_FOUND
             flow.clear(db, chat_id, "admin")
             text, customer_chat = self._approved_message(db, payment)
         _best_effort(self._customer.send_text, customer_chat, text)
