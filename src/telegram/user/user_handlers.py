@@ -327,6 +327,7 @@ def get_test_service(message):
         )
     except Exception as error:
         logger.error(error)
+        bot.reply_to(message, messages.GET_TEST_SERVICE_FAILED)
         utils.send_message_to_admin(
             messages.GET_TEST_SERVICE_ERROR_ADMIN_ALERT.format(
                 chat_id=telegram_user.id,
@@ -334,21 +335,20 @@ def get_test_service(message):
             ),
             disable_notification=False,
         )
-        bot.reply_to(message, messages.GET_TEST_SERVICE_FAILED)
         return
 
+    bot.reply_to(
+        message,
+        messages.GET_TEST_SERVICE_SUCCESS,
+        parse_mode="html",
+        disable_web_page_preview=True,
+    )
     utils.send_message_to_admin(
         messages.GET_TEST_SERVICE_ADMIN_ALERT.format(
             chat_id=telegram_user.id,
             full_name=html.escape(telegram_user.full_name),
         ),
         disable_notification=True,
-    )
-    bot.reply_to(
-        message,
-        messages.GET_TEST_SERVICE_SUCCESS,
-        parse_mode="html",
-        disable_web_page_preview=True,
     )
 
 
