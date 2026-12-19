@@ -13,6 +13,7 @@ from src.accounts.service import (
 )
 from src.auto_message import service as auto_service
 from src.auto_message.schemas import AutoMessageKind
+from src.commerce.service import get_reserved_order
 from src.database import GetDB
 from src.notification.schemas import (
     NotificationUsedTrafficLevel,
@@ -67,7 +68,8 @@ def percent_used_traffic_notification_job(min_percent: int, max_percent: int):
 
                 logger.info(f"Notification Count: {count}")
 
-                if count == 0:
+                # a paid reserve renews it; not recorded, so a later cancel brings it back
+                if count == 0 and not get_reserved_order(db, account.id):
                     db_notification = create_notification(
                         db=db,
                         db_user=account.user,
@@ -132,7 +134,8 @@ def days_to_expire_notification_job(
                 )
                 logger.info(f"Notification Count: {count}")
 
-                if count == 0:
+                # a paid reserve renews it; not recorded, so a later cancel brings it back
+                if count == 0 and not get_reserved_order(db, account.id):
                     db_notification = create_notification(
                         db=db,
                         db_user=account.user,

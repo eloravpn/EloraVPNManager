@@ -191,7 +191,9 @@ class WaitingForCapacityTest(DiscountTestCase):
     def test_a_failed_notice_does_not_block_the_next_order(self):
         waiting = self.paid_order(service_id=1)
         # zone 2 has no limit check: Silver uses zone 2, which is free
-        self.db.execute(service_host_zone.delete().where(service_host_zone.c.service_id == 2))
+        self.db.execute(
+            service_host_zone.delete().where(service_host_zone.c.service_id == 2)
+        )
         self.db.execute(service_host_zone.insert().values(service_id=2, host_zone_id=2))
         self.db.get(HostZone, 2).max_account = 10
         self.db.commit()
@@ -224,7 +226,5 @@ class WaitingForCapacityTest(DiscountTestCase):
         order_jobs.create_account.side_effect = create
         self.run_jobs()
 
-        done = [
-            self.status(i) == OrderStatus.completed for i in (first, second)
-        ]
+        done = [self.status(i) == OrderStatus.completed for i in (first, second)]
         self.assertEqual(sorted(done), [False, True])
