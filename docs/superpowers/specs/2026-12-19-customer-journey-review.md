@@ -1,6 +1,6 @@
 # Customer journey review: findings and phased fixes
 
-Date: 2026-12-19. Status: phase 1 is released in v1.23.0, phase 2 is built and reviewed, not released. Later phases wait.
+Date: 2026-12-19. Status: phase 1 is released in v1.23.0, phase 2 is merged, not released, phase 3 is in progress. Phase 4 waits.
 Reviewed at commit `3d7a9b6`. Phases are tracked in [`docs/ROADMAP.md`](../../ROADMAP.md).
 
 Marks: **[call]** = my proposal, open to correction. **[owner]** = decided by the owner. Everything below is a **[call]** unless marked **[owner]**.
@@ -175,7 +175,26 @@ Known limits of phase 2:
 - With a unit, decimals are refused: «1.5 میلیون» gets the invalid-amount message, not a guess.
 
 **Phase 3: clearer services and self-service**
-- S-03 to S-08, B-07, B-08, N-03, N-04.
+- S-03: the rename step is kept in the database like the other typed steps, so a restart does not lose it. Any typed text is taken, not only a reply. A name is one line of 1 to 40 characters.
+- S-04: remaining days, remaining volume and device limit on the service screen, the time it was shown, and how often usage is updated. "Refresh" always answers.
+- S-05: a "history" button in the profile: the last 10 balance changes, orders and payments of that customer.
+- S-06: the QR tap is always answered, and the image is no longer written to disk (it holds the subscription link).
+- S-07: points are shown with their toman value (`CLUB_SCORE_PRICE`).
+- S-08: services made from the free test plan get the test prefix, so they get no renew offers or reminders. The free plan is not offered in the buy and renew lists (part of issue 87).
+- B-07: one message for "charged" and "order paid", then the completion message.
+- B-08: an empty renew list says why and offers a new service.
+- N-03: a second reminder on the last day, also after an early discount message.
+- N-04: nothing is removed without a warning at least one day earlier. A service with a paid reserve is never removed.
+
+How phase 3 fits together:
+- Two parts with no shared files: bot screens (S-03 to S-07, B-08) and jobs and money (S-08, B-07, N-03, N-04).
+- No migration. The rename step uses `flow_state`; the last-day reminder uses the existing `one_day` level.
+
+Known limits of phase 3:
+- Free services made before this change keep their old name and normal treatment: changing it would break their server sync.
+- With removal switched on, free services fall under the existing test rules: removed without a warning when they end, or when unused for `REMOVE_UNUSED_TEST_ACCOUNTS_LAST_DAYS` (default 1 day).
+- A service extended by an admin after a reminder does not get that reminder again for the new end date, as before.
+- The service screen shows how often usage is updated, not the exact time of the last update: that would need a new index on a large table.
 
 **Phase 4: needs an owner decision first**
 - B-09, S-09, S-10, S-11, T-12, X-05. Each needs its own short spec.
