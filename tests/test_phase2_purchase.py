@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from src.accounts.models import Account
 from src.commerce.exc import NoEnoughBalanceError
-from src.commerce.models import Service
+from src.commerce.models import Order, Service
 from src.telegram import utils
 from src.telegram.user import captions, discount_messages as dm, purchase
 from src.topup import resume
@@ -104,6 +104,22 @@ class LowBalanceTest(PurchaseCase):
         ):
             self.user.buy_service_step_2(again)
         self.assertEqual(self.balance(), 500_000)
+
+
+class DeletedAccountTest(PurchaseCase):
+    def test_renewal_of_a_deleted_account_buys_nothing(self):
+        account = self.own_account()
+        account_id = account.id
+        self.db.query(Account).filter(Account.id == account_id).delete()
+        self.db.commit()
+        self.press_buy(shown=500_000, account=account_id)
+        self.assertEqual(self.balance(), 1_000_000)
+        self.assertEqual(self.db.query(Order).count(), 0)
+
+    def test_account_zero_still_buys_a_new_service(self):
+        self.press_buy(shown=500_000, account=0)
+        self.assertEqual(self.balance(), 500_000)
+        self.assertEqual(self.db.query(Order).count(), 1)
 
 
 class ConfirmationScreenTest(PurchaseCase):
