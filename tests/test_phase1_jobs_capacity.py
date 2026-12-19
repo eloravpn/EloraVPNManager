@@ -1,6 +1,7 @@
 """B-01: a paid order that waits for server capacity tells the customer and the admin once."""
 
 import uuid
+import requests
 from unittest.mock import MagicMock, patch
 
 from sqlalchemy.orm import sessionmaker
@@ -224,6 +225,47 @@ class WaitingForCapacityTest(DiscountTestCase):
             return self._create(db, db_user, account, db_host_zone)
 
         order_jobs.create_account.side_effect = create
+        self.run_jobs()
+
+        done = [self.status(i) == OrderStatus.completed for i in (first, second)]
+        self.assertEqual(sorted(done), [False, True])
+
+    def test_an_unreachable_admin_leaves_no_marker_and_the_next_run_tells_both(self):
+        self.db.execute(service_host_zone.insert().values(service_id=3, host_zone_id=2))
+        self.db.get(HostZone, 2).max_account = 10
+        self.db.commit()
+        waiting = self.paid_order(service_id=1)
+        free = self.paid_order(service_id=3, user_id=2)
+
+        self.admin.side_effect = requests.exceptions.ConnectionError("down")
+        self.run_jobs()
+        self.assertEqual(self.waiting_notices(), [])
+        self.assertEqual(self.status(free), OrderStatus.completed)
+
+        self.admin.side_effect = None
+        self.admin.reset_mock()
+        self.run_jobs(3)
+        self.assertEqual(len(self.waiting_notices()), 1)
+        self.assertEqual(self.admin.call_count, 1)
+        self.assertEqual(self.status(waiting), OrderStatus.paid)
+
+    def test_a_processing_error_with_an_unreachable_admin_does_not_stop_the_next_order(
+        self,
+    ):
+        self.db.get(HostZone, 1).max_account = 10
+        self.db.commit()
+        first = self.paid_order()
+        second = self.paid_order(user_id=2)
+        calls = []
+
+        def create(db, db_user, account, db_host_zone):
+            calls.append(1)
+            if len(calls) == 1:
+                raise RuntimeError("x-ui down")
+            return self._create(db, db_user, account, db_host_zone)
+
+        order_jobs.create_account.side_effect = create
+        self.admin.side_effect = requests.exceptions.ConnectionError("down")
         self.run_jobs()
 
         done = [self.status(i) == OrderStatus.completed for i in (first, second)]

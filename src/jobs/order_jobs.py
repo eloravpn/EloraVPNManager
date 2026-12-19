@@ -69,6 +69,15 @@ def _notify_waiting_for_capacity(db: Session, db_order, db_service, db_user):
         return
 
     title = html.escape(db_service.name)
+    try:
+        utils.send_message_to_admin(
+            message=ORDER_WAITING_CAPACITY_ADMIN.format(title=title, id=db_order.id)
+        )
+    except Exception as error:
+        # no marker yet, so the next run tries again
+        logger.error(f"Could not alert admin about order {db_order.id}: {error}")
+        return
+
     create_notification(
         db=db,
         db_user=db_user,
@@ -82,9 +91,6 @@ def _notify_waiting_for_capacity(db: Session, db_order, db_service, db_user):
                 title=title, id=db_order.id, admin_id=config.TELEGRAM_ADMIN_USER_NAME
             ),
         ),
-    )
-    utils.send_message_to_admin(
-        message=ORDER_WAITING_CAPACITY_ADMIN.format(title=title, id=db_order.id)
     )
 
 
@@ -204,10 +210,13 @@ def process_paid_orders():
             except Exception as error:
                 # a failed write must not poison the next order
                 db.rollback()
-                utils.send_message_to_admin(
-                    message=f"Error in process order {db_order.id}"
-                )
                 logger.error(error)
+                try:
+                    utils.send_message_to_admin(
+                        message=f"Error in process order {db_order.id}"
+                    )
+                except Exception as alert_error:
+                    logger.error(alert_error)
 
 
 if config.ENABLE_ORDER_JOBS:
