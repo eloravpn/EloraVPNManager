@@ -109,10 +109,7 @@ class TopupAdmin:
             except service.NotFound:
                 return messages.NOT_FOUND
             chat_id = db.get(User, payment.user_id).telegram_chat_id
-            text = messages.REJECTED.format(
-                id=payment.id,
-                reason=messages.REJECT_REASON.format(reason=reason) if reason else "",
-            )
+            text = service.rejected_text(payment, reason)
         _best_effort(self._customer.send_text, chat_id, text)
         return REJECTED_TOAST
 
@@ -252,17 +249,4 @@ class TopupAdmin:
         ]]
 
     def _approved_message(self, db, payment: Payment):
-        user = db.get(User, payment.user_id)
-        credited = payment.total + payment.bonus_amount
-        if payment.total != payment.submitted_amount:
-            text = messages.ADJUSTED.format(
-                id=payment.id, amount=_fmt(payment.total),
-                submitted=_fmt(payment.submitted_amount),
-                bonus=_fmt(payment.bonus_amount), credited=_fmt(credited),
-            )
-        else:
-            text = messages.APPROVED.format(
-                id=payment.id, amount=_fmt(payment.total),
-                bonus=_fmt(payment.bonus_amount), credited=_fmt(credited),
-            )
-        return text, user.telegram_chat_id
+        return service.approved_text(payment), db.get(User, payment.user_id).telegram_chat_id
