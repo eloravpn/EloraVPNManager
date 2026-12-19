@@ -31,7 +31,7 @@ change_account_name_message_ids = {}
 @bot.message_handler(content_types=["web_app_data"])
 def echo_yall(message):
     logger.info(message)
-    bot.send_message(message.chat.id, "Thank you!")
+    bot.send_message(message.chat.id, "ممنون از شما!")
 
 
 class IsSubscribedUser(custom_filters.SimpleCustomFilter):
@@ -134,13 +134,13 @@ def start_game(message: types.Message):
 
     keyboard.add(
         types.InlineKeyboardButton(
-            text="Lets go!", web_app=types.WebAppInfo(url=config.WEB_APP_URL)
+            text="🚀 شروع بازی", web_app=types.WebAppInfo(url=config.WEB_APP_URL)
         )
     )
 
     bot.send_message(
         chat_id=message.from_user.id,
-        text="Play!",
+        text="🎮 آماده بازی هستید؟",
         disable_web_page_preview=True,
         reply_markup=keyboard,
         parse_mode="markdown",
@@ -189,7 +189,9 @@ def help_command(message):
     )
 
 
-@bot.message_handler(regexp=captions.PRICE_LIST, is_subscribed_user=True)
+@bot.message_handler(
+    regexp=f"{captions.PRICE_LIST}|{captions.OLD_PRICE_LIST}", is_subscribed_user=True
+)
 def price_list(message):
     bot.reply_to(message, messages.PRICE_LIST, parse_mode="html")
 
@@ -228,11 +230,13 @@ def my_profile(message):
     )
 
 
-@bot.message_handler(regexp=captions.SUPPORT, is_subscribed_user=True)
+@bot.message_handler(
+    regexp=f"{captions.SUPPORT}|{captions.OLD_SUPPORT}", is_subscribed_user=True
+)
 def support(message):
     bot.reply_to(
         message,
-        text=messages.WELCOME_MESSAGE.format(
+        text=messages.SUPPORT_MESSAGE.format(
             telegram_channel_url=config.TELEGRAM_CHANNEL_URL,
             admin_id=config.TELEGRAM_ADMIN_USER_NAME,
         ),
@@ -252,7 +256,9 @@ def my_services_call(call: types.CallbackQuery):
     bot.answer_callback_query(callback_query_id=call.id)
 
 
-@bot.message_handler(regexp=captions.MY_SERVICES, is_subscribed_user=True)
+@bot.message_handler(
+    regexp=f"{captions.MY_SERVICES}|{captions.OLD_MY_SERVICES}", is_subscribed_user=True
+)
 def my_services(message: types.Message):
 
     _my_services(message=message)
@@ -298,44 +304,11 @@ def get_test_service(message):
     telegram_user = message.from_user
     user = utils.add_or_get_user(telegram_user=telegram_user)
 
-    if (
-        utils.allow_to_get_new_test_service(user_id=user.id)
-        and config.TEST_SERVICE_ID > 0
-    ):
+    if config.TEST_SERVICE_ID <= 0:
+        bot.reply_to(message, messages.GET_TEST_SERVICE_UNAVAILABLE)
+        return
 
-        try:
-            utils.place_paid_order(
-                chat_id=user.telegram_chat_id,
-                account_id=0,
-                service_id=config.TEST_SERVICE_ID,
-            )
-
-            bot.reply_to(
-                message,
-                messages.GET_TEST_SERVICE_SUCCESS,
-                parse_mode="html",
-                disable_web_page_preview=True,
-            )
-
-            utils.send_message_to_admin(
-                messages.GET_TEST_SERVICE_ADMIN_ALERT.format(
-                    chat_id=telegram_user.id,
-                    full_name=html.escape(telegram_user.full_name),
-                ),
-                disable_notification=True,
-            )
-
-        except Exception as error:
-            logger.error(error)
-            utils.send_message_to_admin(
-                messages.GET_TEST_SERVICE_ERROR_ADMIN_ALERT.format(
-                    chat_id=telegram_user.id,
-                    full_name=html.escape(telegram_user.full_name),
-                ),
-                disable_notification=False,
-            )
-
-    else:
+    if not utils.allow_to_get_new_test_service(user_id=user.id):
         bot.reply_to(
             message,
             messages.GET_TEST_SERVICE_NOT_ALLOWED.format(
@@ -344,6 +317,39 @@ def get_test_service(message):
             parse_mode="html",
             disable_web_page_preview=True,
         )
+        return
+
+    try:
+        utils.place_paid_order(
+            chat_id=user.telegram_chat_id,
+            account_id=0,
+            service_id=config.TEST_SERVICE_ID,
+        )
+    except Exception as error:
+        logger.error(error)
+        utils.send_message_to_admin(
+            messages.GET_TEST_SERVICE_ERROR_ADMIN_ALERT.format(
+                chat_id=telegram_user.id,
+                full_name=html.escape(telegram_user.full_name),
+            ),
+            disable_notification=False,
+        )
+        bot.reply_to(message, messages.GET_TEST_SERVICE_FAILED)
+        return
+
+    utils.send_message_to_admin(
+        messages.GET_TEST_SERVICE_ADMIN_ALERT.format(
+            chat_id=telegram_user.id,
+            full_name=html.escape(telegram_user.full_name),
+        ),
+        disable_notification=True,
+    )
+    bot.reply_to(
+        message,
+        messages.GET_TEST_SERVICE_SUCCESS,
+        parse_mode="html",
+        disable_web_page_preview=True,
+    )
 
 
 @bot.callback_query_handler(
@@ -372,10 +378,10 @@ def _buy_or_recharge_service(
     if not available_services:
         if call:
             bot.send_message(
-                chat_id=call.from_user.id, text=messages.BUY_OR_RECHARGE_SERVICE
+                chat_id=call.from_user.id, text=messages.NO_SERVICE_FOR_SALE
             )
         else:
-            bot.reply_to(message, messages.BUY_OR_RECHARGE_SERVICE)
+            bot.reply_to(message, messages.NO_SERVICE_FOR_SALE)
     else:
         if call:
             bot.send_message(
@@ -467,8 +473,11 @@ def recharge_service_1(call: types.CallbackQuery):
 
     if not available_services:
         bot.send_message(
-            text=messages.BUY_NEW_SERVICE_HELP, chat_id=call.message.chat.id
+            text=messages.NO_SERVICE_FOR_SALE, chat_id=call.message.chat.id
         )
+        bot.answer_callback_query(callback_query_id=call.id)
+        return
+
     bot.reply_to(
         message=call.message,
         text=messages.RECHARGE_SERVICE_HELP.format(service_detail=service_detail),
@@ -665,7 +674,7 @@ def buy_service(call: types.CallbackQuery):
     available_services = utils.get_available_service()
 
     if not available_services:
-        bot.reply_to(call.message, messages.BUY_NEW_SERVICE_HELP)
+        bot.reply_to(call.message, messages.NO_SERVICE_FOR_SALE)
     else:
         bot.reply_to(
             call.message,
@@ -740,7 +749,7 @@ def account_qrcode(call: types.CallbackQuery):
     img.save(file_name)
 
     expired_at = (
-        "Unlimited"
+        captions.UNLIMITED
         if not account.expired_at
         else utils.get_jalali_date(account.expired_at.timestamp())
     )
@@ -748,7 +757,11 @@ def account_qrcode(call: types.CallbackQuery):
     bot.send_chat_action(call.from_user.id, "upload_document")
     bot.send_photo(
         caption=captions.ACCOUNT_LIST_ITEM.format(
-            utils.get_readable_size_short(account.data_limit),
+            (
+                utils.get_readable_size_short(account.data_limit)
+                if account.data_limit > 0
+                else captions.UNLIMITED
+            ),
             expired_at,
             captions.ENABLE if account.enable else captions.DISABLE,
         ),
@@ -768,13 +781,18 @@ def account_detail(call: types.CallbackQuery):
         bot.answer_callback_query(callback_query_id=call.id)
         return
 
-    percent_traffic_usage = (
-        round((account.used_traffic / account.data_limit) * 100, 2)
+    used = utils.get_readable_size_fa(account.used_traffic)
+    usage = (
+        messages.USAGE.format(
+            used=used,
+            limit=utils.get_readable_size_fa(account.data_limit),
+            percent=round((account.used_traffic / account.data_limit) * 100, 2),
+        )
         if account.data_limit > 0
-        else "Unlimited"
+        else messages.USAGE_UNLIMITED.format(used=used)
     )
     expired_at = (
-        "Unlimited"
+        captions.UNLIMITED
         if not account.expired_at
         else utils.get_jalali_date(account.expired_at.timestamp())
     )
@@ -796,7 +814,11 @@ def account_detail(call: types.CallbackQuery):
             reserved_service_detail = messages.RESERVED_SERVICE_DETAIL.format(
                 name=html.escape(db_service.name),
                 duration=db_order.duration,
-                traffic=utils.get_readable_size(db_order.data_limit or 0),
+                traffic=(
+                    utils.get_readable_size_fa(db_order.data_limit)
+                    if db_order.data_limit
+                    else captions.UNLIMITED
+                ),
                 date=utils.get_jalali_date(db_order.created_at.timestamp()),
             )
 
@@ -804,17 +826,14 @@ def account_detail(call: types.CallbackQuery):
         bot.edit_message_text(
             message_id=call.message.message_id,
             text=messages.MY_ACCOUNT_MESSAGE.format(
-                captions.ENABLE if account.enable else captions.DISABLE,
-                html.escape(str(account.email)),
-                html.escape(str(account.service_title)),
-                html.escape(str(account.user_title)),
-                reserved_service_detail,
-                expired_at,
-                utils.get_readable_size(account.used_traffic),
-                utils.get_readable_size(account.data_limit),
-                percent_traffic_usage,
-                config.SUBSCRIPTION_BASE_URL,
-                account.uuid,
+                user_title=html.escape(account.user_title or captions.NO_NAME),
+                status=captions.ENABLE if account.enable else captions.DISABLE,
+                email=html.escape(str(account.email)),
+                service_title=html.escape(account.service_title or captions.NO_NAME),
+                reserve=reserved_service_detail,
+                expired_at=expired_at,
+                usage=usage,
+                link=f"{config.SUBSCRIPTION_BASE_URL}/{account.uuid}",
             ),
             chat_id=telegram_user.id,
             reply_markup=BotUserKeyboard.my_account(

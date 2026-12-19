@@ -1,4 +1,5 @@
 import datetime
+import html
 import traceback
 from enum import Enum
 from typing import List, Tuple, Optional
@@ -696,7 +697,7 @@ def _process_order(
 
     order_title = ""
     if db_service:
-        order_title = db_service.name
+        order_title = html.escape(db_service.name)
 
     if db_order.status == OrderStatus.paid and (
         db_order.total - db_order.total_discount_amount > 0
@@ -1024,7 +1025,8 @@ def create_payment_with_order(
             db_user=db_user,
             type_=NotificationType.order,
             message=messages.ORDER_PAID_NOTIFICATION.format(
-                title=db_service.name if db_service else "", id=db_order.id
+                title=html.escape(db_service.name) if db_service else "",
+                id=db_order.id,
             ),
             send_to_admin=True,
         )

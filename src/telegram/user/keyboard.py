@@ -60,7 +60,7 @@ class BotUserKeyboard:
 
         keyboard.add(
             types.InlineKeyboardButton(text="ویندوز", url=config.WINDOWS_HELP_POST_URL),
-            types.InlineKeyboardButton(text="مک بوک", url=config.MAC_HELP_POST_URL),
+            types.InlineKeyboardButton(text="مک", url=config.MAC_HELP_POST_URL),
         )
         return keyboard
 
@@ -166,10 +166,10 @@ class BotUserKeyboard:
 
         keyboard.add(
             types.InlineKeyboardButton(
-                text="دریافت QR کد", callback_data=f"qrcode:{account.id}"
+                text="🔳 دریافت کد QR", callback_data=f"qrcode:{account.id}"
             ),
             types.InlineKeyboardButton(
-                text="🔄 بروزرسانی میزان مصرف",
+                text="🔄 به‌روزرسانی مصرف",
                 callback_data=f"account_detail:{account.id}",
             ),
         )
@@ -177,14 +177,15 @@ class BotUserKeyboard:
         if not account.is_test and not has_reserved_service:
             keyboard.add(
                 types.InlineKeyboardButton(
-                    text="🛍 شارژ مجدد یا رزرو بسته",
+                    text="🛍 تمدید یا رزرو بسته",
                     callback_data=f"recharge_service_1:{account.id}",
                 )
             )
 
         keyboard.add(
             types.InlineKeyboardButton(
-                text="✏️ تغییر نام", callback_data=f"change_service_name:{account.id}"
+                text="✏️ تغییر نام سرویس",
+                callback_data=f"change_service_name:{account.id}",
             ),
             types.InlineKeyboardButton(
                 text=captions.RETURN, callback_data=f"my_services:"
@@ -210,7 +211,7 @@ class BotUserKeyboard:
             confirm += f":{payable}"
         keyboard.add(
             types.InlineKeyboardButton(text="❌ انصراف", callback_data=f"main_menu:"),
-            types.InlineKeyboardButton(text="✅ تایید و ادامه", callback_data=confirm),
+            types.InlineKeyboardButton(text="✅ تأیید خرید", callback_data=confirm),
         )
         if join_channel:
             keyboard.add(

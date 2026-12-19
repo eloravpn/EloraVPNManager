@@ -114,7 +114,7 @@ class BulkExtendTest(unittest.TestCase):
             router.service, "update_account", side_effect=capture
         ), patch.object(
             router, "create_notification"
-        ):
+        ) as self.notify:
             router.bulk_extend_accounts(
                 db=MagicMock(),
                 admin=None,
@@ -145,6 +145,28 @@ class BulkExtendTest(unittest.TestCase):
         self.assertNotIn(1, saved)
         self.assertEqual(saved[2].expired_at, datetime(2026, 12, 8))
         self.assertNotIn(3, saved)
+
+    def sent_text(self):
+        return self.notify.call_args.kwargs["notification"].message
+
+    def test_message_names_only_what_was_added(self):
+        self.run_extend([fake_account(1, 50 * GB, 0, datetime(2026, 12, 1))], 7, 0)
+        self.assertIn("7 روز", self.sent_text())
+        self.assertNotIn("گیگابایت", self.sent_text())
+
+        self.run_extend([fake_account(1, 50 * GB, 0, None)], 7, 10)
+        self.assertIn("5 گیگابایت", self.sent_text())
+        self.assertNotIn("روز", self.sent_text())
+
+        self.run_extend([fake_account(1, 50 * GB, 0, datetime(2026, 12, 1))], 7, 10)
+        self.assertIn("5 گیگابایت", self.sent_text())
+        self.assertIn("7 روز", self.sent_text())
+
+    def test_nothing_added_sends_nothing(self):
+        # all data used, so a percent of what remains is zero
+        used_up = fake_account(1, 50 * GB, 50 * GB, datetime(2026, 12, 1))
+        self.assertEqual(self.run_extend([used_up], 0, 10), {})
+        self.notify.assert_not_called()
 
     def test_both_zero_is_rejected(self):
         with self.assertRaises(HTTPException) as ctx:

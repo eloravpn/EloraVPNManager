@@ -93,8 +93,14 @@ def bulk_extend_accounts(
                 f"Extend from {expire_date} To {extend_expire_date}"
             )
 
-        # Unlimited accounts with nothing to extend: no write, no "0 GB / 0 days" message.
-        if extend_data_limit_gb == 0 and extend_expire_date is None:
+        added = []
+        if extend_data_limit_gb > 0:
+            added.append(messages.EXTENDED_DATA.format(gb=extend_data_limit_gb))
+        if extend_day > 0 and expire_date:
+            added.append(messages.EXTENDED_DAYS.format(days=extend_day))
+
+        # Nothing to extend: no write, no message.
+        if not added:
             continue
 
         try:
@@ -126,8 +132,7 @@ def bulk_extend_accounts(
 
         message = pre_message_text + messages.USER_NOTIFICATION_ACCOUNT_EXTENDED.format(
             id=db_account.email,
-            extend_day=extend_day,
-            extend_data_limit_gb=extend_data_limit_gb,
+            added=" و ".join(added),
             admin_id=config.TELEGRAM_ADMIN_USER_NAME,
         )
 
