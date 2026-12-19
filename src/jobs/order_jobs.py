@@ -1,3 +1,4 @@
+import html
 import random
 from datetime import datetime, timedelta
 from typing import List
@@ -18,6 +19,13 @@ from src.commerce.schemas import OrderStatus
 from src.commerce.service import get_orders, update_order_status
 from src.database import GetDB
 from src.hosts.models import HostZone
+from src.messages import (
+    ORDER_WAITING_CAPACITY_ADMIN,
+    ORDER_WAITING_CAPACITY_NOTIFICATION,
+)
+from src.notification.models import Notification
+from src.notification.schemas import NotificationCreate, NotificationType
+from src.notification.service import create_notification
 from src.telegram import utils
 from src.telegram.utils import get_random_string
 
@@ -49,6 +57,37 @@ def _get_random_available_host_zone(
     return None
 
 
+def _notify_waiting_for_capacity(db: Session, db_order, db_service, db_user):
+    """Tell the customer and the admin once per order; the marker row survives restarts."""
+    marker = f"waiting_for_capacity:{db_order.id}"
+    if (
+        db.query(Notification.id)
+        .filter(Notification.type == NotificationType.order)
+        .filter(Notification.details == marker)
+        .first()
+    ):
+        return
+
+    title = html.escape(db_service.name)
+    create_notification(
+        db=db,
+        db_user=db_user,
+        notification=NotificationCreate(
+            user_id=db_user.id,
+            approve=True,
+            level=0,
+            type=NotificationType.order,
+            details=marker,
+            message=ORDER_WAITING_CAPACITY_NOTIFICATION.format(
+                title=title, id=db_order.id, admin_id=config.TELEGRAM_ADMIN_USER_NAME
+            ),
+        ),
+    )
+    utils.send_message_to_admin(
+        message=ORDER_WAITING_CAPACITY_ADMIN.format(title=title, id=db_order.id)
+    )
+
+
 def process_paid_orders():
     logger.info("Process Paid Orders")
 
@@ -69,12 +108,12 @@ def process_paid_orders():
                     db_account = db_order.account
                     db_user = db_order.user
 
-                    if db_service.host_zones is None:
+                    if not db_service.host_zones:
                         logger.error(f"Host zone is empty in service {db_service.name}")
 
                     db_host_zone = _get_random_available_host_zone(
                         db=db,
-                        host_zones=db_service.host_zones,
+                        host_zones=db_service.host_zones or [],
                         preferred_host_zone=(
                             None if db_account is None else db_account.host_zone
                         ),
@@ -83,6 +122,11 @@ def process_paid_orders():
                         logger.error(
                             f"All host zones in service {db_service.name} are Full!"
                         )
+                        # a reserve on a live account is not due yet: nothing to tell
+                        if db_account is None or not db_account.enable:
+                            _notify_waiting_for_capacity(
+                                db, db_order, db_service, db_user
+                            )
                         continue
 
                     today = datetime.now()
@@ -158,6 +202,8 @@ def process_paid_orders():
                     # TODO
                     logger.warn("Not implemented yet")
             except Exception as error:
+                # a failed write must not poison the next order
+                db.rollback()
                 utils.send_message_to_admin(
                     message=f"Error in process order {db_order.id}"
                 )

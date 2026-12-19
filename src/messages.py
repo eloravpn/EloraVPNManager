@@ -68,3 +68,21 @@ USER_NOTIFICATION_ACCOUNT_EXTENDED = """
 
 <a href="https://t.me/{admin_id}">💬 ارتباط با پشتیبانی</a>
 """
+
+ORDER_WAITING_CAPACITY_NOTIFICATION = """
+✅ سفارش {title} با شناسه <code>{id}</code> پرداخت شد.
+
+⏳ در حال حاضر ظرفیت سرورها تکمیل است. سفارش شما در صف می‌ماند و به‌محض آزاد شدن ظرفیت، خودکار انجام می‌شود و نیازی به پرداخت دوباره نیست.
+
+<a href="https://t.me/{admin_id}">💬 ارتباط با پشتیبانی</a>
+"""
+
+ORDER_WAITING_CAPACITY_ADMIN = """
+⚠️ ظرفیت همه سرورهای سرویس {title} پر است و سفارش پرداخت‌شده <code>{id}</code> در انتظار ظرفیت مانده است.
+"""
+
+USER_NOTIFICATION_ACCOUNT_EXPIRED_RESERVE = """
+⏳ مدت سرویس {service_title} شما با شناسه {id} به دلیل {due} به پایان رسید.
+
+بسته رزرو شما در حال فعال‌سازی است و به‌زودی سرویس شما دوباره فعال می‌شود. نیازی به خرید دوباره نیست.
+"""
