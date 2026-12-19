@@ -138,6 +138,14 @@ class StartFromPlanTest(Base):
         self.assertEqual(self.step(), "CHOOSE_DEST")
 
 
+class ForgedDestTest(Base):
+    def test_malformed_destination_data_is_ignored(self):
+        self.offer(self.account())
+        for data in ("tu:dest:", "tu:dest:x", "tu:dest:5:6"):
+            self.press(data)
+        self.assertIsNone(self.step())
+
+
 class ContinuePurchaseTest(Base):
     def buy(self, data="tu:buy:3:0", **own):
         with patch.object(purchase, "confirmation", return_value=("CONFIRM", None)) as confirm:
@@ -459,6 +467,9 @@ class RejectReasonTest(Admin):
         self.assertIn(f"tu:rn:{self.payment.id}", tokens)
         self.assertIn(f"tu:back:{self.payment.id}", tokens)
         self.assertTrue(all(len(t.encode()) < 64 for t in tokens))
+
+    def test_back_to_a_missing_card_says_not_found(self):
+        self.assertEqual(self.admin.back_to_card(999, 12345), messages.NOT_FOUND)
 
     def test_back_rejects_nothing(self):
         self.press("r")

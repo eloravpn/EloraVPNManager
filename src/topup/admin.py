@@ -256,6 +256,8 @@ class TopupAdmin:
         with self._session() as db:
             flow.clear(db, chat_id, "admin")
             payment = db.get(Payment, payment_id)
+            if payment is None:
+                return messages.NOT_FOUND
             text = self._card_text(db, payment)
         self._admin.send_text(chat_id, text, self._card_buttons(payment_id))
         return ""

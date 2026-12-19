@@ -197,7 +197,10 @@ def topup_cancel_request(call):
 
 @bot.callback_query_handler(func=lambda c: c.data.startswith("tu:dest:"), is_subscribed_user=True)
 def topup_pick(call):
-    account_id = int(call.data.split(":")[2])
+    ids = _ids(call.data, "tu:dest:", 1)
+    if ids is None:
+        return bot.answer_callback_query(call.id)
+    account_id = ids[0]
     # only what topup_start offered: button data can be forged
     user = utils.add_or_get_user(telegram_user=call.from_user)
     offered = utils.get_available_payment_accounts(user_id=user.id)
