@@ -1,6 +1,6 @@
 # Customer journey review: findings and phased fixes
 
-Date: 2026-12-19. Status: phase 1 approved by the owner and in progress. Later phases wait.
+Date: 2026-12-19. Status: phase 1 is built and security-reviewed, not released. Later phases wait.
 Reviewed at commit `3d7a9b6`. Phases are tracked in [`docs/ROADMAP.md`](../../ROADMAP.md).
 
 Marks: **[call]** = my proposal, open to correction. **[owner]** = decided by the owner. Everything below is a **[call]** unless marked **[owner]**.
@@ -132,7 +132,7 @@ In this order. Each item needs a test that fails before the fix.
 - Accept when: both a new and an existing customer with a clashing username can open profile, top-up and My Services; the other row keeps its balance and services; access never moves between rows.
 
 **5. Menu trap (T-04, S-01)**
-- Change: let menu buttons and commands leave the top-up step, reusing `purchase.MENU_CAPTIONS` as the discount step does. Starting a rename closes an open top-up step.
+- Change: let menu buttons and commands work during a top-up (the amount step closes; the receipt step stays open, because the money may already be sent), reusing `purchase.MENU_CAPTIONS` as the discount step does. Starting a rename closes an open top-up step.
 - Accept when: each menu button and `/help` works from both top-up steps; a rename reply is never read as an amount, even when it is digits.
 
 **6. Reserve-aware notices (N-01)**
@@ -148,6 +148,12 @@ In this order. Each item needs a test that fails before the fix.
   - A disabled service opens a short explanation with a renew button.
   - A top-up that cannot reach the payment bot alerts the main admin.
 - Accept when: each case above produces one customer-visible answer.
+
+**Known limits after phase 1**
+- Tapping "enter discount code" while a receipt is awaited still closes the receipt step.
+- The "servers full" admin alert is retried after a network failure, but not when Telegram itself rejects the message.
+- The fallback reply has no per-customer rate limit.
+- Approving an already rejected bot top-up in the panel still uses the old path, without the bonus.
 
 ## 6. Later phases
 
