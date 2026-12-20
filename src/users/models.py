@@ -1,4 +1,5 @@
 from datetime import datetime
+import html
 import re
 
 from sqlalchemy import (
@@ -82,7 +83,11 @@ class User(Base):
 
     @property
     def telegram_profile_full(self):
-        return f"👤 {self.full_name} (<code>{self.telegram_username}</code>)[<code>{self.telegram_chat_id}</code>]"
+        name = html.escape(self.plain_name)
+        username = html.escape(str(self.telegram_username))
+        return (
+            f"👤 {name} (<code>{username}</code>)[<code>{self.telegram_chat_id}</code>]"
+        )
 
     @property
     def balance_readable(self):
