@@ -185,6 +185,7 @@ class PageTest(PageCase):
         self.assertEqual(h["cache-control"], "no-store")
         self.assertEqual(h["referrer-policy"], "no-referrer")
         self.assertEqual(h["x-robots-tag"], "noindex")
+        self.assertEqual(h["vary"], "Accept, User-Agent")
         csp = h["content-security-policy"]
         self.assertIn("default-src 'none'", csp)
         self.assertIn("img-src data:", csp)

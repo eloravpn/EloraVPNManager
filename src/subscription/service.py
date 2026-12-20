@@ -236,6 +236,7 @@ def page_headers(nonce: str) -> Dict[str, str]:
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",
         "X-Robots-Tag": "noindex",
+        "Vary": "Accept, User-Agent",
         "X-Content-Type-Options": "nosniff",
         # only the nonce'd style and script, and the QR as an inline image
         "Content-Security-Policy": (
