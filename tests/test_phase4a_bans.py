@@ -150,6 +150,28 @@ class BanReviewTest(_BanCase):
         self.assertTrue(self.row(account).enable)
 
 
+class BanReviewDeletedRowTest(_BanCase):
+    def test_a_row_deleted_after_the_list_is_read_does_not_stop_the_rest(self):
+        first = self.account().id
+        gone_id = self.account().id
+        last = self.account()
+        set_banned(self.db)
+        real = account_jobs._review_account
+        calls = []
+
+        def review(db, account, now, banned_users):
+            if not calls:  # the next row disappears while the pass is running
+                db.execute(Account.__table__.delete().where(Account.id == gone_id))
+                db.commit()
+            calls.append(account.id)
+            return real(db, account, now, banned_users)
+
+        with patch.object(account_jobs, "_review_account", review):
+            account_jobs.review_accounts()
+        self.assertEqual(calls, [first, last.id])
+        self.assertTrue(self.row(last).disabled_by_ban)
+
+
 class BanHoldTest(_BanCase):
     def test_paid_orders_wait_for_a_banned_customer_with_no_notice(self):
         account = self.account(enable=False)
@@ -227,6 +249,19 @@ class BanRemovalTest(_BanCase):
         set_banned(self.db, False)
         account_jobs.remove_disabled_accounts(7, now=self.now)
         self.assertFalse(self.exists(banned))
+
+    def test_a_lifted_ban_not_yet_applied_holds_removal(self):
+        # the customer is no longer banned, but the review job has not run yet
+        marked = self.old_test_account(disabled_by_ban=True)
+        unused = self.account(
+            email=f"{config.TEST_ACCOUNT_EMAIL_PREFIX}zzz",
+            modified_at=self.now - timedelta(days=30),
+            disabled_by_ban=True,
+        )
+        account_jobs.remove_disabled_accounts(7, now=self.now)
+        account_jobs.remove_unused_test_accounts(7)
+        self.assertTrue(self.exists(marked))
+        self.assertTrue(self.exists(unused))
 
     def test_an_unused_test_service_of_a_banned_customer_is_kept(self):
         kept = self.account(

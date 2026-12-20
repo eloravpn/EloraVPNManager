@@ -615,17 +615,28 @@ def review_accounts():
 
     with GetDB() as db:
         banned_users: Dict[int, User] = {}  # one note per customer, not per service
-        for account in get_accounts(db=db, return_with_count=False):
+        # ids only: the rows are loaded one by one, so a deleted row cannot
+        # break the error log (its id is already known)
+        account_ids = [row.id for row in get_accounts(db=db, return_with_count=False)]
+        for account_id in account_ids:
             try:
+                account = (
+                    db.query(Account)
+                    .populate_existing()
+                    .filter(Account.id == account_id)
+                    .first()
+                )
+                if account is None:  # removed since the list was read
+                    continue
                 _review_account(db, account, now, banned_users)
             except Exception as error:
                 # one service must not stop the others
                 db.rollback()
                 logger.error(
-                    f"Review failed for account {account.id}: {type(error).__name__}"
+                    f"Review failed for account {account_id}: {type(error).__name__}"
                 )
 
-        for user in banned_users.values():
+        for user_id, user in banned_users.items():
             try:
                 _send_notification(
                     db=db,
@@ -636,7 +647,7 @@ def review_accounts():
             except Exception as error:
                 db.rollback()
                 logger.error(
-                    f"Ban note failed for user {user.id}: {type(error).__name__}"
+                    f"Ban note failed for user {user_id}: {type(error).__name__}"
                 )
     logger.info("End Review Accounts")
 
@@ -717,6 +728,12 @@ def _is_banned(db, user_id: Optional[int]) -> bool:
     return bool(db.query(User.banned).filter(User.id == user_id).scalar())
 
 
+def _held_by_ban(db, account_id: int, user_id: Optional[int]) -> bool:
+    """Banned, or lifted but not yet turned back on by the review job."""
+    marked = db.query(Account.disabled_by_ban).filter(Account.id == account_id).scalar()
+    return bool(marked) or _is_banned(db, user_id)
+
+
 def remove_disabled_accounts(last_days: int, now: Optional[datetime] = None):
     # modified_at and created_at are written with utcnow
     now = now or datetime.utcnow()
@@ -747,7 +764,7 @@ def remove_disabled_accounts(last_days: int, now: Optional[datetime] = None):
                     continue
 
                 # disabled by a ban is not removed
-                if _is_banned(db, db_account.user_id):
+                if _held_by_ban(db, account_id, db_account.user_id):
                     continue
 
                 # waits disabled for its reserve; removal would cost the customer the link
@@ -810,7 +827,7 @@ def remove_unused_test_accounts(last_days: int):
                 and db_account.modified_at < last_day_later
                 and db_account.used_traffic == 0
                 and db_account.email.startswith(config.TEST_ACCOUNT_EMAIL_PREFIX)
-                and not _is_banned(db, db_account.user_id)
+                and not _held_by_ban(db, db_account.id, db_account.user_id)
             ):
                 logger.info(f"Try to delete Test account {db_account.id}")
                 delete_account(db=db, db_account=db_account)
