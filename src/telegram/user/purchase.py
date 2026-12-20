@@ -209,6 +209,8 @@ def confirmation(
         account = utils.get_own_account(SimpleNamespace(id=chat_id), account_id)
         if account is None:
             return _refused()
+        if account.is_test:  # stale buttons and resumed top-ups end here
+            return messages.RENEW_TEST_REFUSED, BotUserKeyboard.buy_new_or_back()
         target = dm.LINE_RENEW.format(detail=html.escape(utils.service_detail(account)))
     else:
         target = dm.LINE_NEW

@@ -826,6 +826,14 @@ def buy_service_step_2(call: types.CallbackQuery):
         except ApiTelegramException as error:
             if "message is not modified" not in str(error):
                 raise
+    except utils.FreeServiceRenewalError:
+        bot.edit_message_text(
+            message_id=call.message.message_id,
+            chat_id=call.message.chat.id,
+            text=messages.RENEW_TEST_REFUSED,
+            reply_markup=BotUserKeyboard.buy_new_or_back(),
+            parse_mode="html",
+        )
     except Exception:
         # may come after the debit: the button stays used, and the customer is told to check
         logger.exception(f"Purchase failed for user {telegram_user.id}")

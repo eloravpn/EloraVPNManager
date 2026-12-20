@@ -349,8 +349,13 @@ def _place(chat_id, account_id, service_id, code_id, channel_ok, shown) -> Order
 
         if account_id > 0:
             db_account = account_service.get_account(db, account_id=account_id)
-            if db_account is None:  # deleted since the confirmation: never buy a new one
+            if (
+                db_account is None
+            ):  # deleted since the confirmation: never buy a new one
                 raise AccountOwnershipError()
+            # owner only: create_order answers for another customer's account
+            if db_account.user_id == db_user.id and db_account.is_test:
+                raise FreeServiceRenewalError()  # a free service is never renewed
 
         order = OrderCreate(user_id=db_user.id, status=OrderStatus.paid)
 

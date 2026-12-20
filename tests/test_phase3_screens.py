@@ -517,5 +517,69 @@ class RenewListTest(ScreensCase):
         order.assert_called_once()
 
 
+class FreeServiceRenewalTest(ScreensCase):
+    """A free service is never renewed with a paid plan, whatever button is stale."""
+
+    def setUp(self):
+        super().setUp()
+        self.free = self.account(email=f"{config.TEST_ACCOUNT_EMAIL_PREFIX}9@x")
+        self.plan = Service(id=7, name="plan7", duration=30, price=1000, enable=True)
+        self.db.add(self.plan)
+        self.db.commit()
+        from src.users.models import User
+
+        self.db.get(User, 1).balance = 50_000
+        self.db.commit()
+
+    def balance(self):
+        from src.users.models import User
+
+        self.db.expire_all()
+        return self.db.get(User, 1).balance
+
+    def orders(self):
+        self.db.expire_all()
+        return self.db.query(Order).count()
+
+    def test_stale_step_1_and_2_buttons_refuse_before_any_money_moves(self):
+        for data in (
+            f"buy_service_step_1:7:{self.free.id}",
+            f"buy_service_step_2:7:{self.free.id}:1000",
+        ):
+            with self.subTest(data=data):
+                self.bot.answer_callback_query.reset_mock()
+                self.press(data)
+                self.assertEqual(self.orders(), 0)
+                self.assertEqual(self.balance(), 50_000)
+                self.bot.answer_callback_query.assert_called_once()
+                shown = [
+                    c.kwargs.get("text") for c in self.bot.edit_message_text.mock_calls
+                ] + self.texts()
+                self.assertIn(messages.RENEW_TEST_REFUSED, shown)
+
+    def test_a_resumed_topup_confirmation_refuses(self):
+        text, _ = purchase.confirmation(CHAT, self.plan, self.free.id)
+        self.assertEqual(text, messages.RENEW_TEST_REFUSED)
+
+    def test_another_customers_free_service_looks_like_any_foreign_id(self):
+        theirs = self.account(user_id=2, email=f"{config.TEST_ACCOUNT_EMAIL_PREFIX}8@x")
+        text, _ = purchase.confirmation(CHAT, self.plan, theirs.id)
+        self.assertEqual(text, discount_messages.ACCOUNT_REFUSED)
+        with self.assertRaises(Exception) as caught:
+            utils.place_paid_order(CHAT, theirs.id, 7)
+        self.assertNotIsInstance(caught.exception, utils.FreeServiceRenewalError)
+
+    def test_a_normal_paid_renewal_and_a_new_service_still_work(self):
+        paid = self.account()
+        look = SimpleNamespace(
+            base=1000, balance=0, code=None, offer=None, quote=None, refused=None
+        )
+        with patch.object(purchase, "_look", return_value=look):  # no discount tables
+            for account_id in (paid.id, 0):
+                text, _ = purchase.confirmation(CHAT, self.plan, account_id)
+                self.assertNotEqual(text, messages.RENEW_TEST_REFUSED)
+                self.assertNotEqual(text, discount_messages.ACCOUNT_REFUSED)
+
+
 if __name__ == "__main__":
     unittest.main()
