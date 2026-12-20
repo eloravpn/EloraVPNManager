@@ -144,6 +144,7 @@ class NoticeTitleTest(unittest.TestCase):
             uuid="u",
             email="e",
             enable=True,
+            is_test=False,
             service_title=title,
             data_limit=10,
             used_traffic=10,
@@ -168,7 +169,10 @@ class NoticeTitleTest(unittest.TestCase):
             notification_jobs.auto_service, "covered_accounts", return_value=set()
         ):
             notification_jobs.percent_used_traffic_notification_job(80, 95)
-            notification_jobs.days_to_expire_notification_job(0, 3)
+            # a clock before the end date: an ended service gets no reminder now
+            notification_jobs.days_to_expire_notification_job(
+                0, 3, now=datetime(2019, 12, 30)
+            )
         with patch.multiple(
             account_jobs,
             GetDB=MagicMock(),

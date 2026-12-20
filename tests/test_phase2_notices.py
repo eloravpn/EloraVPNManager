@@ -347,6 +347,7 @@ class ReminderButtonsTest(DiscountTestCase):
         self.assertCountEqual(self.keyboards(), [self.renew(a), self.renew(b)])
 
     def test_test_accounts_get_no_button(self):
+        # their reminders are no longer sent at all (S-08); the ended notice stays, without a button
         self.account(
             email="test_abc", expired_at=datetime.utcnow() - timedelta(hours=1)
         )
@@ -355,9 +356,7 @@ class ReminderButtonsTest(DiscountTestCase):
         account_jobs.review_accounts()
         notification_jobs.days_to_expire_notification_job(0, 3)
         notification_jobs.percent_used_traffic_notification_job(80, 95)
-        keyboards = self.keyboards()
-        self.assertTrue(len(keyboards) >= 3)
-        self.assertEqual(set(keyboards), {None})
+        self.assertEqual(self.keyboards(), [None])
 
     def test_reserve_starting_notice_has_no_renew_button(self):
         account = self.account(expired_at=datetime.utcnow() - timedelta(hours=1))

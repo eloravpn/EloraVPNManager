@@ -20,8 +20,16 @@ from src.hosts.schemas import HostResponse
 from src.hosts.service import get_host
 from src.inbounds.service import get_inbounds
 from src.middleware.x_ui import XUI
-from src.messages import USER_NOTIFICATION_ACCOUNT_EXPIRED_RESERVE
-from src.notification.schemas import NotificationType, NotificationCreate
+from src.messages import (
+    REMOVAL_WARNING_NOTIFICATION,
+    USER_NOTIFICATION_ACCOUNT_EXPIRED_RESERVE,
+)
+from src.notification.models import Notification
+from src.notification.schemas import (
+    NotificationCreate,
+    NotificationStatus,
+    NotificationType,
+)
 from src.notification.service import create_notification, renew_keyboard
 from src.telegram.user import messages, captions
 from src.users.models import User
@@ -624,40 +632,114 @@ def sync_accounts_status():
                 logger.debug(f"Skip Account with email {account.email}")
 
 
-def remove_disabled_accounts(last_days: int):
-    today = datetime.now()
-    last_day_later = today - timedelta(days=last_days)
+REMOVAL_WARNING_MARKER = "removal_warning"
+
+
+def _removal_warning(db, db_account: Account) -> Optional[Notification]:
+    """The warning for this disabled period: a renewed account ends again with a new one."""
+    query = db.query(Notification).filter(
+        Notification.account_id == db_account.id,
+        Notification.details == REMOVAL_WARNING_MARKER,
+    )
+    if db_account.modified_at:
+        query = query.filter(Notification.created_at > db_account.modified_at)
+    return query.order_by(Notification.created_at).first()
+
+
+def _warn_before_removal(db, db_account: Account) -> None:
+    create_notification(
+        db=db,
+        db_user=db_account.user,
+        db_account=db_account,
+        notification=NotificationCreate(
+            user_id=db_account.user_id,
+            approve=True,
+            level=0,
+            message=REMOVAL_WARNING_NOTIFICATION.format(
+                service_title=html.escape(db_account.service_title or captions.NO_NAME),
+                account_email=db_account.email,
+            ),
+            type=NotificationType.account,
+            details=REMOVAL_WARNING_MARKER,
+            keyboard=renew_keyboard(db_account),
+        ),
+    )
+
+
+def remove_disabled_accounts(last_days: int, now: Optional[datetime] = None):
+    # modified_at and created_at are written with utcnow
+    now = now or datetime.utcnow()
+    last_day_later = now - timedelta(days=last_days)
 
     logger.info(
         f"Remove accounts that disabled before last {last_days} days/ {last_day_later}"
     )
 
     with GetDB() as db:
-        for db_account in get_accounts(
-            db=db, return_with_count=False, filter_enable=True, enable=False
-        ):
-            if (
-                db_account.modified_at and db_account.modified_at < last_day_later
-            ) or db_account.email.startswith(config.TEST_ACCOUNT_EMAIL_PREFIX):
-                logger.info(
-                    f"Try to delete account for {db_account.user.full_name} with modified date {db_account.modified_at}"
-                    f" and email {db_account.email} and status {db_account.enable}"
+        # ids only: the rows are re-read one by one, as the list gets old during the run
+        account_ids = [
+            row.id
+            for row in get_accounts(
+                db=db, return_with_count=False, filter_enable=True, enable=False
+            )
+        ]
+        for account_id in account_ids:
+            try:
+                db_account = (
+                    db.query(Account)
+                    .populate_existing()
+                    .filter(Account.id == account_id)
+                    .first()
                 )
-                delete_account(db=db, db_account=db_account)
+                # deleted or enabled again since the list was read
+                if db_account is None or db_account.enable:
+                    continue
+
+                # waits disabled for its reserve; removal would cost the customer the link
+                if get_reserved_order(db, account_id):
+                    continue
+
+                if db_account.is_test:
+                    pass  # no warning for tests: today's rule
+                elif db_account.modified_at and db_account.modified_at < last_day_later:
+                    warning = _removal_warning(db, db_account)
+                    if warning is None:
+                        _warn_before_removal(db, db_account)
+                        continue
+                    # a failed warning counts too, so a blocked bot does not keep accounts
+                    if (
+                        warning.status == NotificationStatus.pending
+                        or warning.created_at > now - timedelta(days=1)
+                    ):
+                        continue
+                else:
+                    continue
+            except Exception as error:
+                db.rollback()
+                logger.error(
+                    f"Removal check failed for account {account_id}: {type(error).__name__}"
+                )
+                continue
+
+            logger.info(f"Try to delete disabled account {account_id}")
+            delete_account(db=db, db_account=db_account)
 
 
 def delete_account(db, db_account: Account):
+    account_id = db_account.id
     try:
         # delete_client_in_all_inbounds(db=db, db_account=db_account)
 
         remove_account(db=db, db_account=db_account)
 
-    except Exception:
-        logger.error("Error in delete this account")
+    except Exception as error:
+        # a half-done write would break every later removal; no text, it may hold links
+        db.rollback()
+        logger.error(f"Error in delete account {account_id}: {type(error).__name__}")
 
 
 def remove_unused_test_accounts(last_days: int):
-    today = datetime.now()
+    today = datetime.utcnow()
     last_day_later = today - timedelta(days=last_days)
 
     logger.info(
@@ -674,10 +756,7 @@ def remove_unused_test_accounts(last_days: int):
                 and db_account.used_traffic == 0
                 and db_account.email.startswith(config.TEST_ACCOUNT_EMAIL_PREFIX)
             ):
-                logger.info(
-                    f"Try to delete Test account for {db_account.user.full_name} with modified date {db_account.modified_at}"
-                    f" and email {db_account.email} and status {db_account.enable}"
-                )
+                logger.info(f"Try to delete Test account {db_account.id}")
                 delete_account(db=db, db_account=db_account)
 
 

@@ -140,7 +140,8 @@ class TestCreatePaymentWithOrder(unittest.TestCase):
         self.assertEqual(db_payment.total, 135_000)
         self.assertEqual(db_payment.order_id, db_order.id)
         self.assertEqual(db_payment.payment_account_id, 5)
-        self.assertEqual(mock_notify.call_count, 3)
+        # the deposit, and one message for the charge and the paid order
+        self.assertEqual(mock_notify.call_count, 2)
 
     @patch("src.commerce.service._send_notification")
     @patch(
