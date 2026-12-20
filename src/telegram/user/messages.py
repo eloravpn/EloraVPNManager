@@ -1,3 +1,6 @@
+from src import config
+from src.topup.messages import support_link
+
 REGIATER_SUCCESS = """
 درخواست شما برای ایجاد حساب کاربری با موفقیت ثبت شد 🎉
 
@@ -363,3 +366,53 @@ FALLBACK_MESSAGE = """
 
 از منوی پایین یکی از گزینه‌ها را انتخاب کنید.{support}
 """
+
+BANNED_NOTE = """
+⛔️ دسترسی حساب شما محدود شده است.
+
+تا زمان رفع محدودیت، سرویس‌های شما غیرفعال است و خرید، تمدید و شارژ موجودی امکان‌پذیر نیست. سفارش‌های پرداخت‌شده و بسته‌های رزرو شما نگه داشته می‌شود. پس از رفع محدودیت، سرویس‌ها دوباره فعال می‌شوند.
+
+برای اطلاعات بیشتر با پشتیبانی در تماس باشید.
+"""
+
+
+def banned_note() -> str:
+    """The note a banned customer gets (Telegram HTML)."""
+    support = support_link(config.TELEGRAM_ADMIN_USER_NAME)
+    return BANNED_NOTE.strip() + (f"\n\n{support}" if support else "")
+
+
+BTN_CANCEL_RESERVE = "↩️ لغو بسته رزرو"
+BTN_CANCEL_RESERVE_YES = "✅ بله، لغو شود"
+
+CANCEL_RESERVE_ASK = """
+↩️ <b>لغو بسته رزرو</b>
+
+📦 بسته: {plan}
+💰 مبلغی که به موجودی شما برمی‌گردد: <code>{amount}</code> تومان
+
+با تأیید، بسته رزرو لغو می‌شود و مبلغ بالا به موجودی شما برمی‌گردد.
+"""
+
+CANCEL_RESERVE_DONE = "✅ بسته رزرو لغو شد."
+
+CANCEL_RESERVE_DONE_REFUND = """
+✅ بسته رزرو لغو شد.
+
+💰 مبلغ <code>{amount}</code> تومان به موجودی شما برگشت.
+"""
+
+CANCEL_RESERVE_GONE = (
+    "این بسته رزرو دیگر قابل لغو نیست؛ قبلاً لغو یا شروع شده است. "
+    "برای دیدن وضعیت، سرویس‌های من را بررسی کنید."
+)
+
+CANCEL_RESERVE_STARTING = (
+    "⏳ مدت این سرویس تمام شده و بسته رزرو در حال شروع است، "
+    "برای همین دیگر قابل لغو نیست. چند دقیقه بعد وضعیت سرویس را بررسی کنید."
+)
+
+CANCEL_RESERVE_FAILED = (
+    "⚠️ لغو بسته رزرو انجام نشد. لطفاً کمی بعد دوباره تلاش کنید "
+    "و اگر مشکل ادامه داشت، به پشتیبانی پیام دهید."
+)

@@ -110,9 +110,21 @@ def process_paid_orders():
                     if db_order.status != OrderStatus.paid:
                         continue
 
-                    db_service = db_order.service
                     db_account = db_order.account
                     db_user = db_order.user
+
+                    # fresh rows: a ban may have come since they were loaded
+                    for row in (db_user, db_account):
+                        if row is not None:
+                            db.refresh(row)
+                    # a reserve is not used up during a ban, nor right after it
+                    if db_user.banned or (
+                        db_account is not None and db_account.disabled_by_ban
+                    ):
+                        logger.info(f"Order {db_order.id} waits: customer is banned")
+                        continue
+
+                    db_service = db_order.service
 
                     if not db_service.host_zones:
                         logger.error(f"Host zone is empty in service {db_service.name}")

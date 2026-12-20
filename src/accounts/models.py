@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     BigInteger,
     case,
+    false,
 )
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import relationship, validates
@@ -39,6 +40,10 @@ class Account(Base):
     uuid = Column(String(128), index=True, unique=True, nullable=False)
     email = Column(String(128), index=True, unique=True, nullable=False)
     enable = Column(Boolean, default=True)
+    # set when a ban turned the service off, so lifting the ban turns on only these
+    disabled_by_ban = Column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
     ip_limit = Column(Integer, default=0)
     used_traffic = Column(BigInteger, default=0)
     data_limit = Column(BigInteger, nullable=True)

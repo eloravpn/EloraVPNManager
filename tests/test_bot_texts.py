@@ -150,7 +150,8 @@ class NoticeTitleTest(unittest.TestCase):
             used_traffic=10,
             used_traffic_percent=85,
             expired_at=datetime(2020, 1, 1),
-            user=SimpleNamespace(id=1, full_name="x"),
+            disabled_by_ban=False,
+            user=SimpleNamespace(id=1, full_name="x", banned=False),
         )
 
     def texts_for(self, title):
