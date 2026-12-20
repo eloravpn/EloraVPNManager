@@ -1,6 +1,6 @@
 # Customer journey review: findings and phased fixes
 
-Date: 2026-12-19. Status: phase 1 is released in v1.23.0, phase 2 is merged, not released, phase 3 is in progress. Phase 4 waits.
+Date: 2026-12-19. Status: phase 1 is released in v1.23.0, phase 2 is merged, not released, phase 3 is built, not merged into `main`. Phase 4 waits.
 Reviewed at commit `3d7a9b6`. Phases are tracked in [`docs/ROADMAP.md`](../../ROADMAP.md).
 
 Marks: **[call]** = my proposal, open to correction. **[owner]** = decided by the owner. Everything below is a **[call]** unless marked **[owner]**.
@@ -195,6 +195,7 @@ Known limits of phase 3:
 - With removal switched on, free services fall under the existing test rules: removed without a warning when they end, or when unused for `REMOVE_UNUSED_TEST_ACCOUNTS_LAST_DAYS` (default 1 day).
 - A service extended by an admin after a reminder does not get that reminder again for the new end date, as before.
 - The service screen shows how often usage is updated, not the exact time of the last update: that would need a new index on a large table.
+- With removal switched on, a service is removed a day after its warning even when the warning could not be delivered, so a customer who blocked the bot does not keep it. A short Telegram error counts as a failed warning too.
 
 **Phase 4: needs an owner decision first**
 - B-09, S-09, S-10, S-11, T-12, X-05. Each needs its own short spec.
@@ -242,6 +243,7 @@ In the final phase, live, with the owner's own account (moved here from phase 1 
 - A receipt sent 20 minutes after starting is recorded.
 - Approving 200,000 in the web panel on an account with a 10% bonus credits 220,000 with one message; cancelling sends one message and changes no balance.
 - Phase 2: low balance, top up, approval, "continue purchase", then the completion message with a working link, QR and guide button, and no link in the admin copy. Also cancel an open request, reject one with a typed reason, and tap "renew" on a reminder.
+- Phase 3: rename a service by typing; open its details and tap "refresh" twice; get the QR; open the three history views; renew when every service has a reserve; buy a plan and count the messages (one for the charge, then the completion); get the last-day reminder.
 - A new purchase on a full test zone sends one notice to the customer and one to the admin, then completes without a second charge once there is room. Use a temporary zone and service, never a real zone.
 
 Other open points:
