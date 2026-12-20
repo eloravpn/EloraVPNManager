@@ -37,6 +37,10 @@ class OpenTopupExists(TopupError):
     pass
 
 
+class UserBanned(TopupError):
+    """A banned customer cannot pay for a balance they cannot use."""
+
+
 class InvalidBonusRule(TopupError):
     pass
 
@@ -75,6 +79,10 @@ def submit_topup(
 ) -> Payment:
     if submitted_amount <= 0:
         raise InvalidAmount()
+
+    # a column read, so an old User object cannot hide a new ban
+    if db.query(User.banned).filter(User.id == user_id).scalar():
+        raise UserBanned()
 
     consumed = db.execute(
         delete(FlowState).where(

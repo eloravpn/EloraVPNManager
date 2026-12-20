@@ -23,6 +23,9 @@ from src.commerce.exc import (
     AccountOwnershipError,
     PriceChangedError,
     ReserveAlreadyExistsError,
+    ReserveNotFoundError,
+    ReserveStartingError,
+    UserBannedError,
 )
 from src.telegram import bot, utils
 from src.telegram.user import captions, discount_messages, messages, purchase
@@ -65,6 +68,9 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
                 telegram_user=telegram_user, referral_user=referral_user
             )
 
+            if user.banned:
+                return IsSubscribedUser.refuse_banned(message)
+
             # Saved before the membership check: a link opened by someone who has
             # not joined yet must not lose the code. Silent, and never fatal.
             try:
@@ -96,6 +102,23 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
             logger.error(utils.safe_error_text(error))
             IsSubscribedUser.report_failure(message, error)
 
+        return False
+
+    @staticmethod
+    def refuse_banned(message) -> bool:
+        """The note, once, and nothing else runs. Support still works."""
+        if isinstance(message, types.Message) and (message.text or "").strip() in (
+            captions.SUPPORT,
+            captions.OLD_SUPPORT,
+        ):
+            return True
+        if not getattr(message, GATE_REPLIED, False):
+            setattr(message, GATE_REPLIED, True)
+            if isinstance(message, types.CallbackQuery):
+                bot.answer_callback_query(message.id)  # the button stops loading
+            bot.send_message(
+                message.from_user.id, messages.banned_note(), parse_mode="html"
+            )
         return False
 
     @staticmethod
@@ -437,6 +460,9 @@ def get_test_service(message):
             account_id=0,
             service_id=config.TEST_SERVICE_ID,
         )
+    except UserBannedError:
+        bot.reply_to(message, messages.banned_note(), parse_mode="html")
+        return
     except Exception as error:
         logger.error(error)
         bot.reply_to(message, messages.GET_TEST_SERVICE_FAILED)
@@ -757,6 +783,13 @@ def buy_service_step_2(call: types.CallbackQuery):
             text=messages.NEW_ORDER_MAX_OPEN_ORDERS.format(total="1"),
             parse_mode="html",
         )
+    except UserBannedError:
+        bot.edit_message_text(
+            message_id=call.message.message_id,
+            chat_id=call.message.chat.id,
+            text=messages.banned_note(),
+            parse_mode="html",
+        )
     except AccountOwnershipError:
         # Only a forged or outdated button can name someone else's account.
         logger.warning(
@@ -1052,6 +1085,75 @@ def account_detail(call: types.CallbackQuery):
         toast = messages.REFRESH_FAILED
     finally:
         bot.answer_callback_query(callback_query_id=call.id, text=toast)
+
+
+def _reserve_alert(call: types.CallbackQuery, text: str) -> None:
+    # a toast: nothing is sent or edited, so a second tap adds no message
+    bot.answer_callback_query(callback_query_id=call.id, text=text, show_alert=True)
+
+
+@bot.callback_query_handler(
+    func=lambda call: call.data.startswith("cancel_reserve:"), is_subscribed_user=True
+)
+def cancel_reserve_ask(call: types.CallbackQuery):
+    account = utils.get_own_account(call.from_user, call.data.split(":")[1])
+    order = utils.get_reserved_order(account.id) if account else None
+    if order is None:
+        return _reserve_alert(call, messages.CANCEL_RESERVE_GONE)
+    if not account.enable:
+        return _reserve_alert(call, messages.CANCEL_RESERVE_STARTING)
+
+    service = utils.get_service(order.service_id) if order.service_id else None
+    bot.edit_message_text(
+        message_id=call.message.message_id,
+        chat_id=call.from_user.id,
+        text=messages.CANCEL_RESERVE_ASK.format(
+            plan=html.escape(
+                (service.name if service else None)
+                or account.service_title
+                or captions.NO_NAME
+            ),
+            amount=f"{utils.get_reserve_refund(order):,}",
+        ),
+        reply_markup=BotUserKeyboard.cancel_reserve_confirm(account.id, order.id),
+        parse_mode="html",
+    )
+    bot.answer_callback_query(callback_query_id=call.id)
+
+
+@bot.callback_query_handler(
+    func=lambda call: call.data.startswith("cancel_reserve_ok:"),
+    is_subscribed_user=True,
+)
+def cancel_reserve_confirm(call: types.CallbackQuery):
+    ids = _button_ids(call.data)
+    if ids is None:
+        return bot.answer_callback_query(callback_query_id=call.id)
+    try:
+        refund = utils.cancel_own_reserve(call.from_user, *ids)
+    except ReserveStartingError:
+        return _reserve_alert(call, messages.CANCEL_RESERVE_STARTING)
+    except ReserveNotFoundError:
+        return _reserve_alert(call, messages.CANCEL_RESERVE_GONE)
+    except Exception as error:
+        logger.error(f"Cancel reserve failed: {utils.safe_error_text(error)}")
+        return _reserve_alert(call, messages.CANCEL_RESERVE_FAILED)
+
+    # the balance notification is the one new message; this only edits the question
+    try:
+        bot.edit_message_text(
+            message_id=call.message.message_id,
+            chat_id=call.from_user.id,
+            text=(
+                messages.CANCEL_RESERVE_DONE_REFUND.format(amount=f"{refund:,}")
+                if refund > 0
+                else messages.CANCEL_RESERVE_DONE
+            ),
+            parse_mode="html",
+        )
+    except Exception as error:
+        logger.warning(utils.safe_error_text(error))
+    bot.answer_callback_query(callback_query_id=call.id)
 
 
 @bot.callback_query_handler(

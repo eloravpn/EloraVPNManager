@@ -123,3 +123,27 @@ class PriceChangedError(EloraApplicationError, Exception):
         self.payable = payable
         self._message = f"The price changed, it is now {payable}"
         super().__init__(self._message)
+
+
+class UserBannedError(EloraApplicationError, Exception):
+    """A banned customer cannot place orders"""
+
+    def __init__(self):
+        self._message = "This user is banned and cannot place orders"
+        super().__init__(self._message)
+
+
+class ReserveNotFoundError(EloraApplicationError, Exception):
+    """The order is not this customer's paid reserve of this account (any more)"""
+
+    def __init__(self):
+        self._message = "This reserve does not exist or is already canceled"
+        super().__init__(self._message)
+
+
+class ReserveStartingError(EloraApplicationError, Exception):
+    """The account is off: its reserve may be starting, so it cannot be canceled"""
+
+    def __init__(self):
+        self._message = "The reserve is about to start"
+        super().__init__(self._message)

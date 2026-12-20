@@ -544,55 +544,110 @@ def _expired_keyboard(db, account: Account):
     return None if get_reserved_order(db, account.id) else renew_keyboard(account)
 
 
+def _apply_or_lift_ban(db, account: Account, banned_users: Dict[int, User]) -> bool:
+    """Turn a banned customer's service off (marked), or back on once the ban is lifted.
+
+    Returns True when the service is banned and the expiry checks must not run.
+    """
+    user = account.user
+    if user is not None and user.banned:
+        if account.enable:
+            logger.info(f"Account {account.id} is disabled: its customer is banned")
+            account.disabled_by_ban = True
+            update_account_status(db=db, db_account=account, enable=False)
+            banned_users[user.id] = user
+        return True
+
+    if account.disabled_by_ban:
+        logger.info(f"Account {account.id} is enabled: the ban is lifted")
+        account.disabled_by_ban = False
+        update_account_status(db=db, db_account=account, enable=True)
+    return False
+
+
+def _review_account(db, account: Account, now: float, banned_users: Dict[int, User]):
+    if _apply_or_lift_ban(db, account, banned_users):
+        return
+
+    account_expire_time = 0
+    if account.expired_at:
+        account_expire_time = account.expired_at.timestamp()
+
+    if (0 < account_expire_time <= now) and account.enable:
+        logger.info("Account has been expired due to expired time.")
+        logger.info(f"Account id: {account.id}")
+        logger.info(f"Account email: {account.email}")
+        logger.info(f"Account Expire time: {account.expired_at}")
+        logger.info(f"Account status: {account.enable}")
+        update_account_status(db=db, db_account=account, enable=False)
+
+        _send_notification(
+            db=db,
+            db_user=account.user,
+            message=_expired_message(db, account, captions.EXPIRE_TIME),
+            type_=NotificationType.account,
+            send_to_admin=True,
+            keyboard=_expired_keyboard(db, account),
+        )
+
+    elif account.used_traffic >= account.data_limit > 0 and account.enable:
+        logger.info("Account has been expired due to exceeded Data limit usage.")
+        logger.info(f"Account id: {account.id}")
+        logger.info(f"Account email: {account.email}")
+        logger.info(f"Account Expire time: {account.expired_at}")
+        logger.info(f"Account status: {account.enable}")
+
+        update_account_status(db=db, db_account=account, enable=False)
+
+        _send_notification(
+            db=db,
+            db_user=account.user,
+            message=_expired_message(db, account, captions.EXCEEDED_DATA_LIMIT),
+            type_=NotificationType.account,
+            send_to_admin=True,
+            keyboard=_expired_keyboard(db, account),
+        )
+
+
 def review_accounts():
     now = datetime.utcnow().timestamp()
     logger.info("Start Review Accounts")
 
     with GetDB() as db:
-        for account in get_accounts(db=db, return_with_count=False):
-            account_expire_time = 0
-            if account.expired_at:
-                account_expire_time = account.expired_at.timestamp()
-
-            # telegram_user_name = (
-            #     account.user.telegram_username if account.user.telegram_username else ""
-            # )
-
-            if (0 < account_expire_time <= now) and account.enable:
-                logger.info("Account has been expired due to expired time.")
-                logger.info(f"Account id: {account.id}")
-                logger.info(f"Account email: {account.email}")
-                logger.info(f"Account Expire time: {account.expired_at}")
-                logger.info(f"Account status: {account.enable}")
-                update_account_status(db=db, db_account=account, enable=False)
-
-                _send_notification(
-                    db=db,
-                    db_user=account.user,
-                    message=_expired_message(db, account, captions.EXPIRE_TIME),
-                    type_=NotificationType.account,
-                    send_to_admin=True,
-                    keyboard=_expired_keyboard(db, account),
+        banned_users: Dict[int, User] = {}  # one note per customer, not per service
+        # ids only: the rows are loaded one by one, so a deleted row cannot
+        # break the error log (its id is already known)
+        account_ids = [row.id for row in get_accounts(db=db, return_with_count=False)]
+        for account_id in account_ids:
+            try:
+                account = (
+                    db.query(Account)
+                    .populate_existing()
+                    .filter(Account.id == account_id)
+                    .first()
+                )
+                if account is None:  # removed since the list was read
+                    continue
+                _review_account(db, account, now, banned_users)
+            except Exception as error:
+                # one service must not stop the others
+                db.rollback()
+                logger.error(
+                    f"Review failed for account {account_id}: {type(error).__name__}"
                 )
 
-            elif account.used_traffic >= account.data_limit > 0 and account.enable:
-                logger.info(
-                    "Account has been expired due to exceeded Data limit usage."
-                )
-                logger.info(f"Account id: {account.id}")
-                logger.info(f"Account email: {account.email}")
-                logger.info(f"Account Expire time: {account.expired_at}")
-                logger.info(f"Account status: {account.enable}")
-
-                update_account_status(db=db, db_account=account, enable=False)
-
+        for user_id, user in banned_users.items():
+            try:
                 _send_notification(
                     db=db,
-                    db_user=account.user,
-                    message=_expired_message(db, account, captions.EXCEEDED_DATA_LIMIT),
+                    db_user=user,
+                    message=messages.banned_note(),
                     type_=NotificationType.account,
-                    send_to_admin=True,
-                    keyboard=_expired_keyboard(db, account),
+                )
+            except Exception as error:
+                db.rollback()
+                logger.error(
+                    f"Ban note failed for user {user_id}: {type(error).__name__}"
                 )
     logger.info("End Review Accounts")
 
@@ -666,6 +721,19 @@ def _warn_before_removal(db, db_account: Account) -> None:
     )
 
 
+def _is_banned(db, user_id: Optional[int]) -> bool:
+    # a column read: the User row held in this long session may be old
+    if user_id is None:
+        return False
+    return bool(db.query(User.banned).filter(User.id == user_id).scalar())
+
+
+def _held_by_ban(db, account_id: int, user_id: Optional[int]) -> bool:
+    """Banned, or lifted but not yet turned back on by the review job."""
+    marked = db.query(Account.disabled_by_ban).filter(Account.id == account_id).scalar()
+    return bool(marked) or _is_banned(db, user_id)
+
+
 def remove_disabled_accounts(last_days: int, now: Optional[datetime] = None):
     # modified_at and created_at are written with utcnow
     now = now or datetime.utcnow()
@@ -693,6 +761,10 @@ def remove_disabled_accounts(last_days: int, now: Optional[datetime] = None):
                 )
                 # deleted or enabled again since the list was read
                 if db_account is None or db_account.enable:
+                    continue
+
+                # disabled by a ban is not removed
+                if _held_by_ban(db, account_id, db_account.user_id):
                     continue
 
                 # waits disabled for its reserve; removal would cost the customer the link
@@ -755,6 +827,7 @@ def remove_unused_test_accounts(last_days: int):
                 and db_account.modified_at < last_day_later
                 and db_account.used_traffic == 0
                 and db_account.email.startswith(config.TEST_ACCOUNT_EMAIL_PREFIX)
+                and not _held_by_ban(db, db_account.id, db_account.user_id)
             ):
                 logger.info(f"Try to delete Test account {db_account.id}")
                 delete_account(db=db, db_account=db_account)

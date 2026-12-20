@@ -150,7 +150,18 @@ class NoticeTitleTest(unittest.TestCase):
             used_traffic=10,
             used_traffic_percent=85,
             expired_at=datetime(2020, 1, 1),
-            user=SimpleNamespace(id=1, full_name="x"),
+            disabled_by_ban=False,
+            user=SimpleNamespace(id=1, full_name="x", banned=False),
+        )
+
+    @staticmethod
+    def db_returning(account):
+        db = MagicMock()
+        db.query.return_value.populate_existing.return_value.filter.return_value.first.return_value = (
+            account
+        )
+        return MagicMock(
+            return_value=MagicMock(__enter__=lambda s: db, __exit__=lambda *a: False)
         )
 
     def texts_for(self, title):
@@ -175,7 +186,7 @@ class NoticeTitleTest(unittest.TestCase):
             )
         with patch.multiple(
             account_jobs,
-            GetDB=MagicMock(),
+            GetDB=self.db_returning(account),
             update_account_status=MagicMock(),
             get_reserved_order=MagicMock(return_value=None),
             _send_notification=MagicMock(

@@ -93,6 +93,7 @@ class TestCreatePaymentWithOrder(unittest.TestCase):
 
         db.flush.side_effect = fake_flush
         db.execute.return_value.rowcount = 1  # the balance update matched the user
+        db.query.return_value.filter.return_value.scalar.return_value = False  # not banned
         return db
 
     @patch("src.commerce.service._send_notification")
