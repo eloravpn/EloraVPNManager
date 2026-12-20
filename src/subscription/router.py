@@ -143,6 +143,8 @@ def sub(
     payload = text.encode("utf-8") if plain else base64.b64encode(text.encode("utf-8"))
 
     headers = build_subscription_headers(db_account)
+    headers["Vary"] = "Accept, User-Agent"
+    headers["Cache-Control"] = "no-store"  # it holds live credentials
     return PlainTextResponse(content=payload, headers=headers)
 
 
