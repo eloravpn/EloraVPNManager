@@ -1,4 +1,4 @@
-# Keep traffic history after reset, renewal and account deletion (draft 2026-12-20)
+# Keep traffic history after reset, renewal and account deletion (approved 2026-12-20)
 
 **Intent:** the Dashboard traffic chart (and the bot's admin usage report) must show traffic that was really used. Today `reset_traffic` and `remove_account` delete the account's `account_used_traffic` rows, so past days shrink after every renewal, manual reset or deletion.
 

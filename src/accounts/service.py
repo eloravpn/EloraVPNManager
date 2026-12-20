@@ -65,7 +65,10 @@ def create_account_used_traffic(
     db: Session, db_account: Account, download: int, upload: int
 ):
     db_account_used_traffic = AccountUsedTraffic(
-        account_id=db_account.id, download=download, upload=upload
+        account_id=db_account.id,
+        host_zone_id=db_account.host_zone_id,
+        download=download,
+        upload=upload,
     )
 
     db.add(db_account_used_traffic)
@@ -122,10 +125,6 @@ def update_account_used_traffic(db: Session, db_account: Account, used_traffic: 
 
 def reset_traffic(db: Session, db_account: Account):
     db.query(Notification).filter(Notification.account_id == db_account.id).delete()
-
-    db.query(AccountUsedTraffic).filter(
-        AccountUsedTraffic.account_id == db_account.id
-    ).delete()
 
     db_account.used_traffic = 0
     db_account.modified_at = datetime.datetime.utcnow()
@@ -234,7 +233,7 @@ def get_user_last_test_account(
 def get_account_used_traffic(
     db: Session, db_account: Account, delta: int = 3
 ) -> AccountUsedTrafficResponse:
-    today = datetime.datetime.now()
+    today = datetime.datetime.utcnow()
     n_days_ago = today - datetime.timedelta(days=delta)
 
     query = db.query(
@@ -247,7 +246,7 @@ def get_account_used_traffic(
     )
 
     if delta > 0:
-        query.filter(and_(AccountUsedTraffic.created_at >= n_days_ago))
+        query = query.filter(AccountUsedTraffic.created_at >= n_days_ago)
 
     sum_result = query.one()
 
@@ -300,9 +299,7 @@ def get_account_used_traffic_report(
     ).group_by(func.date_trunc(trunc, AccountUsedTraffic.created_at))
 
     if host_zone_id > 0:
-        query = query.join(Account, Account.id == AccountUsedTraffic.account_id).filter(
-            Account.host_zone_id == host_zone_id
-        )
+        query = query.filter(AccountUsedTraffic.host_zone_id == host_zone_id)
 
     if end_date:
         query = query.filter(
@@ -343,10 +340,6 @@ def get_account_used_traffic_report(
 
 def remove_account(db: Session, db_account: Account):
     db.query(Notification).filter(Notification.account_id == db_account.id).delete()
-
-    db.query(AccountUsedTraffic).filter(
-        AccountUsedTraffic.account_id == db_account.id
-    ).delete()
 
     db.delete(db_account)
     db.commit()
