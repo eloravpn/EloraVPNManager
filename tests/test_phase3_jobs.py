@@ -471,6 +471,56 @@ class TestRemovalWarning(_Case):
         self.assertIn("RuntimeError", logged)
         self.assertNotIn("secret-uuid-text", logged)
 
+    def test_an_account_enabled_after_the_list_was_read_is_left_alone(self):
+        first, second = self.disabled(), self.disabled()
+        first_id, second_id = first.id, second.id
+        self.run_job()
+        self.settle()
+        real = account_jobs.get_reserved_order
+
+        def renewed_meanwhile(db, account_id, *args):
+            # another session enables the second account while the loop is on the first
+            if account_id == first_id:
+                with sessionmaker(bind=self.engine)() as other:
+                    other.query(Account).filter(Account.id == second_id).update(
+                        {"enable": True}
+                    )
+                    other.commit()
+            return real(db, account_id, *args)
+
+        with patch.object(account_jobs, "get_reserved_order", renewed_meanwhile):
+            self.run_job(later=timedelta(days=1, minutes=1))
+        self.assertFalse(self.exists(first_id))
+        self.assertTrue(self.exists(second_id))
+
+    def test_an_account_deleted_meanwhile_does_not_stop_the_next(self):
+        first, second = self.disabled(), self.disabled()
+        first_id, second_id = first.id, second.id
+        self.run_job()
+        self.settle()
+        real = account_jobs.get_reserved_order
+
+        def gone_meanwhile(db, account_id, *args):
+            if account_id == first_id:
+                with sessionmaker(bind=self.engine)() as other:
+                    other.query(Notification).filter(
+                        Notification.account_id == second_id
+                    ).delete()
+                    other.query(Account).filter(Account.id == second_id).delete()
+                    other.commit()
+            return real(db, account_id, *args)
+
+        # a third account after the deleted one must still be handled
+        third = self.disabled()
+        third_id = third.id
+        self.run_job()
+        self.settle()
+        with patch.object(account_jobs, "get_reserved_order", gone_meanwhile):
+            self.run_job(later=timedelta(days=1, minutes=1))
+        self.assertFalse(self.exists(first_id))
+        self.assertFalse(self.exists(second_id))
+        self.assertFalse(self.exists(third_id))
+
     def test_one_failing_warning_does_not_stop_the_others(self):
         first, second = self.disabled(), self.disabled()
         first_id, second_id = first.id, second.id

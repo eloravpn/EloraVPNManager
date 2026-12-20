@@ -676,11 +676,25 @@ def remove_disabled_accounts(last_days: int, now: Optional[datetime] = None):
     )
 
     with GetDB() as db:
-        for db_account in get_accounts(
-            db=db, return_with_count=False, filter_enable=True, enable=False
-        ):
-            account_id = db_account.id  # commit and rollback expire the row
+        # ids only: the rows are re-read one by one, as the list gets old during the run
+        account_ids = [
+            row.id
+            for row in get_accounts(
+                db=db, return_with_count=False, filter_enable=True, enable=False
+            )
+        ]
+        for account_id in account_ids:
             try:
+                db_account = (
+                    db.query(Account)
+                    .populate_existing()
+                    .filter(Account.id == account_id)
+                    .first()
+                )
+                # deleted or enabled again since the list was read
+                if db_account is None or db_account.enable:
+                    continue
+
                 # waits disabled for its reserve; removal would cost the customer the link
                 if get_reserved_order(db, account_id):
                     continue
