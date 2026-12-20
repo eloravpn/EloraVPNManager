@@ -75,16 +75,17 @@ test('search and filter reach the API, and a failure is not reported as "no user
 });
 
 test('loads the next page after the rows already shown', async () => {
+  // By text: role-and-name lookups over 30+ rows are slow enough to time out on CI.
   const rows = Array.from({ length: 30 }, (_, i) => ({ ...ROW, id: i + 1, first_name: `U${i}` }));
   lookupUsers.mockResolvedValueOnce(rows);
   setup(null);
   await userEvent.click(screen.getByRole('button', { name: 'Customer' }));
-  await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+  await userEvent.click(await screen.findByText('Load more'));
 
   expect(lookupUsers).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 30 }));
-  expect(await screen.findByRole('button', { name: /Sara/ })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /U29/ })).toBeInTheDocument();
-}, 30000); // role queries over 30 rows can pass Jest's default 5 s on a busy machine
+  expect(await screen.findByText('Sara')).toBeInTheDocument();
+  expect(screen.getByText('U29')).toBeInTheDocument();
+});
 
 test('a pick that arrives after the sheet was dismissed is ignored', async () => {
   let resolve;
