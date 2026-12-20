@@ -1,6 +1,6 @@
 # Customer journey review: findings and phased fixes
 
-Date: 2026-12-19. Status: phase 1 is released in v1.23.0, phases 2 and 3 are merged, not released. Phase 4 waits.
+Date: 2026-12-19. Status: phase 1 is released in v1.23.0, phases 2 and 3 are merged, not released. Phase 4 is designed, not built: see [its design](2026-12-20-customer-journey-phase-4.md).
 Reviewed at commit `3d7a9b6`. Phases are tracked in [`docs/ROADMAP.md`](../../ROADMAP.md).
 
 Marks: **[call]** = my proposal, open to correction. **[owner]** = decided by the owner. Everything below is a **[call]** unless marked **[owner]**.
@@ -198,7 +198,7 @@ Known limits of phase 3:
 - With removal switched on, a service is removed a day after its warning even when the warning could not be delivered, so a customer who blocked the bot does not keep it. A short Telegram error counts as a failed warning too.
 
 **Phase 4: needs an owner decision first**
-- B-09, S-09, S-10, S-11, T-12, X-05. Each needs its own short spec.
+- S-09, S-10, S-11, T-12, X-05: see [the phase 4 design](2026-12-20-customer-journey-phase-4.md). B-09 is dropped by the owner.
 
 ## 7. Constraints
 
@@ -229,10 +229,11 @@ No baseline exists, so take one before phase 1 ships. Targets are **[call]**.
 3. No fixed review time: the bot says the request is in the queue and the result will be sent.
 4. Only the minimum payment (`min_payment_amount`) is shown and enforced. Daily limits stay ignored.
 
-**Before phase 4**
-5. Which online gateway?
-6. May customers replace their own subscription link, and how often?
-7. What should a banned customer see, and do they keep existing services?
+**Decided for phase 4 [owner]**
+5. No online payment.
+6. Customers may replace their own subscription link, with no limit.
+7. A banned customer cannot order, and all their services are disabled with a standard note. Removing the ban turns them back on; paid orders stay on hold meanwhile.
+8. A reserve cannot be started early, only cancelled.
 
 ## 10. To check, not counted as findings
 
