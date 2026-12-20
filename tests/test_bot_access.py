@@ -115,22 +115,7 @@ class BotAccessTest(unittest.TestCase):
         self.assertIn("&lt;a href=", text)
         self.assertNotIn("<a href='x'>", text)
 
-    def reply(self, account_id):
-        self.user.change_account_name_message_ids["5:100"] = account_id
-        self.user.get_service_name(
-            SimpleNamespace(
-                text="mine",
-                chat=SimpleNamespace(id=100),
-                from_user=SimpleNamespace(id=100),
-                reply_to_message=SimpleNamespace(message_id=5),
-            )
-        )
-
-    def test_rename_only_your_own_account(self):
-        self.reply("20")
-        self.assertNotEqual(self.db.get(Account, 20).user_title, "mine")
-        self.reply("10")
-        self.assertEqual(self.db.get(Account, 10).user_title, "mine")
+    # renaming someone else's service: tests/test_phase3_screens.py (RenameTest)
 
     def test_notification_buttons_are_admin_only(self):
         for name in ("approve_notification", "decline_notification"):

@@ -445,7 +445,7 @@ class TypingTest(BotCase):
         self.start_typing()
         with patch.object(utils, "get_own_account", return_value=SimpleNamespace(id=1)):
             self.user.change_service_name(self.call("change_service_name:1"))
-        self.assertIsNone(self.step())
+        self.assertEqual(self.step(), purchase.RENAME_STEP)  # no longer the code step
 
     def test_cancel_has_its_own_text(self):
         self.start_typing()

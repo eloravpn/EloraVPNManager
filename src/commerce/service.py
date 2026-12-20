@@ -130,6 +130,7 @@ def create_transaction(
     db_order: Optional[Order] = None,
     db_payment: Optional[Payment] = None,
     require_funds: bool = False,
+    notify: bool = True,
 ):
     db_transaction = Transaction(
         user_id=db_user.id,
@@ -153,7 +154,7 @@ def create_transaction(
 
     _refresh_committed(db, db_transaction, db_user)
 
-    if amount > 0:
+    if notify and amount > 0:
         _send_notification(
             db=db,
             db_user=db_user,
@@ -164,7 +165,7 @@ def create_transaction(
             + messages.USER_BALANCE.format(balance=db_user.balance_readable),
             send_to_admin=True,
         )
-    elif amount < 0:
+    elif notify and amount < 0:
         _send_notification(
             db=db,
             db_user=db_user,
@@ -718,6 +719,7 @@ def _process_order(
             db_user=db_user,
             transaction=transaction,
             require_funds=require_funds,
+            notify=False,  # the one paid message below carries the charge
         )
     else:
         db.commit()
@@ -728,7 +730,10 @@ def _process_order(
             db_user=db_user,
             type_=NotificationType.order,
             message=messages.ORDER_PAID_NOTIFICATION.format(
-                title=order_title, id=db_order.id
+                title=order_title,
+                id=db_order.id,
+                amount=f"{sub_total:,}",
+                balance=db_user.balance_readable,
             ),
             send_to_admin=True,
         )
@@ -1057,20 +1062,12 @@ def create_payment_with_order(
         _send_notification(
             db=db,
             db_user=db_user,
-            type_=NotificationType.transaction,
-            message=messages.TRANSACTION_WITHDRAW_NOTIFICATION.format(
-                amount=f"{-sub_total:,}", description=order_tx_desc
-            )
-            + messages.USER_BALANCE.format(balance=db_user.balance_readable),
-            send_to_admin=True,
-        )
-        _send_notification(
-            db=db,
-            db_user=db_user,
             type_=NotificationType.order,
             message=messages.ORDER_PAID_NOTIFICATION.format(
                 title=html.escape(db_service.name) if db_service else "",
                 id=db_order.id,
+                amount=f"{sub_total:,}",
+                balance=db_user.balance_readable,
             ),
             send_to_admin=True,
         )

@@ -71,7 +71,7 @@ def service_detail(account):
     )
     data_limit = (
         get_readable_size_short(account.data_limit)
-        if account.data_limit > 0
+        if (account.data_limit or 0) > 0
         else captions.UNLIMITED
     )
     service_name = captions.ACCOUNT_LIST_ITEM.format(
@@ -223,10 +223,19 @@ def send_approval_message_to_admin_by_user(
     )
 
 
+def is_free_plan(service_id) -> bool:
+    """The free test plan: sold only through its own button, never bought or renewed."""
+    return config.TEST_SERVICE_ID > 0 and service_id == config.TEST_SERVICE_ID
+
+
+class FreeServiceRenewalError(EloraApplicationError):
+    """The free test plan was asked for an existing service."""
+
+
 def get_available_service():
     try:
         with GetDB() as db:
-            return commerce_service.get_services(
+            services = commerce_service.get_services(
                 db=db,
                 limit=20,
                 return_with_count=False,
@@ -236,6 +245,7 @@ def get_available_service():
                     commerce_service.ServiceSortingOptions["data_limit"],
                 ],
             )
+            return [s for s in services if not is_free_plan(s.id)]
     except Exception as err:
         logger.error(err)
         return None
@@ -299,6 +309,8 @@ def place_paid_order(
     saved code is tried; a refused code gives way to the full price, and an order
     that would cost more than `shown` is refused (PriceChangedError).
     """
+    if account_id > 0 and is_free_plan(service_id):
+        raise FreeServiceRenewalError()  # a forged button must not renew for free
     code_id = channel = None
     if shown is not None:
         with GetDB() as db:
@@ -337,8 +349,13 @@ def _place(chat_id, account_id, service_id, code_id, channel_ok, shown) -> Order
 
         if account_id > 0:
             db_account = account_service.get_account(db, account_id=account_id)
-            if db_account is None:  # deleted since the confirmation: never buy a new one
+            if (
+                db_account is None
+            ):  # deleted since the confirmation: never buy a new one
                 raise AccountOwnershipError()
+            # owner only: create_order answers for another customer's account
+            if db_account.user_id == db_user.id and db_account.is_test:
+                raise FreeServiceRenewalError()  # a free service is never renewed
 
         order = OrderCreate(user_id=db_user.id, status=OrderStatus.paid)
 
@@ -545,7 +562,7 @@ def get_own_account(telegram_user, account_id) -> Optional[Account]:
             db=db, telegram_chat_id=telegram_user.id
         )
         db_account = None
-        if str(account_id).isdecimal():
+        if str(account_id).isdecimal() and len(str(account_id)) < 19:
             db_account = account_service.get_account(db, account_id=int(account_id))
 
         if db_user and db_account and db_account.user_id == db_user.id:
