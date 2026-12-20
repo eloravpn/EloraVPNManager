@@ -161,6 +161,11 @@ class AppsKeepTodaysAnswerTest(PageCase):
                 r = self.get(ua=BROWSER, accept=HTML, query=query)
                 self.assertNotIn("text/html", r.headers["content-type"])
 
+    def test_the_app_answer_is_marked_for_caches(self):
+        h = self.get(ua="Happ/2.3.1", accept="*/*").headers
+        self.assertEqual(h["vary"], "Accept, User-Agent")
+        self.assertEqual(h["cache-control"], "no-store")
+
     def test_the_body_is_the_base64_config_as_before(self):
         r = self.get(ua="v2rayN/6.45", accept="*/*")
         self.assertTrue(base64.b64decode(r.content).decode().startswith("vless://"))
@@ -185,6 +190,7 @@ class PageTest(PageCase):
         self.assertEqual(h["cache-control"], "no-store")
         self.assertEqual(h["referrer-policy"], "no-referrer")
         self.assertEqual(h["x-robots-tag"], "noindex")
+        self.assertEqual(h["vary"], "Accept, User-Agent")
         csp = h["content-security-policy"]
         self.assertIn("default-src 'none'", csp)
         self.assertIn("img-src data:", csp)
