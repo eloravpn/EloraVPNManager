@@ -11,6 +11,7 @@ from src.database import GetDB
 from src.telegram import bot, payment_bot, utils
 from src.telegram.topup.messenger import TelebotMessenger
 from src.telegram.user import captions, discount_messages, purchase
+from src.telegram.user import messages as user_messages
 from src.telegram.user.keyboard import BotUserKeyboard
 from src.topup import accounts as topup_accounts
 from src.topup import admin as topup_admin
@@ -120,7 +121,12 @@ def _show_open_request(chat_id, payment):
         [[Button(messages.CANCEL_REQUEST, f"tu:cx:{payment.id}")]])
 
 
-@bot.message_handler(regexp=captions.PAYMENT, is_subscribed_user=True)
+@bot.message_handler(
+    regexp=captions.PAYMENT,
+    # while a service name is awaited, only the exact button starts a top-up
+    func=lambda m: m.text == captions.PAYMENT or _step(m.chat.id) != purchase.RENAME_STEP,
+    is_subscribed_user=True,
+)
 def topup_start(message):
     with GetDB() as db:
         resume.forget(db, message.chat.id)  # a menu start is not for a remembered plan
@@ -299,6 +305,8 @@ def topup_cancel(message):
     # typing a discount code is not a top-up: do not talk about one
     if step == purchase.STEP:
         return messenger.send_text(message.chat.id, discount_messages.CODE_CANCELLED)
+    if step == purchase.RENAME_STEP:
+        return bot.send_message(message.chat.id, user_messages.RENAME_CANCELLED)
     messenger.send_text(message.chat.id, messages.CANCELLED)
 
 

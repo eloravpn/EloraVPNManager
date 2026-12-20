@@ -105,7 +105,12 @@ class NothingForSaleTest(unittest.TestCase):
             message=SimpleNamespace(chat=SimpleNamespace(id=5)),
         )
         account = SimpleNamespace(
-            id=7, expired_at=None, data_limit=0, enable=True, user_title=None
+            id=7,
+            expired_at=None,
+            data_limit=0,
+            enable=True,
+            user_title=None,
+            is_test=False,
         )
         with patch.multiple(
             utils,

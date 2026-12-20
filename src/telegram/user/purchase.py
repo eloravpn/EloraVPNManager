@@ -25,6 +25,7 @@ from src.telegram.user.keyboard import BotUserKeyboard
 from src.topup import resume
 
 STEP = "ENTER_DISCOUNT_CODE"
+RENAME_STEP = "RENAME_SERVICE"
 CANCEL_WORDS = {"/cancel", "انصراف"}
 MENU_CAPTIONS = {
     captions.PAYMENT,
@@ -202,10 +203,14 @@ def confirmation(
     chat_id: int, service, account_id: int, note: str = ""
 ) -> Tuple[str, InlineKeyboardMarkup]:
     # account_id comes from button data: name the service only if it is theirs
+    if account_id and utils.is_free_plan(service.id):
+        return _refused()  # the free plan is never a renewal
     if account_id:
         account = utils.get_own_account(SimpleNamespace(id=chat_id), account_id)
         if account is None:
             return _refused()
+        if account.is_test:  # stale buttons and resumed top-ups end here
+            return messages.RENEW_TEST_REFUSED, BotUserKeyboard.buy_new_or_back()
         target = dm.LINE_RENEW.format(detail=html.escape(utils.service_detail(account)))
     else:
         target = dm.LINE_NEW

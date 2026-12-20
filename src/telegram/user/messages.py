@@ -45,14 +45,35 @@ MY_ACCOUNT_MESSAGE = """
 بسته رزرو: {reserve}
 
 ⏰ تاریخ پایان اعتبار: {expired_at}
+⏳ {remaining_time_label} {remaining_time}
 📊 حجم مصرف‌شده: {usage}
+📦 {remaining_volume_label} {remaining_volume}
+📱 {devices_label} {devices}
 
 🔗 لینک اشتراک (برای کپی، روی آن ضربه بزنید):
 
 <code>{link}</code>
 
 ⚠️ این لینک را با پیامک یا پیام‌رسان‌های داخلی نفرستید؛ این کار باعث غیرفعال شدن سرویس شما می‌شود.
+
+🕒 {shown_label} {shown_at}
+{update_every_label} {minutes} دقیقه به‌روز می‌شود.
 """
+
+# labels are separate so the tests (and the layout) can find each line
+REMAINING_TIME_LABEL = "زمان باقی‌مانده:"
+REMAINING_VOLUME_LABEL = "حجم باقی‌مانده:"
+DEVICES_LABEL = "تعداد دستگاه هم‌زمان:"
+SHOWN_LABEL = "زمان نمایش این صفحه:"
+UPDATE_EVERY_LABEL = "مصرف حدوداً هر"
+DAYS_LEFT = "{days} روز"
+LESS_THAN_DAY = "کمتر از یک روز"
+TIME_ENDED = "مدت اعتبار تمام شده است"
+TIME_DISABLED = "سرویس غیرفعال است"
+VOLUME_FINISHED = "تمام شده"
+REFRESH_NOT_CHANGED = "اطلاعات تغییری نکرده است."
+REFRESH_FAILED = "⚠️ به‌روزرسانی انجام نشد. کمی بعد دوباره تلاش کنید."
+QR_FAILED = "⚠️ ساخت یا ارسال کد QR انجام نشد. لطفاً کمی بعد دوباره تلاش کنید."
 
 USAGE = "{used} از {limit} ({percent}٪)"
 USAGE_UNLIMITED = "{used} (بدون محدودیت حجم)"
@@ -144,8 +165,8 @@ MY_PROFILE = """
 <code>https://t.me/{bot_user_name}?start={user_id}</code>
 
 🎉 این لینک را برای دوستانتان بفرستید و هدیه بگیرید:
-🎁 هدیه شما: {reward_points} امتیاز، {reward_when}
-🎁 هدیه دوستتان: {friend_bonus} امتیاز، {friend_when}
+🎁 هدیه شما: {reward_points} امتیاز ({reward_toman} تومان)، {reward_when}
+🎁 هدیه دوستتان: {friend_bonus} امتیاز ({friend_toman} تومان)، {friend_when}
 
 این امتیازها به‌صورت اعتبار به موجودی حساب اضافه می‌شوند.
 
@@ -283,6 +304,27 @@ PLEASE_ENTER_NEW_SERVICE_NAME = """
 CHANGE_SERVICE_NAME_SUCCESS = """
 ✅ نام سرویس شما تغییر کرد.
 """
+
+RENAME_BAD_NAME = "⚠️ نام باید یک خط و بین ۱ تا ۴۰ نویسه باشد. لطفاً نام دیگری بفرستید یا «انصراف» را بزنید."
+RENAME_CANCELLED = "تغییر نام لغو شد."
+RENAME_ACCOUNT_GONE = "این سرویس دیگر وجود ندارد یا مال شما نیست؛ نامی ثبت نشد."
+
+RENEW_ALL_RESERVED = """
+همه سرویس‌های شما همین حالا بسته رزرو دارند، پس چیزی برای رزرو یا تمدید نیست.
+
+بعد از فعال شدن بسته رزرو می‌توانید بسته بعدی را بخرید. اگر سرویس دیگری می‌خواهید، یک سرویس جدید بخرید.
+"""
+RENEW_NOTHING = """
+سرویسی برای تمدید ندارید: سرویس رایگان تمدید نمی‌شود.
+
+برای ادامه، یک سرویس جدید بخرید.
+"""
+RENEW_TEST_REFUSED = """
+سرویس رایگان قابل تمدید نیست.
+
+برای ادامه، یک سرویس جدید بخرید.
+"""
+TEST_PLAN_NOT_RENEWABLE = "این بسته رایگان است و فقط برای دریافت سرویس تازه است؛ برای تمدید یک بسته دیگر انتخاب کنید."
 
 PURCHASE_UNKNOWN_ERROR = """
 ⚠️ در ثبت خرید خطایی رخ داد و نتیجه آن مشخص نیست؛ ممکن است سفارش شما ثبت شده باشد.
