@@ -36,6 +36,11 @@ class TelebotMessenger:
     def send_photo(self, chat_id, photo_ref, caption, buttons=None):
         self._bot.send_photo(chat_id, photo_ref, caption=caption, reply_markup=_markup(buttons))
 
+    def send_document(self, chat_id, data, filename, caption, buttons=None):
+        self._bot.send_document(
+            chat_id, data, caption=caption, reply_markup=_markup(buttons), visible_file_name=filename
+        )
+
     def download_receipt(self, photo_ref):
         file_info = self._bot.get_file(photo_ref)
         return self._bot.download_file(file_info.file_path)

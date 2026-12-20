@@ -26,9 +26,14 @@ class TestReceiptRef(unittest.TestCase):
         msg = SimpleNamespace(photo=None, document=SimpleNamespace(file_id="d1", mime_type="image/png"))
         self.assertEqual(receipt_ref_from_message(msg), "d1")
 
-    def test_pdf_document_is_rejected(self):
+    def test_pdf_document_is_accepted(self):
         msg = SimpleNamespace(photo=None, document=SimpleNamespace(file_id="d2", mime_type="application/pdf"))
-        self.assertIsNone(receipt_ref_from_message(msg))
+        self.assertEqual(receipt_ref_from_message(msg), "d2")
+
+    def test_other_documents_are_rejected(self):
+        for mime in ("application/zip", "text/plain", "application/pdfx-not", None):
+            msg = SimpleNamespace(photo=None, document=SimpleNamespace(file_id="d3", mime_type=mime))
+            self.assertIsNone(receipt_ref_from_message(msg), mime)
 
     def test_sticker_or_text_is_rejected(self):
         self.assertIsNone(receipt_ref_from_message(SimpleNamespace(photo=None, document=None)))
@@ -38,6 +43,7 @@ class FakeMessenger:
     def __init__(self):
         self.sent = []
         self.photos = []
+        self.documents = []
         self.downloaded = []
 
     def send_text(self, chat_id, text, buttons=None):
@@ -45,6 +51,9 @@ class FakeMessenger:
 
     def send_photo(self, chat_id, photo_ref, caption, buttons=None):
         self.photos.append((chat_id, photo_ref, caption))
+
+    def send_document(self, chat_id, data, filename, caption, buttons=None):
+        self.documents.append((chat_id, data, filename, caption))
 
     def download_receipt(self, photo_ref):
         self.downloaded.append(photo_ref)

@@ -18,7 +18,13 @@ from src.topup import admin as topup_admin
 from src.topup import flow, messages, resume, service
 from src.topup.bonus import parse_toman_amount
 from src.topup.messenger import Button
-from src.topup.receipt import receipt_ref_from_message
+from src.topup.receipt import (
+    MAX_RECEIPT_BYTES,
+    declared_pdf,
+    declared_size,
+    is_pdf,
+    receipt_ref_from_message,
+)
 
 messenger = TelebotMessenger(bot)
 admin_messenger = TelebotMessenger(payment_bot) if payment_bot else None
@@ -265,11 +271,18 @@ def topup_receipt(message):
     ref = receipt_ref_from_message(message)
     if ref is None:
         return messenger.send_text(message.chat.id, messages.BAD_RECEIPT)
+    size = declared_size(message)
+    if size is not None and size > MAX_RECEIPT_BYTES:  # before downloading anything
+        return messenger.send_text(message.chat.id, messages.RECEIPT_TOO_LARGE)
     try:
         data = messenger.download_receipt(ref)
     except Exception:
         logger.exception("could not download the receipt of chat %s", message.chat.id)
         return messenger.send_text(message.chat.id, messages.RECEIPT_DOWNLOAD_FAILED)  # step stays open
+    if len(data) > MAX_RECEIPT_BYTES:  # the declared size may be missing or wrong
+        return messenger.send_text(message.chat.id, messages.RECEIPT_TOO_LARGE)
+    if declared_pdf(message) and not is_pdf(data):
+        return messenger.send_text(message.chat.id, messages.BAD_RECEIPT)
     fingerprint = hashlib.sha256(data).hexdigest()
     user = utils.add_or_get_user(telegram_user=message.from_user)
     with GetDB() as db:
