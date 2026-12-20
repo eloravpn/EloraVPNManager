@@ -210,6 +210,14 @@ class BotUserKeyboard:
                 )
             )
 
+        if account.enable:
+            keyboard.add(
+                types.InlineKeyboardButton(
+                    text=messages.BTN_REPLACE_LINK,
+                    callback_data=f"replace_link:{account.id}",
+                )
+            )
+
         keyboard.add(
             types.InlineKeyboardButton(
                 text="✏️ تغییر نام سرویس",
@@ -220,6 +228,21 @@ class BotUserKeyboard:
             ),
         )
 
+        return keyboard
+
+    @staticmethod
+    def replace_link_confirm(account_id: int, uuid_prefix: str):
+        # the first characters of the link shown: a second tap finds them changed
+        keyboard = types.InlineKeyboardMarkup(row_width=1)
+        keyboard.add(
+            types.InlineKeyboardButton(
+                text=messages.BTN_REPLACE_LINK_YES,
+                callback_data=f"replace_link_ok:{account_id}:{uuid_prefix}",
+            ),
+            types.InlineKeyboardButton(
+                text=captions.RETURN, callback_data=f"account_detail:{account_id}"
+            ),
+        )
         return keyboard
 
     @staticmethod

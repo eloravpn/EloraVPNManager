@@ -1,6 +1,7 @@
 import html
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
+from uuid import UUID
 
 from src import scheduler, config
 from src.logger import logger
@@ -156,6 +157,14 @@ def update_client_in_all_inbounds(
         _close_xui_cache(xui_cache)
 
 
+def _is_uuid(value: Optional[str]) -> bool:
+    # A masked or non-UUID credential must not trigger an update on every run.
+    try:
+        return bool(value) and str(UUID(value)) == value.lower()
+    except ValueError:
+        return False
+
+
 def clean_up_inbounds() -> None:
     logger.info("Start Cleanup Inbounds")
     start = datetime.utcnow().timestamp()
@@ -207,7 +216,6 @@ def clean_up_inbounds() -> None:
 
                         logger.debug(f"Client Email: {client_email}")
                         logger.debug(f"Account Email: {account_email}")
-                        logger.debug(f"Client UUID: {uuid}")
                         logger.debug(f"Client Status: {enable}")
 
                         if account_email is None:
@@ -223,6 +231,28 @@ def clean_up_inbounds() -> None:
                             if uuid
                             else None
                         )
+
+                        if account is None and _is_uuid(uuid):
+                            # Link replaced: same service, new UUID. Push the stored
+                            # UUID instead of deleting the client with its traffic.
+                            by_email = get_account_by_email(db=db, email=account_email)
+                            if (
+                                by_email is not None
+                                and by_email.host_zone_id == inbound.host.host_zone_id
+                            ):
+                                if not xui.api.update_client(
+                                    inbound_id=inbound.key,
+                                    email=client_email,
+                                    uuid=by_email.uuid,
+                                    enable=by_email.enable,
+                                    ip_limit=by_email.ip_limit,
+                                    flow=inbound.flow,
+                                    protocol=inbound.type,
+                                ):
+                                    logger.error(
+                                        f"Failed to update client {client_email} in inbound {inbound.key}; will retry"
+                                    )
+                                continue
 
                         if (
                             account is None
