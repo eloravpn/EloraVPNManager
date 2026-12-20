@@ -1,6 +1,6 @@
 # Customer journey phase 4: design
 
-Date: 2026-12-20. Status: designed, not built. Parent: [customer journey review](2026-12-19-customer-journey-review.md).
+Date: 2026-12-20. Status: built, not merged into `main`, not tested live. Parent: [customer journey review](2026-12-19-customer-journey-review.md).
 
 Marks: **[owner]** = decided by the owner. **[call]** = my proposal, open to correction.
 
@@ -37,6 +37,7 @@ Done when tests show: ban, hold, unban and restore; a service an admin had disab
 - The service details show "cancel reserve" when the service has a paid reserve. A confirmation shows the plan and the amount that returns to the balance.
 - It uses `cancel_paid_order` as it is. The order must belong to the customer and be the reserve of that service; both are checked again at the confirmation.
 - Allowed only while the current service is on. Once it has ended, the order job may already be starting the reserve, so the bot says it is about to start.
+- A service changed within the last minute counts as "about to start": the order job turns the service on just before it completes the order.
 - A second tap refunds nothing more. The customer gets one message.
 - A discount code used on the order is treated as it is today when an admin cancels.
 
@@ -55,7 +56,7 @@ Done when tests show: a changed UUID leads to an update and never a delete; an u
 
 ### S-11 Page behind the link ([issue 65](https://github.com/eloravpn/EloraVPNManager/issues/65))
 
-- `/sub/{uuid}` returns a page only when the `Accept` header contains `text/html`, the request has no `plain`, `info` or `q`, and `supports_subscription_headers` does not recognise the app. Every other request gets exactly today's answer.
+- `/sub/{uuid}` returns a page only when the `Accept` header contains `text/html`, the user agent is a browser, the request sets no option, and `supports_subscription_headers` does not recognise the app. Every other request gets exactly today's content. Both answers tell caches not to store or mix them.
 - The page shows the service name, on/off, time left, traffic used and total, a QR code, a copy button and the support link. Persian, right to left, readable on a phone.
 - The service name is typed by the customer: escape it. No outside files or fonts. Send `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex` and a content security policy.
 - No customer name, phone, Telegram ID or balance on the page.
@@ -64,7 +65,7 @@ Done when tests show: a changed UUID leads to an update and never a delete; an u
 
 - Accept `application/pdf` documents, and say so in the prompts.
 - Add `send_document` to the messenger. The admin card chooses by the file's first bytes (`%PDF-`), not by its declared type, so no migration is needed.
-- Refuse files over 10 MB before downloading, with a clear message. **[call]** A file called PDF whose bytes are not is refused too.
+- Refuse files over 10 MB, images included, before downloading, with a clear message. **[call]** A file called PDF whose bytes are not is refused too.
 
 ## Building
 
