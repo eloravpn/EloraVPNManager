@@ -1,6 +1,6 @@
 # Customer journey review: findings and phased fixes
 
-Date: 2026-12-19. Status: phase 1 is released in v1.23.0, phase 2 is merged, not released, phase 3 is built, not merged into `main`. Phase 4 waits.
+Date: 2026-12-19. Status: phase 1 is released in v1.23.0, phases 2 and 3 are merged, not released. Phase 4 waits.
 Reviewed at commit `3d7a9b6`. Phases are tracked in [`docs/ROADMAP.md`](../../ROADMAP.md).
 
 Marks: **[call]** = my proposal, open to correction. **[owner]** = decided by the owner. Everything below is a **[call]** unless marked **[owner]**.
