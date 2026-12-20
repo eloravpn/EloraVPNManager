@@ -596,6 +596,11 @@ def get_own_account(telegram_user, account_id) -> Optional[Account]:
     return None
 
 
+def replace_account_uuid(account_id: int, uuid_prefix: str) -> Optional[str]:
+    with GetDB() as db:
+        return account_service.replace_account_uuid(db, account_id, uuid_prefix)
+
+
 def update_account_user_title(account_id: int, title: str):
     with GetDB() as db:
         db_account = account_service.get_account(db=db, account_id=account_id)

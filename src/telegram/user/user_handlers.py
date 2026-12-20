@@ -1,5 +1,6 @@
 import html
 import io
+import re
 import threading
 import time
 import traceback
@@ -927,6 +928,31 @@ def change_service_name(call: types.CallbackQuery):
     bot.answer_callback_query(callback_query_id=call.id)
 
 
+def _send_qr(chat_id, account) -> None:
+    # in memory only: the image holds the subscription link
+    picture = io.BytesIO()
+    qrcode.make(f"{config.SUBSCRIPTION_BASE_URL}/{account.uuid}").save(picture)
+    picture.seek(0)
+    bot.send_chat_action(chat_id, "upload_document")
+    bot.send_photo(
+        caption=captions.ACCOUNT_LIST_ITEM.format(
+            (
+                utils.get_readable_size_short(account.data_limit)
+                if (account.data_limit or 0) > 0
+                else captions.UNLIMITED
+            ),
+            (
+                captions.UNLIMITED
+                if not account.expired_at
+                else utils.get_jalali_date(account.expired_at.timestamp())
+            ),
+            captions.ENABLE if account.enable else captions.DISABLE,
+        ),
+        chat_id=chat_id,
+        photo=picture,
+    )
+
+
 @bot.callback_query_handler(
     func=lambda call: call.data.startswith("qrcode:"), is_subscribed_user=True
 )
@@ -937,28 +963,7 @@ def account_qrcode(call: types.CallbackQuery):
         return
 
     try:
-        # in memory only: the image holds the subscription link
-        picture = io.BytesIO()
-        qrcode.make(f"{config.SUBSCRIPTION_BASE_URL}/{account.uuid}").save(picture)
-        picture.seek(0)
-        bot.send_chat_action(call.from_user.id, "upload_document")
-        bot.send_photo(
-            caption=captions.ACCOUNT_LIST_ITEM.format(
-                (
-                    utils.get_readable_size_short(account.data_limit)
-                    if (account.data_limit or 0) > 0
-                    else captions.UNLIMITED
-                ),
-                (
-                    captions.UNLIMITED
-                    if not account.expired_at
-                    else utils.get_jalali_date(account.expired_at.timestamp())
-                ),
-                captions.ENABLE if account.enable else captions.DISABLE,
-            ),
-            chat_id=call.from_user.id,
-            photo=picture,
-        )
+        _send_qr(call.from_user.id, account)
     except Exception as error:
         # class name only: the text of an error can hold the link
         logger.error(f"QR failed: {type(error).__name__}")
@@ -968,6 +973,60 @@ def account_qrcode(call: types.CallbackQuery):
             logger.error(f"QR failed: {type(send_error).__name__}")
     finally:
         bot.answer_callback_query(callback_query_id=call.id)
+
+
+@bot.callback_query_handler(
+    func=lambda call: call.data.startswith("replace_link:"), is_subscribed_user=True
+)
+def replace_link_ask(call: types.CallbackQuery):
+    account = utils.get_own_account(call.from_user, call.data.split(":")[1])
+    if not account or not account.enable:
+        return _reserve_alert(call, messages.REPLACE_LINK_GONE)
+
+    bot.edit_message_text(
+        message_id=call.message.message_id,
+        chat_id=call.from_user.id,
+        text=messages.REPLACE_LINK_ASK,
+        reply_markup=BotUserKeyboard.replace_link_confirm(account.id, account.uuid[:8]),
+        parse_mode="html",
+    )
+    bot.answer_callback_query(callback_query_id=call.id)
+
+
+@bot.callback_query_handler(
+    func=lambda call: call.data.startswith("replace_link_ok:"),
+    is_subscribed_user=True,
+)
+def replace_link_confirm(call: types.CallbackQuery):
+    parts = call.data.split(":")
+    if len(parts) != 3 or not re.fullmatch(r"[0-9a-f]{8}", parts[2]):
+        return bot.answer_callback_query(callback_query_id=call.id)
+    # read again, owner and state checked again: the button may be old or forged
+    account = utils.get_own_account(call.from_user, parts[1])
+    if not account or not account.enable:
+        return _reserve_alert(call, messages.REPLACE_LINK_GONE)
+    try:
+        if not utils.replace_account_uuid(account.id, parts[2]):
+            return _reserve_alert(call, messages.REPLACE_LINK_GONE)
+        account = utils.get_own_account(call.from_user, account.id)
+    except Exception as error:
+        logger.error(f"Replace link failed: {type(error).__name__}")
+        return _reserve_alert(call, messages.REPLACE_LINK_FAILED)
+
+    try:
+        bot.edit_message_text(
+            message_id=call.message.message_id,
+            chat_id=call.from_user.id,
+            text=messages.REPLACE_LINK_DONE.format(
+                link=html.escape(f"{config.SUBSCRIPTION_BASE_URL}/{account.uuid}")
+            ),
+            parse_mode="html",
+        )
+        _send_qr(call.from_user.id, account)
+    except Exception as error:
+        # class name only: the text of an error can hold the link
+        logger.error(f"Replace link message failed: {type(error).__name__}")
+    bot.answer_callback_query(callback_query_id=call.id)
 
 
 def _time_left(account, now: datetime) -> str:

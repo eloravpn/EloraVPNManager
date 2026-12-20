@@ -1,5 +1,6 @@
 import datetime
 import logging
+from uuid import uuid4
 from enum import Enum
 from typing import List, Tuple, Optional
 
@@ -152,6 +153,33 @@ def update_account_user_title(db: Session, db_account: Account, title: str):
     db.refresh(db_account)
 
     return db_account
+
+
+def replace_account_uuid(
+    db: Session, account_id: int, uuid_prefix: str
+) -> Optional[str]:
+    """New link for an enabled account that still has the UUID the customer was shown.
+
+    One conditional update: a second tap finds the prefix gone and changes nothing.
+    Returns the new UUID, or None when nothing was replaced.
+    """
+    if len(uuid_prefix) < 8:
+        return None
+    new_uuid = str(uuid4())
+    changed = (
+        db.query(Account)
+        .filter(
+            Account.id == account_id,
+            Account.enable.is_(True),
+            Account.uuid.startswith(uuid_prefix, autoescape=True),
+        )
+        .update(
+            {Account.uuid: new_uuid, Account.modified_at: datetime.datetime.utcnow()},
+            synchronize_session=False,
+        )
+    )
+    db.commit()
+    return new_uuid if changed == 1 else None
 
 
 def get_accounts(
