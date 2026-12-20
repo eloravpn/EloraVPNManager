@@ -276,10 +276,10 @@ def process_pending_notifications():
                         )
                     except Exception as error:
                         # the user already got the message; never flip the row
-                        logging.error(error)
+                        logging.error(utils.safe_error_text(error))
 
             except Exception as error:
-                logging.error(error)
+                logging.error(utils.safe_error_text(error))
                 # the session may hold a half-done write; clear it before marking
                 db.rollback()
                 update_status(
