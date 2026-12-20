@@ -178,12 +178,20 @@ def process_paid_orders():
                     else:
                         logger.info(f"Create new account")
 
+                        # the free plan makes a test account (prefix = is_test); only new ones
+                        email = get_random_string(6)
+                        if (
+                            config.TEST_SERVICE_ID > 0
+                            and db_order.service_id == config.TEST_SERVICE_ID
+                        ):
+                            email = config.TEST_ACCOUNT_EMAIL_PREFIX + email
+
                         account = AccountCreate(
                             host_zone_id=db_host_zone.id,
                             user_id=db_order.user_id,
                             ip_limit=db_order.ip_limit,
                             data_limit=db_service.data_limit,
-                            email=get_random_string(6),
+                            email=email,
                             service_title=db_service.name,
                             enable=True,
                             expired_at=expired_at,
