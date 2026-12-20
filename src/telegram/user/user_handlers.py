@@ -1,6 +1,8 @@
 import html
+import io
 import threading
 import time
+from datetime import datetime
 
 import qrcode as qrcode
 from telebot import types, custom_filters
@@ -27,8 +29,6 @@ from src.telegram.user.keyboard import BotUserKeyboard
 from src.topup import flow, resume
 from src.topup.messages import support_link
 from src.users.models import User
-
-change_account_name_message_ids = {}
 
 # Set on a message once the membership filter has answered it, so the catch-all
 # below does not add a second reply.
@@ -341,9 +341,12 @@ def my_profile(message):
             referral_count=utils.get_user_referral_count(telegram_user=telegram_user),
             friend_bonus=friend_bonus,
             reward_points=reward_points,
+            reward_toman=f"{(reward_points or 0) * config.CLUB_SCORE_PRICE:,}",
+            friend_toman=f"{(friend_bonus or 0) * config.CLUB_SCORE_PRICE:,}",
             friend_when=messages.REWARD_WHEN[friend_pay_on],
             reward_when=messages.REWARD_WHEN[reward_pay_on],
         ),
+        reply_markup=BotUserKeyboard.history_button(),
         parse_mode="html",
     )
 
@@ -577,6 +580,16 @@ def recharge_service_1(call: types.CallbackQuery):
         return
     account_id = account.id
 
+    if account.is_test:  # as renew_with_code does: a free service is never renewed
+        bot.send_message(
+            call.from_user.id,
+            messages.RENEW_TEST_REFUSED,
+            reply_markup=BotUserKeyboard.buy_new_or_back(),
+            parse_mode="html",
+        )
+        bot.answer_callback_query(callback_query_id=call.id)
+        return
+
     if utils.get_reserved_order(account_id) is not None:
         bot.answer_callback_query(
             callback_query_id=call.id,
@@ -617,16 +630,24 @@ def recharge_service(call: types.CallbackQuery):
     user = utils.add_or_get_user(telegram_user=call.from_user)
 
     my_accounts = sorted(user.accounts, key=lambda x: x.modified_at, reverse=True)
+    # worked out once: no free service, and no paid reserve already
+    paid = [a for a in my_accounts if not a.is_test]
+    eligible = [a for a in paid if utils.get_reserved_order(a.id) is None]
 
     if not my_accounts:
         bot.reply_to(call.message, messages.NO_ACCOUNT_MESSAGE)
+    elif not eligible:
+        bot.send_message(
+            call.from_user.id,
+            messages.RENEW_ALL_RESERVED if paid else messages.RENEW_NOTHING,
+            reply_markup=BotUserKeyboard.buy_new_or_back(),
+            parse_mode="html",
+        )
     else:
         bot.reply_to(
             call.message,
             messages.SELECT_ACCOUNT_TO_RECHARGE_MESSAGE,
-            reply_markup=BotUserKeyboard.select_account_to_recharge(
-                accounts=my_accounts
-            ),
+            reply_markup=BotUserKeyboard.select_account_to_recharge(accounts=eligible),
             parse_mode="markdown",
         )
 
@@ -683,6 +704,10 @@ def buy_service_step_2(call: types.CallbackQuery):
     # any of them), and the free test one keeps the same limit as its own button.
     if not (service and service.enable):
         _service_disabled(call)
+        bot.answer_callback_query(callback_query_id=call.id)
+        return
+    if int(account_id) > 0 and utils.is_free_plan(int(service_id)):
+        bot.send_message(telegram_user.id, messages.TEST_PLAN_NOT_RENEWABLE)
         bot.answer_callback_query(callback_query_id=call.id)
         return
     if int(service_id) == config.TEST_SERVICE_ID and not (
@@ -832,44 +857,32 @@ def buy_service(call: types.CallbackQuery):
     bot.answer_callback_query(callback_query_id=call.id)
 
 
-@bot.message_handler(is_reply=True)
-def get_service_name(message: types.Message):
-    key = f"{message.reply_to_message.message_id}:{message.chat.id}"
-    if key in change_account_name_message_ids and utils.get_own_account(
-        message.from_user, change_account_name_message_ids[key]
-    ):
-        db_account = utils.update_account_user_title(
-            account_id=change_account_name_message_ids[key], title=message.text
-        )
-
-        bot.send_message(
-            message.chat.id,
-            messages.CHANGE_SERVICE_NAME_SUCCESS,
-            reply_markup=BotUserKeyboard.main_menu(),
-        )
-
-
 @bot.callback_query_handler(
     func=lambda call: call.data.startswith("change_service_name:"),
     is_subscribed_user=True,
 )
 def change_service_name(call: types.CallbackQuery):
-    account_id = call.data.split(":")[1]
-    if not utils.get_own_account(call.from_user, account_id):
+    account = utils.get_own_account(call.from_user, call.data.split(":")[1])
+    if not account:
         bot.answer_callback_query(callback_query_id=call.id)
         return
 
-    # a typed reply must not be taken as a discount code or a top-up amount
+    # the step is kept in the database (a restart keeps it), and it replaces any
+    # other open one: a typed name must not be taken as a code or an amount
     with utils.GetDB() as db:
         flow.clear(db, call.from_user.id, "customer")
+        flow.set_step(
+            db,
+            call.from_user.id,
+            "customer",
+            purchase.RENAME_STEP,
+            {"account_id": account.id},
+        )
 
-    message = bot.send_message(
+    bot.send_message(
         call.from_user.id,
         messages.PLEASE_ENTER_NEW_SERVICE_NAME,
         reply_markup=ForceReply(),
-    )
-    change_account_name_message_ids[f"{message.message_id}:{message.chat.id}"] = (
-        account_id
     )
     bot.answer_callback_query(callback_query_id=call.id)
 
@@ -883,32 +896,58 @@ def account_qrcode(call: types.CallbackQuery):
         bot.answer_callback_query(callback_query_id=call.id)
         return
 
-    file_name = f"./pyqrcode/{account.id}.png"
-
-    img = qrcode.make("{}/{}".format(config.SUBSCRIPTION_BASE_URL, account.uuid))
-    type(img)  # qrcode.image.pil.PilImage
-    img.save(file_name)
-
-    expired_at = (
-        captions.UNLIMITED
-        if not account.expired_at
-        else utils.get_jalali_date(account.expired_at.timestamp())
-    )
-
-    bot.send_chat_action(call.from_user.id, "upload_document")
-    bot.send_photo(
-        caption=captions.ACCOUNT_LIST_ITEM.format(
-            (
-                utils.get_readable_size_short(account.data_limit)
-                if account.data_limit > 0
-                else captions.UNLIMITED
+    try:
+        # in memory only: the image holds the subscription link
+        picture = io.BytesIO()
+        qrcode.make(f"{config.SUBSCRIPTION_BASE_URL}/{account.uuid}").save(picture)
+        picture.seek(0)
+        bot.send_chat_action(call.from_user.id, "upload_document")
+        bot.send_photo(
+            caption=captions.ACCOUNT_LIST_ITEM.format(
+                (
+                    utils.get_readable_size_short(account.data_limit)
+                    if (account.data_limit or 0) > 0
+                    else captions.UNLIMITED
+                ),
+                (
+                    captions.UNLIMITED
+                    if not account.expired_at
+                    else utils.get_jalali_date(account.expired_at.timestamp())
+                ),
+                captions.ENABLE if account.enable else captions.DISABLE,
             ),
-            expired_at,
-            captions.ENABLE if account.enable else captions.DISABLE,
-        ),
-        chat_id=call.from_user.id,
-        photo=open(file_name, "rb"),
-    )
+            chat_id=call.from_user.id,
+            photo=picture,
+        )
+    except Exception as error:
+        # class name only: the text of an error can hold the link
+        logger.error(f"QR failed: {type(error).__name__}")
+        try:
+            bot.send_message(call.from_user.id, messages.QR_FAILED)
+        except Exception as send_error:
+            logger.error(f"QR failed: {type(send_error).__name__}")
+    finally:
+        bot.answer_callback_query(callback_query_id=call.id)
+
+
+def _time_left(account, now: datetime) -> str:
+    if not account.enable:
+        return messages.TIME_DISABLED
+    if not account.expired_at:
+        return captions.UNLIMITED
+    left = account.expired_at - now
+    if left.total_seconds() <= 0:
+        return messages.TIME_ENDED
+    if left.days < 1:
+        return messages.LESS_THAN_DAY
+    return messages.DAYS_LEFT.format(days=left.days)
+
+
+def _volume_left(account) -> str:
+    if not account.data_limit:
+        return captions.UNLIMITED
+    left = max(0, account.data_limit - (account.used_traffic or 0))
+    return utils.get_readable_size_fa(left) if left else messages.VOLUME_FINISHED
 
 
 @bot.callback_query_handler(
@@ -922,48 +961,51 @@ def account_detail(call: types.CallbackQuery):
         bot.answer_callback_query(callback_query_id=call.id)
         return
 
-    used = utils.get_readable_size_fa(account.used_traffic)
-    usage = (
-        messages.USAGE.format(
-            used=used,
-            limit=utils.get_readable_size_fa(account.data_limit),
-            percent=round((account.used_traffic / account.data_limit) * 100, 2),
-        )
-        if account.data_limit > 0
-        else messages.USAGE_UNLIMITED.format(used=used)
-    )
-    expired_at = (
-        captions.UNLIMITED
-        if not account.expired_at
-        else utils.get_jalali_date(account.expired_at.timestamp())
-    )
-
-    db_order = utils.get_reserved_order(account.id)
-
-    reserved_service_detail = messages.NO_RESERVED_SERVICE
-    has_reserved_service = db_order is not None
-
-    if db_order is not None:
-        # the plain account label when the plan is gone or was never recorded
-        reserved_service_detail = html.escape(str(account.service_title or ""))
-        db_service = (
-            utils.get_service(service_id=db_order.service_id)
-            if (db_order.service_id or 0) > 0
-            else None
-        )
-        if db_service:
-            reserved_service_detail = messages.RESERVED_SERVICE_DETAIL.format(
-                name=html.escape(db_service.name),
-                duration=db_order.duration,
-                traffic=(
-                    utils.get_readable_size_fa(db_order.data_limit)
-                    if db_order.data_limit
-                    else captions.UNLIMITED
-                ),
-                date=utils.get_jalali_date(db_order.created_at.timestamp()),
-            )
-
+    toast = None  # every tap is answered, with a short note when nothing changed
     try:
+        now = datetime.now()  # the clock expired_at is written with
+        used_traffic = account.used_traffic or 0
+        used = utils.get_readable_size_fa(used_traffic)
+        usage = (
+            messages.USAGE.format(
+                used=used,
+                limit=utils.get_readable_size_fa(account.data_limit),
+                percent=round((used_traffic / account.data_limit) * 100, 2),
+            )
+            if (account.data_limit or 0) > 0
+            else messages.USAGE_UNLIMITED.format(used=used)
+        )
+        expired_at = (
+            captions.UNLIMITED
+            if not account.expired_at
+            else utils.get_jalali_date(account.expired_at.timestamp())
+        )
+
+        db_order = utils.get_reserved_order(account.id)
+
+        reserved_service_detail = messages.NO_RESERVED_SERVICE
+        has_reserved_service = db_order is not None
+
+        if db_order is not None:
+            # the plain account label when the plan is gone or was never recorded
+            reserved_service_detail = html.escape(str(account.service_title or ""))
+            db_service = (
+                utils.get_service(service_id=db_order.service_id)
+                if (db_order.service_id or 0) > 0
+                else None
+            )
+            if db_service:
+                reserved_service_detail = messages.RESERVED_SERVICE_DETAIL.format(
+                    name=html.escape(db_service.name or ""),
+                    duration=db_order.duration,
+                    traffic=(
+                        utils.get_readable_size_fa(db_order.data_limit)
+                        if db_order.data_limit
+                        else captions.UNLIMITED
+                    ),
+                    date=utils.get_jalali_date(db_order.created_at.timestamp()),
+                )
+
         bot.edit_message_text(
             message_id=call.message.message_id,
             text=messages.MY_ACCOUNT_MESSAGE.format(
@@ -973,8 +1015,18 @@ def account_detail(call: types.CallbackQuery):
                 service_title=html.escape(account.service_title or captions.NO_NAME),
                 reserve=reserved_service_detail,
                 expired_at=expired_at,
+                remaining_time_label=messages.REMAINING_TIME_LABEL,
+                remaining_time=_time_left(account, now),
                 usage=usage,
+                remaining_volume_label=messages.REMAINING_VOLUME_LABEL,
+                remaining_volume=_volume_left(account),
+                devices_label=messages.DEVICES_LABEL,
+                devices=account.ip_limit or captions.UNLIMITED,
                 link=f"{config.SUBSCRIPTION_BASE_URL}/{account.uuid}",
+                shown_label=messages.SHOWN_LABEL,
+                shown_at=utils.get_jalali_datetime(now.timestamp()),
+                update_every_label=messages.UPDATE_EVERY_LABEL,
+                minutes=max(1, round(config.SYNC_ACCOUNTS_TRAFFIC_INTERVAL / 60)),
             ),
             chat_id=telegram_user.id,
             reply_markup=BotUserKeyboard.my_account(
@@ -983,8 +1035,16 @@ def account_detail(call: types.CallbackQuery):
             parse_mode="html",
         )
     except ApiTelegramException as error:
-        logger.warn(error)
-    bot.answer_callback_query(callback_query_id=call.id)
+        if "message is not modified" in str(error):
+            toast = messages.REFRESH_NOT_CHANGED
+        else:
+            logger.warning(_safe_error_text(error))
+            toast = messages.REFRESH_FAILED
+    except Exception as error:
+        logger.error(_safe_error_text(error))
+        toast = messages.REFRESH_FAILED
+    finally:
+        bot.answer_callback_query(callback_query_id=call.id, text=toast)
 
 
 @bot.callback_query_handler(

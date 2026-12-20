@@ -34,6 +34,8 @@ from tests.topup_db import make_engine
 HANDLERS = [
     "src.telegram.topup.handlers",
     "src.telegram.user.discount_handlers",
+    "src.telegram.user.history_handlers",
+    "src.telegram.user.rename_handlers",
     "src.telegram.user.user_handlers",
 ]
 CHAT = 111
@@ -57,6 +59,8 @@ class BotCase(unittest.TestCase):
         self.bot = TeleBot("1:test", threaded=False)
         for name in (
             "send_message",
+            "send_photo",
+            "send_chat_action",
             "edit_message_text",
             "delete_message",
             "answer_callback_query",
@@ -76,7 +80,7 @@ class BotCase(unittest.TestCase):
                 sys.modules.pop(name, None)
                 mods.append(importlib.import_module(name))
                 sys.modules.pop(name)
-        self.topup, self.discount, self.user = mods
+        self.topup, self.discount, self.history, self.rename, self.user = mods
 
         scope = lambda: contextlib.nullcontext(self.db)  # noqa: E731
         for target, attr, value in (
@@ -332,12 +336,9 @@ class MenuTrapTest(BotCase):
                     utils, "get_own_account", return_value=SimpleNamespace(id=3)
                 ), patch.object(utils, "update_account_user_title") as rename:
                     self.press("change_service_name:3")
-                    self.assertIsNone(self.step())
-                    self.send(
-                        "12345",
-                        reply_to_message={**self._message(), "message_id": 50},
-                    )
-                rename.assert_called_once_with(account_id="3", title="12345")
+                    self.assertEqual(self.step(), "RENAME_SERVICE")
+                    self.send("12345")
+                rename.assert_called_once_with(account_id=3, title="12345")
                 self.assertIsNone(self.step())
                 self.assertEqual(self.payments(), [])
                 self.assertNotIn(

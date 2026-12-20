@@ -82,7 +82,31 @@ class BotUserKeyboard:
         return keyboard
 
     @staticmethod
+    def history_button():
+        keyboard = types.InlineKeyboardMarkup()
+        keyboard.add(
+            types.InlineKeyboardButton(
+                text=captions.HISTORY, callback_data="history:tx"
+            )
+        )
+        return keyboard
+
+    @staticmethod
+    def buy_new_or_back():
+        keyboard = types.InlineKeyboardMarkup(row_width=1)
+        keyboard.add(
+            types.InlineKeyboardButton(
+                text=discount_messages.BTN_BUY, callback_data="buy_service:"
+            ),
+            types.InlineKeyboardButton(
+                text=captions.RETURN, callback_data="buy_or_recharge_service:"
+            ),
+        )
+        return keyboard
+
+    @staticmethod
     def select_account_to_recharge(accounts):
+        """`accounts` are the ones that can be renewed: the caller has already checked."""
         keyboard = types.InlineKeyboardMarkup()
 
         keyboard.add(
@@ -93,10 +117,6 @@ class BotUserKeyboard:
         )
 
         for account in accounts:
-
-            if utils.get_reserved_order(account.id) is not None:
-                continue
-
             service_name = utils.service_detail(account)
             keyboard.add(
                 types.InlineKeyboardButton(
