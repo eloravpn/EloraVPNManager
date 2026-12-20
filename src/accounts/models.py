@@ -27,9 +27,6 @@ class Account(Base):
     host_zone = relationship("HostZone", back_populates="accounts")
 
     user = relationship("User", back_populates="accounts")
-    used_traffic_history = relationship(
-        "AccountUsedTraffic", back_populates="account", cascade="all, delete-orphan"
-    )
     notification = relationship(
         "Notification", back_populates="account", cascade="all, delete-orphan"
     )
@@ -87,12 +84,16 @@ class Account(Base):
 
 
 class AccountUsedTraffic(Base):
+    """Usage log behind the traffic charts. It outlives resets, renewals and the
+    account itself, so account_id and host_zone_id are plain numbers, not FKs."""
+
     __tablename__ = "account_used_traffic"
 
     id = Column(Integer, primary_key=True, index=True)
-    account_id = Column(Integer, ForeignKey("account.id"))
-    account = relationship("Account", back_populates="used_traffic_history")
+    account_id = Column(Integer, index=True)
+    # the account's zone when the traffic was recorded; a renewal may move it
+    host_zone_id = Column(Integer, nullable=True)
     download = Column(BigInteger, default=0)
     upload = Column(BigInteger, default=0)
 
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)

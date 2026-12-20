@@ -690,7 +690,8 @@ main() {
     create_service
     log "Enabling and starting service..."
     systemctl enable "$SERVICE_NAME" || error "Failed to enable service"
-    systemctl start "$SERVICE_NAME" || warning "Failed to start service"
+    # restart, not start: on an update the old version is still running
+    systemctl restart "$SERVICE_NAME" || warning "Failed to start service"
 
     # Final status check
     if systemctl is-active --quiet "$SERVICE_NAME"; then
