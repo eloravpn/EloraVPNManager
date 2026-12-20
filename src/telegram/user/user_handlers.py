@@ -1,6 +1,5 @@
 import html
 import io
-import re
 import threading
 import time
 import traceback
@@ -108,8 +107,9 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
     @staticmethod
     def refuse_banned(message) -> bool:
         """The note, once, and nothing else runs. Support still works."""
-        if isinstance(message, types.Message) and re.search(
-            f"{captions.SUPPORT}|{captions.OLD_SUPPORT}", message.text or ""
+        if isinstance(message, types.Message) and (message.text or "").strip() in (
+            captions.SUPPORT,
+            captions.OLD_SUPPORT,
         ):
             return True
         if not getattr(message, GATE_REPLIED, False):
