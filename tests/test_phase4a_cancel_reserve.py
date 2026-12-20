@@ -2,7 +2,7 @@
 details, and the money comes back once, with one message."""
 
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from src.commerce import service as commerce_service
@@ -24,6 +24,7 @@ class CancelReserveBotTest(ScreensCase):
         self.addCleanup(patcher.stop)
 
     def reserve(self, account, user_id=1, total=100000, discount=20000):
+        account.modified_at = datetime.utcnow() - timedelta(hours=1)
         order = Order(
             user_id=user_id,
             account_id=account.id,
@@ -106,6 +107,15 @@ class CancelReserveBotTest(ScreensCase):
         self.assertEqual(self.notice.call_count, 1)  # the balance notice
         self.bot.send_message.assert_not_called()  # the question is edited, not repeated
         self.assertIn("80,000", self.bot.edit_message_text.call_args.kwargs["text"])
+
+    def test_a_service_the_job_just_turned_on_refunds_nothing(self):
+        account = self.account()
+        order = self.reserve(account)
+        account.modified_at = datetime.utcnow()
+        self.db.commit()
+        self.press(f"cancel_reserve_ok:{account.id}:{order.id}")
+        self.assertEqual(self.status(order), OrderStatus.paid)
+        self.assertEqual(self.balance(), 0)
 
     def test_a_second_tap_refunds_nothing_and_sends_nothing(self):
         account = self.account()

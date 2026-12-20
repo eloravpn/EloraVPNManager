@@ -615,7 +615,11 @@ def cancel_own_reserve(
         or reserve.id != db_order.id
     ):
         raise ReserveNotFoundError()
-    if not db_account.enable:
+    # the order job turns the service on first and completes the order right after
+    just_changed = datetime.datetime.utcnow() - datetime.timedelta(minutes=1)
+    if not db_account.enable or (
+        db_account.modified_at and db_account.modified_at > just_changed
+    ):
         raise ReserveStartingError()
 
     refund = get_order_refund(db, db_order)
