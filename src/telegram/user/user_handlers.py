@@ -2,6 +2,7 @@ import html
 import io
 import threading
 import time
+import traceback
 from datetime import datetime
 
 import qrcode as qrcode
@@ -92,7 +93,7 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
                 else:
                     return True
         except Exception as error:
-            logger.error(_safe_error_text(error))
+            logger.error(utils.safe_error_text(error))
             IsSubscribedUser.report_failure(message, error)
 
         return False
@@ -105,7 +106,7 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
         try:
             bot.send_message(message.from_user.id, messages.TRY_AGAIN_LATER)
         except Exception as send_error:
-            logger.error(send_error)
+            logger.error(utils.safe_error_text(send_error))
         with _channel_alert_lock:
             now = time.monotonic()
             if (
@@ -117,11 +118,11 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
         try:
             utils.send_message_to_admin(
                 messages.CHANNEL_CHECK_ADMIN_ALERT.format(
-                    error=html.escape(_safe_error_text(error))
+                    error=html.escape(utils.safe_error_text(error))
                 )
             )
         except Exception as alert_error:
-            logger.error(alert_error)
+            logger.error(utils.safe_error_text(alert_error))
 
     @staticmethod
     def save_code_from(update) -> None:
@@ -162,16 +163,6 @@ def _buy_button():
     return keyboard
 
 
-def _safe_error_text(error: Exception) -> str:
-    """Class name, plus Telegram's own description for its API errors. Never str(error)
-    otherwise: a connection error carries the request URL, which contains the bot token.
-    """
-    text = type(error).__name__
-    if isinstance(error, ApiTelegramException):
-        text += f": {str(error.description)[:200]}"
-    return text
-
-
 def _delete_old_message(call: types.CallbackQuery) -> None:
     """Telegram refuses to delete old messages: the new one must still be sent."""
     try:
@@ -197,7 +188,7 @@ def _purchase_failed(call: types.CallbackQuery) -> None:
             parse_mode="html",
         )
     except Exception as error:
-        logger.error(error)
+        logger.error(utils.safe_error_text(error))
         bot.send_message(
             call.from_user.id, messages.PURCHASE_UNKNOWN_ERROR, parse_mode="html"
         )
@@ -834,9 +825,13 @@ def buy_service_step_2(call: types.CallbackQuery):
             reply_markup=BotUserKeyboard.buy_new_or_back(),
             parse_mode="html",
         )
-    except Exception:
+    except Exception as error:
         # may come after the debit: the button stays used, and the customer is told to check
-        logger.exception(f"Purchase failed for user {telegram_user.id}")
+        # format_tb has the code lines only, not the error text
+        logger.error(
+            f"Purchase failed for user {telegram_user.id}: {utils.safe_error_text(error)}\n"
+            + "".join(traceback.format_tb(error.__traceback__))
+        )
         _purchase_failed(call)
 
     bot.answer_callback_query(callback_query_id=call.id)
@@ -878,6 +873,10 @@ def change_service_name(call: types.CallbackQuery):
     # the step is kept in the database (a restart keeps it), and it replaces any
     # other open one: a typed name must not be taken as a code or an amount
     with utils.GetDB() as db:
+        if purchase.receipt_awaited(db, call.from_user.id):
+            bot.send_message(call.from_user.id, messages.RECEIPT_FIRST)
+            bot.answer_callback_query(callback_query_id=call.id)
+            return
         flow.clear(db, call.from_user.id, "customer")
         flow.set_step(
             db,
@@ -1046,10 +1045,10 @@ def account_detail(call: types.CallbackQuery):
         if "message is not modified" in str(error):
             toast = messages.REFRESH_NOT_CHANGED
         else:
-            logger.warning(_safe_error_text(error))
+            logger.warning(utils.safe_error_text(error))
             toast = messages.REFRESH_FAILED
     except Exception as error:
-        logger.error(_safe_error_text(error))
+        logger.error(utils.safe_error_text(error))
         toast = messages.REFRESH_FAILED
     finally:
         bot.answer_callback_query(callback_query_id=call.id, text=toast)

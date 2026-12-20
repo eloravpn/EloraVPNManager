@@ -22,7 +22,7 @@ from src.telegram import utils
 from src.telegram.user import captions, discount_messages as dm
 from src.telegram.user import messages
 from src.telegram.user.keyboard import BotUserKeyboard
-from src.topup import resume
+from src.topup import flow, resume
 
 STEP = "ENTER_DISCOUNT_CODE"
 RENAME_STEP = "RENAME_SERVICE"
@@ -44,6 +44,12 @@ MENU_CAPTIONS = {
 }
 PAGE_MAX = 3500  # Telegram refuses more than 4096
 _LINK = re.compile(r"^/start c_(\S+)$")
+
+
+def receipt_awaited(db, chat_id: int) -> bool:
+    """The money may already be sent, so no other step may replace this one."""
+    row = flow.get_step(db, chat_id, "customer")
+    return row is not None and row.step == "UPLOAD_RECEIPT"
 
 
 def code_from_start(text: Optional[str]) -> Optional[str]:

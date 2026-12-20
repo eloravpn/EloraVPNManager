@@ -47,6 +47,16 @@ from src.users.schemas import UserCreate, UserResponse
 # from src.users.service import create_user, get_user_by_telegram_chat_id
 
 
+def safe_error_text(error: Exception) -> str:
+    """Class name, plus Telegram's own description for its API errors. Never str(error)
+    otherwise: a connection error carries the request URL, which contains the bot token.
+    """
+    text = type(error).__name__
+    if isinstance(error, ApiTelegramException):
+        text += f": {str(error.description)[:200]}"
+    return text
+
+
 def send_message_to_admin(
     message: str, parse_mode="html", keyboard=None, disable_notification: bot = False
 ):
@@ -91,7 +101,7 @@ SEND_FAILED = "failed"
 
 def _send_result(error: Exception) -> str:
     """Map a Telegram send error to a delivery result for the job."""
-    logger.error(error)
+    logger.error(safe_error_text(error))
     if isinstance(error, ApiException):
         # a gateway error page is not JSON, so it carries only the HTTP status
         code = getattr(error, "error_code", None) or getattr(
@@ -296,7 +306,7 @@ def check_channel(channel: str, chat_id: int) -> Optional[bool]:
             return bool(member.is_member)
         return member.status in ("member", "administrator", "creator")
     except Exception as error:
-        logger.error(error)
+        logger.error(safe_error_text(error))
         return None
 
 
