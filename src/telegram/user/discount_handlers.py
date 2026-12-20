@@ -9,7 +9,7 @@ from src.discount import service as discount_service
 from src.logger import logger
 from src.telegram import bot, utils
 from src.telegram.user import discount_messages as dm
-from src.telegram.user import purchase
+from src.telegram.user import messages, purchase
 from src.topup import flow
 
 
@@ -52,6 +52,9 @@ def enter_code(call: types.CallbackQuery):
         if found:
             service, account_id = found
             with utils.GetDB() as db:
+                if purchase.receipt_awaited(db, call.from_user.id):
+                    bot.send_message(call.from_user.id, messages.RECEIPT_FIRST)
+                    return
                 # a half-finished top-up or name change must not take the code
                 flow.clear(db, call.from_user.id, "customer")
                 flow.set_step(

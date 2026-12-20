@@ -873,6 +873,10 @@ def change_service_name(call: types.CallbackQuery):
     # the step is kept in the database (a restart keeps it), and it replaces any
     # other open one: a typed name must not be taken as a code or an amount
     with utils.GetDB() as db:
+        if purchase.receipt_awaited(db, call.from_user.id):
+            bot.send_message(call.from_user.id, messages.RECEIPT_FIRST)
+            bot.answer_callback_query(callback_query_id=call.id)
+            return
         flow.clear(db, call.from_user.id, "customer")
         flow.set_step(
             db,

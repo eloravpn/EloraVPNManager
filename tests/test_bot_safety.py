@@ -10,7 +10,8 @@ import requests
 from src.jobs import notification_jobs
 from src.notification.schemas import NotificationStatus
 from src.telegram import utils
-from src.telegram.user import messages
+from src.telegram.user import messages, purchase
+from src.topup import flow
 from src.users.models import User
 from tests import test_notification_sending
 from tests.test_phase1_bot_conversation import CHAT, BotCase, api_error
@@ -116,6 +117,66 @@ class JobErrorLogTest(unittest.TestCase):
     def test_failed_customer_send(self):
         self.send_text.side_effect = connection_error()
         self.run_job(NotificationStatus.failed)
+
+
+class ReceiptStepTest(BotCase):
+    """A name or a code asked for while the receipt is awaited must not close that step."""
+
+    BUTTONS = {
+        "change_service_name:1": purchase.RENAME_STEP,
+        "dc:enter:8:0": purchase.STEP,
+    }
+
+    def setUp(self):
+        super().setUp()
+        service = SimpleNamespace(id=8, enable=True, price=100)
+        for name, value in (
+            ("get_own_account", SimpleNamespace(id=1)),
+            ("get_service", service),
+        ):
+            patcher = patch.object(utils, name, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_open_receipt_step_is_kept_and_the_receipt_still_works(self):
+        for button in self.BUTTONS:
+            with self.subTest(button=button):
+                for payment in self.payments():
+                    self.db.delete(payment)
+                self.db.commit()
+                self.bot.send_message.reset_mock()
+                self.bot.answer_callback_query.reset_mock()
+                self.start_step("UPLOAD_RECEIPT")
+                self.press(button)
+                self.assertEqual(self.texts(), [messages.RECEIPT_FIRST])
+                self.bot.answer_callback_query.assert_called_once()
+                self.assertEqual(self.step(), "UPLOAD_RECEIPT")
+                self.send_photo()
+                (payment,) = self.payments()
+                self.assertEqual(
+                    (payment.payment_account_id, payment.submitted_amount), (5, 600_000)
+                )
+
+    def test_after_cancel_the_buttons_work_again(self):
+        for button, step in self.BUTTONS.items():
+            with self.subTest(button=button):
+                self.start_step("UPLOAD_RECEIPT")
+                self.send("انصراف")
+                self.press(button)
+                self.assertEqual(self.step(), step)
+
+    def test_other_and_expired_steps_are_still_replaced(self):
+        for button, step in self.BUTTONS.items():
+            with self.subTest(button=button):
+                self.start_step("ENTER_AMOUNT")
+                self.press(button)
+                self.assertEqual(self.step(), step)
+                self.start_step("UPLOAD_RECEIPT")
+                row = flow.get_step(self.db, CHAT, "customer")
+                row.expires_at = datetime(2020, 1, 1)
+                self.db.commit()
+                self.press(button)
+                self.assertEqual(self.step(), step)
 
 
 if __name__ == "__main__":

@@ -328,7 +328,7 @@ class MenuTrapTest(BotCase):
         self.assertIsNone(self.step())
 
     def test_rename_closes_an_open_topup_step_so_digits_are_a_name(self):
-        for step in ("ENTER_AMOUNT", "UPLOAD_RECEIPT"):
+        for step in ("CHOOSE_DEST", "ENTER_AMOUNT"):
             with self.subTest(step=step):
                 self.bot.send_message.reset_mock()
                 self.start_step(step)
