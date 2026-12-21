@@ -96,7 +96,7 @@ class BotCase(unittest.TestCase):
                 utils,
                 "add_or_get_user",
                 lambda **kw: SimpleNamespace(
-                    id=1, accounts=[], force_join_channel=True, balance_readable=0
+                    id=1, accounts=[], force_join_channel=True, balance_readable=0, banned=False
                 ),
             ),
             (utils, "get_available_payment_accounts", lambda user_id: []),

@@ -5,7 +5,7 @@ from telebot import types  # noqa
 from src import config
 from src.accounts.models import Account
 from src.telegram import utils
-from src.telegram.user import captions, discount_messages
+from src.telegram.user import captions, discount_messages, messages
 
 
 class BotUserKeyboard:
@@ -202,6 +202,22 @@ class BotUserKeyboard:
                 )
             )
 
+        if has_reserved_service:
+            keyboard.add(
+                types.InlineKeyboardButton(
+                    text=messages.BTN_CANCEL_RESERVE,
+                    callback_data=f"cancel_reserve:{account.id}",
+                )
+            )
+
+        if account.enable:
+            keyboard.add(
+                types.InlineKeyboardButton(
+                    text=messages.BTN_REPLACE_LINK,
+                    callback_data=f"replace_link:{account.id}",
+                )
+            )
+
         keyboard.add(
             types.InlineKeyboardButton(
                 text="✏️ تغییر نام سرویس",
@@ -212,6 +228,36 @@ class BotUserKeyboard:
             ),
         )
 
+        return keyboard
+
+    @staticmethod
+    def replace_link_confirm(account_id: int, uuid_prefix: str):
+        # the first characters of the link shown: a second tap finds them changed
+        keyboard = types.InlineKeyboardMarkup(row_width=1)
+        keyboard.add(
+            types.InlineKeyboardButton(
+                text=messages.BTN_REPLACE_LINK_YES,
+                callback_data=f"replace_link_ok:{account_id}:{uuid_prefix}",
+            ),
+            types.InlineKeyboardButton(
+                text=captions.RETURN, callback_data=f"account_detail:{account_id}"
+            ),
+        )
+        return keyboard
+
+    @staticmethod
+    def cancel_reserve_confirm(account_id: int, order_id: int):
+        # both ids are checked again at the confirmation; 64 bytes is the limit
+        keyboard = types.InlineKeyboardMarkup(row_width=1)
+        keyboard.add(
+            types.InlineKeyboardButton(
+                text=messages.BTN_CANCEL_RESERVE_YES,
+                callback_data=f"cancel_reserve_ok:{account_id}:{order_id}",
+            ),
+            types.InlineKeyboardButton(
+                text=captions.RETURN, callback_data=f"account_detail:{account_id}"
+            ),
+        )
         return keyboard
 
     @staticmethod

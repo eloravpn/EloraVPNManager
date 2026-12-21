@@ -50,7 +50,11 @@ class ScreensCase(BotCase):
     def _user(self, **kw):
         accounts = self.db.query(Account).filter(Account.user_id == 1).all()
         return SimpleNamespace(
-            id=1, accounts=accounts, force_join_channel=True, balance_readable=0
+            id=1,
+            accounts=accounts,
+            force_join_channel=True,
+            balance_readable=0,
+            banned=False,
         )
 
     def account(self, user_id=1, **fields):

@@ -1,5 +1,6 @@
 import html
 import io
+import re
 import threading
 import time
 import traceback
@@ -23,6 +24,9 @@ from src.commerce.exc import (
     AccountOwnershipError,
     PriceChangedError,
     ReserveAlreadyExistsError,
+    ReserveNotFoundError,
+    ReserveStartingError,
+    UserBannedError,
 )
 from src.telegram import bot, utils
 from src.telegram.user import captions, discount_messages, messages, purchase
@@ -65,6 +69,9 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
                 telegram_user=telegram_user, referral_user=referral_user
             )
 
+            if user.banned:
+                return IsSubscribedUser.refuse_banned(message)
+
             # Saved before the membership check: a link opened by someone who has
             # not joined yet must not lose the code. Silent, and never fatal.
             try:
@@ -96,6 +103,23 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
             logger.error(utils.safe_error_text(error))
             IsSubscribedUser.report_failure(message, error)
 
+        return False
+
+    @staticmethod
+    def refuse_banned(message) -> bool:
+        """The note, once, and nothing else runs. Support still works."""
+        if isinstance(message, types.Message) and (message.text or "").strip() in (
+            captions.SUPPORT,
+            captions.OLD_SUPPORT,
+        ):
+            return True
+        if not getattr(message, GATE_REPLIED, False):
+            setattr(message, GATE_REPLIED, True)
+            if isinstance(message, types.CallbackQuery):
+                bot.answer_callback_query(message.id)  # the button stops loading
+            bot.send_message(
+                message.from_user.id, messages.banned_note(), parse_mode="html"
+            )
         return False
 
     @staticmethod
@@ -437,6 +461,9 @@ def get_test_service(message):
             account_id=0,
             service_id=config.TEST_SERVICE_ID,
         )
+    except UserBannedError:
+        bot.reply_to(message, messages.banned_note(), parse_mode="html")
+        return
     except Exception as error:
         logger.error(error)
         bot.reply_to(message, messages.GET_TEST_SERVICE_FAILED)
@@ -757,6 +784,13 @@ def buy_service_step_2(call: types.CallbackQuery):
             text=messages.NEW_ORDER_MAX_OPEN_ORDERS.format(total="1"),
             parse_mode="html",
         )
+    except UserBannedError:
+        bot.edit_message_text(
+            message_id=call.message.message_id,
+            chat_id=call.message.chat.id,
+            text=messages.banned_note(),
+            parse_mode="html",
+        )
     except AccountOwnershipError:
         # Only a forged or outdated button can name someone else's account.
         logger.warning(
@@ -894,6 +928,31 @@ def change_service_name(call: types.CallbackQuery):
     bot.answer_callback_query(callback_query_id=call.id)
 
 
+def _send_qr(chat_id, account) -> None:
+    # in memory only: the image holds the subscription link
+    picture = io.BytesIO()
+    qrcode.make(f"{config.SUBSCRIPTION_BASE_URL}/{account.uuid}").save(picture)
+    picture.seek(0)
+    bot.send_chat_action(chat_id, "upload_document")
+    bot.send_photo(
+        caption=captions.ACCOUNT_LIST_ITEM.format(
+            (
+                utils.get_readable_size_short(account.data_limit)
+                if (account.data_limit or 0) > 0
+                else captions.UNLIMITED
+            ),
+            (
+                captions.UNLIMITED
+                if not account.expired_at
+                else utils.get_jalali_date(account.expired_at.timestamp())
+            ),
+            captions.ENABLE if account.enable else captions.DISABLE,
+        ),
+        chat_id=chat_id,
+        photo=picture,
+    )
+
+
 @bot.callback_query_handler(
     func=lambda call: call.data.startswith("qrcode:"), is_subscribed_user=True
 )
@@ -904,28 +963,7 @@ def account_qrcode(call: types.CallbackQuery):
         return
 
     try:
-        # in memory only: the image holds the subscription link
-        picture = io.BytesIO()
-        qrcode.make(f"{config.SUBSCRIPTION_BASE_URL}/{account.uuid}").save(picture)
-        picture.seek(0)
-        bot.send_chat_action(call.from_user.id, "upload_document")
-        bot.send_photo(
-            caption=captions.ACCOUNT_LIST_ITEM.format(
-                (
-                    utils.get_readable_size_short(account.data_limit)
-                    if (account.data_limit or 0) > 0
-                    else captions.UNLIMITED
-                ),
-                (
-                    captions.UNLIMITED
-                    if not account.expired_at
-                    else utils.get_jalali_date(account.expired_at.timestamp())
-                ),
-                captions.ENABLE if account.enable else captions.DISABLE,
-            ),
-            chat_id=call.from_user.id,
-            photo=picture,
-        )
+        _send_qr(call.from_user.id, account)
     except Exception as error:
         # class name only: the text of an error can hold the link
         logger.error(f"QR failed: {type(error).__name__}")
@@ -935,6 +973,60 @@ def account_qrcode(call: types.CallbackQuery):
             logger.error(f"QR failed: {type(send_error).__name__}")
     finally:
         bot.answer_callback_query(callback_query_id=call.id)
+
+
+@bot.callback_query_handler(
+    func=lambda call: call.data.startswith("replace_link:"), is_subscribed_user=True
+)
+def replace_link_ask(call: types.CallbackQuery):
+    account = utils.get_own_account(call.from_user, call.data.split(":")[1])
+    if not account or not account.enable:
+        return _reserve_alert(call, messages.REPLACE_LINK_GONE)
+
+    bot.edit_message_text(
+        message_id=call.message.message_id,
+        chat_id=call.from_user.id,
+        text=messages.REPLACE_LINK_ASK,
+        reply_markup=BotUserKeyboard.replace_link_confirm(account.id, account.uuid[:8]),
+        parse_mode="html",
+    )
+    bot.answer_callback_query(callback_query_id=call.id)
+
+
+@bot.callback_query_handler(
+    func=lambda call: call.data.startswith("replace_link_ok:"),
+    is_subscribed_user=True,
+)
+def replace_link_confirm(call: types.CallbackQuery):
+    parts = call.data.split(":")
+    if len(parts) != 3 or not re.fullmatch(r"[0-9a-f]{8}", parts[2]):
+        return bot.answer_callback_query(callback_query_id=call.id)
+    # read again, owner and state checked again: the button may be old or forged
+    account = utils.get_own_account(call.from_user, parts[1])
+    if not account or not account.enable:
+        return _reserve_alert(call, messages.REPLACE_LINK_GONE)
+    try:
+        if not utils.replace_account_uuid(account.id, parts[2]):
+            return _reserve_alert(call, messages.REPLACE_LINK_GONE)
+        account = utils.get_own_account(call.from_user, account.id)
+    except Exception as error:
+        logger.error(f"Replace link failed: {type(error).__name__}")
+        return _reserve_alert(call, messages.REPLACE_LINK_FAILED)
+
+    try:
+        bot.edit_message_text(
+            message_id=call.message.message_id,
+            chat_id=call.from_user.id,
+            text=messages.REPLACE_LINK_DONE.format(
+                link=html.escape(f"{config.SUBSCRIPTION_BASE_URL}/{account.uuid}")
+            ),
+            parse_mode="html",
+        )
+        _send_qr(call.from_user.id, account)
+    except Exception as error:
+        # class name only: the text of an error can hold the link
+        logger.error(f"Replace link message failed: {type(error).__name__}")
+    bot.answer_callback_query(callback_query_id=call.id)
 
 
 def _time_left(account, now: datetime) -> str:
@@ -1052,6 +1144,75 @@ def account_detail(call: types.CallbackQuery):
         toast = messages.REFRESH_FAILED
     finally:
         bot.answer_callback_query(callback_query_id=call.id, text=toast)
+
+
+def _reserve_alert(call: types.CallbackQuery, text: str) -> None:
+    # a toast: nothing is sent or edited, so a second tap adds no message
+    bot.answer_callback_query(callback_query_id=call.id, text=text, show_alert=True)
+
+
+@bot.callback_query_handler(
+    func=lambda call: call.data.startswith("cancel_reserve:"), is_subscribed_user=True
+)
+def cancel_reserve_ask(call: types.CallbackQuery):
+    account = utils.get_own_account(call.from_user, call.data.split(":")[1])
+    order = utils.get_reserved_order(account.id) if account else None
+    if order is None:
+        return _reserve_alert(call, messages.CANCEL_RESERVE_GONE)
+    if not account.enable:
+        return _reserve_alert(call, messages.CANCEL_RESERVE_STARTING)
+
+    service = utils.get_service(order.service_id) if order.service_id else None
+    bot.edit_message_text(
+        message_id=call.message.message_id,
+        chat_id=call.from_user.id,
+        text=messages.CANCEL_RESERVE_ASK.format(
+            plan=html.escape(
+                (service.name if service else None)
+                or account.service_title
+                or captions.NO_NAME
+            ),
+            amount=f"{utils.get_reserve_refund(order):,}",
+        ),
+        reply_markup=BotUserKeyboard.cancel_reserve_confirm(account.id, order.id),
+        parse_mode="html",
+    )
+    bot.answer_callback_query(callback_query_id=call.id)
+
+
+@bot.callback_query_handler(
+    func=lambda call: call.data.startswith("cancel_reserve_ok:"),
+    is_subscribed_user=True,
+)
+def cancel_reserve_confirm(call: types.CallbackQuery):
+    ids = _button_ids(call.data)
+    if ids is None:
+        return bot.answer_callback_query(callback_query_id=call.id)
+    try:
+        refund = utils.cancel_own_reserve(call.from_user, *ids)
+    except ReserveStartingError:
+        return _reserve_alert(call, messages.CANCEL_RESERVE_STARTING)
+    except ReserveNotFoundError:
+        return _reserve_alert(call, messages.CANCEL_RESERVE_GONE)
+    except Exception as error:
+        logger.error(f"Cancel reserve failed: {utils.safe_error_text(error)}")
+        return _reserve_alert(call, messages.CANCEL_RESERVE_FAILED)
+
+    # the balance notification is the one new message; this only edits the question
+    try:
+        bot.edit_message_text(
+            message_id=call.message.message_id,
+            chat_id=call.from_user.id,
+            text=(
+                messages.CANCEL_RESERVE_DONE_REFUND.format(amount=f"{refund:,}")
+                if refund > 0
+                else messages.CANCEL_RESERVE_DONE
+            ),
+            parse_mode="html",
+        )
+    except Exception as error:
+        logger.warning(utils.safe_error_text(error))
+    bot.answer_callback_query(callback_query_id=call.id)
 
 
 @bot.callback_query_handler(

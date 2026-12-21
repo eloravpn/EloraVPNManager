@@ -18,6 +18,12 @@ class Messenger(Protocol):
         buttons: Optional[List[List[Button]]] = None,
     ) -> None: ...
 
+    def send_document(
+        self, chat_id: int, data: bytes, filename: str, caption: str,
+        buttons: Optional[List[List[Button]]] = None,
+    ) -> None:
+        """Upload file bytes under a file name (the receipt bytes, e.g. a PDF)."""
+
     def send_html(self, chat_id: int, html_text: str) -> None:
         """Send formatted text (Telegram HTML subset)."""
 

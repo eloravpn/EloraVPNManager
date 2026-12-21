@@ -8,6 +8,7 @@ from src.commerce.schemas import PaymentStatus
 from src.topup import flow, messages, resume, service
 from src.topup.bonus import BonusRule, calculate_bonus, parse_toman_amount
 from src.topup.messenger import Button, Messenger
+from src.topup.receipt import is_pdf
 from src.users.models import User
 
 logger = logging.getLogger(__name__)
@@ -273,7 +274,11 @@ class TopupAdmin:
         receipt = self._fetch_receipt(receipt_ref)
         caption = messages.RECEIPT_CAPTION.format(id=payment_id)
         for admin_id in self._admins:
-            if receipt is not None:
+            if receipt is not None and is_pdf(receipt):  # by its bytes, not its declared type
+                _best_effort(
+                    self._admin.send_document, admin_id, receipt, f"receipt-{payment_id}.pdf", caption
+                )
+            elif receipt is not None:
                 _best_effort(self._admin.send_photo, admin_id, receipt, caption)
             self._admin.send_text(admin_id, text, self._card_buttons(payment_id))
 

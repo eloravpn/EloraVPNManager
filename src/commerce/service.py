@@ -24,6 +24,9 @@ from src.commerce.exc import (
     AccountOwnershipError,
     PriceChangedError,
     ReserveAlreadyExistsError,
+    ReserveNotFoundError,
+    ReserveStartingError,
+    UserBannedError,
 )
 from src.commerce.models import Transaction, Order, Payment, Service, PaymentAccount
 from src.commerce.schemas import (
@@ -394,6 +397,12 @@ def get_service(db: Session, service_id: int):
 # Order CRUDs
 
 
+def _refuse_banned(db: Session, db_user: User) -> None:
+    # a column read: db_user may be an old object, and a ban can come at any time
+    if db.query(User.banned).filter(User.id == db_user.id).scalar():
+        raise UserBannedError()
+
+
 def create_order(
     db: Session,
     db_user: User,
@@ -411,6 +420,7 @@ def create_order(
     is never charged more than the confirmation showed.
     """
     try:
+        _refuse_banned(db, db_user)
         claim = None
         code_discount = 0
         if discount_code_id is not None:
@@ -525,6 +535,16 @@ def update_order(db: Session, db_order: Order, modify: OrderModify):
     return db_order
 
 
+def get_order_refund(db: Session, db_order: Order) -> int:
+    """What canceling the order gives back: never more than was really taken."""
+    debited = -(
+        db.query(func.coalesce(func.sum(Transaction.amount), 0))
+        .filter(Transaction.order_id == db_order.id, Transaction.amount < 0)
+        .scalar()
+    )
+    return min((db_order.total or 0) - (db_order.total_discount_amount or 0), debited)
+
+
 def cancel_paid_order(db: Session, db_order: Order, admin: str = "") -> Order:
     """Cancel a paid order and give back what the customer paid, in one commit."""
     if db_order.status != OrderStatus.paid:
@@ -542,13 +562,7 @@ def cancel_paid_order(db: Session, db_order: Order, admin: str = "") -> Order:
         raise OrderStatusConflictError
 
     db_order.status = OrderStatus.canceled
-    # never more than was really taken (the charge may have been removed)
-    debited = -(
-        db.query(func.coalesce(func.sum(Transaction.amount), 0))
-        .filter(Transaction.order_id == db_order.id, Transaction.amount < 0)
-        .scalar()
-    )
-    refund = min((db_order.total or 0) - (db_order.total_discount_amount or 0), debited)
+    refund = get_order_refund(db, db_order)
     logger.info(
         f"Order {db_order.id} canceled by {admin or 'unknown'}, refund {refund}"
     )
@@ -575,6 +589,45 @@ def cancel_paid_order(db: Session, db_order: Order, admin: str = "") -> Order:
     _refresh_committed(db, db_order)
 
     return db_order
+
+
+def cancel_own_reserve(
+    db: Session, db_user: User, account_id: int, order_id: int
+) -> int:
+    """Cancel the customer's own paid reserve; returns what goes back to the balance.
+
+    Account and order are read again: the buttons may be old or forged. Only
+    while the service is on: once it has ended the order job may be starting it.
+    """
+    db_account = (
+        db.query(Account).populate_existing().filter(Account.id == account_id).first()
+    )
+    db_order = db.query(Order).populate_existing().filter(Order.id == order_id).first()
+    reserve = get_reserved_order(db, account_id)
+    if (
+        db_account is None
+        or db_account.user_id != db_user.id
+        or db_order is None
+        or db_order.user_id != db_user.id
+        or db_order.account_id != db_account.id
+        or db_order.status != OrderStatus.paid
+        or reserve is None
+        or reserve.id != db_order.id
+    ):
+        raise ReserveNotFoundError()
+    # the order job turns the service on first and completes the order right after
+    just_changed = datetime.datetime.utcnow() - datetime.timedelta(minutes=1)
+    if not db_account.enable or (
+        db_account.modified_at and db_account.modified_at > just_changed
+    ):
+        raise ReserveStartingError()
+
+    refund = get_order_refund(db, db_order)
+    try:
+        cancel_paid_order(db, db_order, admin=f"customer {db_user.id}")
+    except OrderStatusConflictError as error:  # canceled or started in the meantime
+        raise ReserveNotFoundError() from error
+    return refund
 
 
 def update_order_status(
@@ -968,6 +1021,7 @@ def create_payment_with_order(
     sub_total = db_order.total - db_order.total_discount_amount
 
     try:
+        _refuse_banned(db, db_user)
         payment_credit = (
             totals["final_payable"] if payload.status == PaymentStatus.paid else 0
         )

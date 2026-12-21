@@ -18,7 +18,13 @@ from src.topup import admin as topup_admin
 from src.topup import flow, messages, resume, service
 from src.topup.bonus import parse_toman_amount
 from src.topup.messenger import Button
-from src.topup.receipt import receipt_ref_from_message
+from src.topup.receipt import (
+    MAX_RECEIPT_BYTES,
+    declared_pdf,
+    declared_size,
+    is_pdf,
+    receipt_ref_from_message,
+)
 
 messenger = TelebotMessenger(bot)
 admin_messenger = TelebotMessenger(payment_bot) if payment_bot else None
@@ -226,12 +232,21 @@ def topup_pick(call):
     messenger.send_text(call.message.chat.id, "\n".join(lines))
 
 
+def _refuse_banned(chat_id):
+    """A top-up started before the ban ends here: nobody pays for a balance they cannot use."""
+    with GetDB() as db:
+        flow.clear(db, chat_id, "customer")
+    messenger.send_html(chat_id, user_messages.banned_note())
+
+
 @bot.message_handler(func=lambda m: _waiting_at(m, "ENTER_AMOUNT"))
 def topup_amount(message):
     amount = parse_toman_amount(message.text or "")
     if amount is None:
         return messenger.send_text(message.chat.id, messages.BAD_AMOUNT)
     user = utils.add_or_get_user(telegram_user=message.from_user)
+    if user.banned:
+        return _refuse_banned(message.chat.id)
     with GetDB() as db:
         state = flow.get_step(db, message.chat.id, "customer")
         account_id = state.payload.get("account_id") if state else None
@@ -256,11 +271,18 @@ def topup_receipt(message):
     ref = receipt_ref_from_message(message)
     if ref is None:
         return messenger.send_text(message.chat.id, messages.BAD_RECEIPT)
+    size = declared_size(message)
+    if size is not None and size > MAX_RECEIPT_BYTES:  # before downloading anything
+        return messenger.send_text(message.chat.id, messages.RECEIPT_TOO_LARGE)
     try:
         data = messenger.download_receipt(ref)
     except Exception:
         logger.exception("could not download the receipt of chat %s", message.chat.id)
         return messenger.send_text(message.chat.id, messages.RECEIPT_DOWNLOAD_FAILED)  # step stays open
+    if len(data) > MAX_RECEIPT_BYTES:  # the declared size may be missing or wrong
+        return messenger.send_text(message.chat.id, messages.RECEIPT_TOO_LARGE)
+    if declared_pdf(message) and not is_pdf(data):
+        return messenger.send_text(message.chat.id, messages.BAD_RECEIPT)
     fingerprint = hashlib.sha256(data).hexdigest()
     user = utils.add_or_get_user(telegram_user=message.from_user)
     with GetDB() as db:
@@ -275,6 +297,8 @@ def topup_receipt(message):
             )
         except service.StaleStep:
             return  # duplicate update: the first submit already consumed the step
+        except service.UserBanned:
+            return _refuse_banned(message.chat.id)
         except service.OpenTopupExists:
             return messenger.send_text(message.chat.id, messages.ALREADY_OPEN)
     messenger.send_text(message.chat.id, messages.SUBMITTED.format(

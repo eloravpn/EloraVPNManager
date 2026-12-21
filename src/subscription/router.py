@@ -1,18 +1,23 @@
 import base64
+import secrets
 import socket
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
-from starlette.responses import PlainTextResponse
+from starlette.responses import HTMLResponse, PlainTextResponse
 
 import src.accounts.service as account_service
+from src import config
 from src.database import get_db
 from src.inbound_configs.service import get_inbound_configs
 from src.subscription.service import (
     build_legacy_status_link,
     build_subscription_headers,
+    build_subscription_page,
+    page_headers,
     supports_subscription_headers,
+    wants_page,
 )
 from src.utils import xray
 
@@ -90,12 +95,34 @@ def sub(
     if not db_account:
         raise HTTPException(status_code=404, detail="Account not found")
 
+    user_agent = request.headers.get("user-agent") if request else None
+    # any option an app or a script sets keeps today's answer
+    other_params = (
+        plain
+        or resolve
+        or develop
+        or size != -1
+        or address is not None
+        or q is not None
+        or info is not None
+    )
+    if request and wants_page(
+        request.headers.get("accept"), user_agent, other_params=bool(other_params)
+    ):
+        nonce = secrets.token_urlsafe(16)
+        base = (config.SUBSCRIPTION_BASE_URL or "").rstrip("/")
+        return HTMLResponse(
+            build_subscription_page(
+                db_account, f"{base}/{db_account.uuid}" if base else "", nonce
+            ),
+            headers=page_headers(nonce),
+        )
+
     inbound_configs, _ = get_inbound_configs(
         db=db, host_zone_id=db_account.host_zone_id, q=q
     )
 
     rows = []
-    user_agent = request.headers.get("user-agent") if request else None
     show_legacy_info = (
         info if info is not None else not supports_subscription_headers(user_agent)
     )
@@ -116,6 +143,8 @@ def sub(
     payload = text.encode("utf-8") if plain else base64.b64encode(text.encode("utf-8"))
 
     headers = build_subscription_headers(db_account)
+    headers["Vary"] = "Accept, User-Agent"
+    headers["Cache-Control"] = "no-store"  # it holds live credentials
     return PlainTextResponse(content=payload, headers=headers)
 
 

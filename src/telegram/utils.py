@@ -534,6 +534,20 @@ def get_reserved_order(account_id: int) -> Optional[Order]:
         return commerce_service.get_reserved_order(db=db, account_id=account_id)
 
 
+def get_reserve_refund(order) -> int:
+    with GetDB() as db:
+        return commerce_service.get_order_refund(db, order)
+
+
+def cancel_own_reserve(telegram_user, account_id: int, order_id: int) -> int:
+    """Cancel the caller's own reserve; the amount returned to the balance."""
+    with GetDB() as db:
+        db_user = user_service.get_user_by_telegram_chat_id(
+            db=db, telegram_chat_id=telegram_user.id
+        )
+        return commerce_service.cancel_own_reserve(db, db_user, account_id, order_id)
+
+
 def get_transaction_sum(
     delta: int = 0,
     type_: TransactionType = None,
@@ -580,6 +594,11 @@ def get_own_account(telegram_user, account_id) -> Optional[Account]:
 
     logger.warning(f"User {telegram_user.id} asked for account {account_id!r}")
     return None
+
+
+def replace_account_uuid(account_id: int, uuid_prefix: str) -> Optional[str]:
+    with GetDB() as db:
+        return account_service.replace_account_uuid(db, account_id, uuid_prefix)
 
 
 def update_account_user_title(account_id: int, title: str):
