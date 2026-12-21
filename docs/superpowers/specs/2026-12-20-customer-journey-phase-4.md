@@ -1,6 +1,6 @@
 # Customer journey phase 4: design
 
-Date: 2026-12-20. Status: built, not merged into `main`, not tested live. Parent: [customer journey review](2026-12-19-customer-journey-review.md).
+Date: 2026-12-20. Status: merged, not released, not tested live. Parent: [customer journey review](2026-12-19-customer-journey-review.md).
 
 Marks: **[owner]** = decided by the owner. **[call]** = my proposal, open to correction.
 
