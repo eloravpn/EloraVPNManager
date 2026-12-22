@@ -42,13 +42,13 @@ import { Fragment, memo, useEffect, useState } from 'react';
 import {
   convertByteToInt,
   convertToByte,
-  formValues,
   getDayPersian,
   getExpireTime,
   separateNum,
   stringAvatar
 } from 'utils';
 import * as yup from 'yup';
+import { orderPrice, planValues } from '../rules';
 
 const initialForm = {
   account_id: 0,
@@ -99,8 +99,10 @@ const AddEdit = (props) => {
 
   const [postDataLoading, setPostDataLoading] = useState(false);
   const [accounts, setAccounts] = useState([]);
-  const [balance, setBalance] = useState(0);
+  const [pickedBalance, setPickedBalance] = useState(0);
   const { getUser, user, isLoading: isLoadingUser } = useUsers();
+  const balance = user ? user.balance || 0 : pickedBalance;
+  const isEdit = Boolean(initial?.id);
   const { orders, isLoading: isLoadingOrders, getOrders } = useOrders();
 
   useEffect(() => {
@@ -109,12 +111,18 @@ const AddEdit = (props) => {
     return () => {};
   }, []);
 
+  // a service keeps its size in bytes; only a typed size is in GB
+  const plan = ({ service_id, data_limit }) => ({
+    service_id: service_id || null,
+    data_limit: service_id ? data_limit : convertToByte(data_limit || 0)
+  });
+
   const handleCreate = (values) => {
     setPostDataLoading(true);
     HttpService()
       .post(api.orders, {
         ...values,
-        data_limit: convertToByte(values.data_limit)
+        ...plan(values)
       })
       .then((res) => {
         Http.success(res);
@@ -130,13 +138,15 @@ const AddEdit = (props) => {
   const handleEdit = (values) => {
     setPostDataLoading(true);
     HttpService()
-      .put(
-        `${api.orders}/${initial?.id}`,
-        formValues(initialForm, {
-          ...values,
-          data_limit: convertToByte(values.data_limit)
-        })
-      )
+      .put(`${api.orders}/${initial.id}`, {
+        status: values.status,
+        account_id: values.account_id,
+        duration: values.duration,
+        ip_limit: values.ip_limit,
+        total: values.total,
+        total_discount_amount: values.total_discount_amount || 0,
+        ...plan(values)
+      })
       .then((res) => {
         Http.success(res);
         refrence.current.changeStatus();
@@ -149,383 +159,374 @@ const AddEdit = (props) => {
   };
 
   const handleBlurUserId = async (user) => {
-    setBalance(user?.balance);
+    setPickedBalance(user?.balance);
     setAccounts(user?.accounts);
     getOrders({ user_id: user?.id, sort: '-modified' });
   };
-  const condition = ['CANCELED', 'COMPLETED'];
+  const initialValues = {
+    ...initialForm,
+    ...initial,
+    ...(isEdit && {
+      data_limit: initial.service_id
+        ? initial.data_limit
+        : convertByteToInt(initial.data_limit || 0)
+    })
+  };
   return (
     <>
       <Formik
         enableReinitialize
-        initialValues={initial || initialForm}
+        initialValues={initialValues}
         validationSchema={validationSchema}
         onSubmit={(values) => {
-          initial.id ? handleEdit(values) : handleCreate(values);
+          isEdit ? handleEdit(values) : handleCreate(values);
         }}
       >
-        {({ values, setFieldValue }) => (
-          <Form>
-            {user && (
-              <UserInfo
-                user={user}
-                isLoading={isLoadingUser}
-                {...(user?.accounts?.find((i) => i.id === values.account_id)?.id
-                  ? {
-                      secondaryCard: (
-                        <>
-                          <Typography variant="h6" component={'div'}>
-                            Day: {user?.accounts?.find((i) => i.id === values.account_id)?.id}
-                          </Typography>
-                          <Typography variant="h6" component={'div'}>
-                            Usage:{' '}
-                            {convertByteToInt(
-                              user?.accounts?.find((i) => i.id === values.account_id)?.used_traffic
-                            ).toFixed(1)}{' '}
-                            GB
-                          </Typography>
-                          <Typography variant="h6" component={'div'}>
-                            Email: {user?.accounts?.find((i) => i.id === values.account_id)?.email}
-                          </Typography>
-                        </>
-                      )
-                    }
-                  : {})}
-              ></UserInfo>
-            )}
-            <Grid container spacing={2} rowSpacing={2} justifyContent={'center'}>
-              {!user && (
-                <>
-                  <Grid item xs={12}>
-                    <UserSelect
-                      name="user_id"
-                      label="Users"
-                      onBlur={handleBlurUserId}
-                      onChange={() => {
-                        setFieldValue('account_id', null);
-                      }}
-                    />
-                  </Grid>
-                </>
-              )}
-              <Grid item xs={12}>
-                <OrderInfo orders={orders} user={user} balance={balance} />
-              </Grid>
-
-              {!initial?.id && (
-                <Grid item xs={12}>
-                  <Autocomplete
-                    label={'Select Account'}
-                    name="account_id"
-                    options={user?.accounts || accounts}
-                    getOptionLabel={(option) =>
-                      `ID: ${option.id}  Usage: ${convertByteToInt(option.used_traffic).toFixed(
-                        1
-                      )}/${convertByteToInt(option.data_limit).toFixed(
-                        1
-                      )} - Until ${getDayPersian(option.expired_at)}`
-                    }
-                    renderOption={(
-                      props,
-                      {
-                        id,
-                        full_name,
-                        data_limit,
-                        expired_at,
-                        used_traffic,
-                        email,
-                        uuid,
-                        enable,
-                        service_title
+        {({ values, setFieldValue }) => {
+          const { price, missing } = orderPrice(values, balance);
+          // a new order takes the extra discount; an edited one has a single discount
+          const discountField = isEdit ? 'total_discount_amount' : 'extra_discount';
+          return (
+            <Form>
+              {user && (
+                <UserInfo
+                  user={user}
+                  isLoading={isLoadingUser}
+                  {...(user?.accounts?.find((i) => i.id === values.account_id)?.id
+                    ? {
+                        secondaryCard: (
+                          <>
+                            <Typography variant="h6" component={'div'}>
+                              Day: {user?.accounts?.find((i) => i.id === values.account_id)?.id}
+                            </Typography>
+                            <Typography variant="h6" component={'div'}>
+                              Usage:{' '}
+                              {convertByteToInt(
+                                user?.accounts?.find((i) => i.id === values.account_id)
+                                  ?.used_traffic
+                              ).toFixed(1)}{' '}
+                              GB
+                            </Typography>
+                            <Typography variant="h6" component={'div'}>
+                              Email:{' '}
+                              {user?.accounts?.find((i) => i.id === values.account_id)?.email}
+                            </Typography>
+                          </>
+                        )
                       }
-                    ) => (
-                      <Fragment key={id}>
-                        <li {...props}>
-                          <Grid container>
-                            <Grid item sx={{ display: 'flex', width: 50 }}>
-                              <Avatar {...stringAvatar(full_name || 'No Name')} />
-                            </Grid>
-                            <Grid item sx={{ width: 'calc(100% - 50px)', wordWrap: 'break-word' }}>
-                              {full_name && (
-                                <Typography
-                                  variant="body1"
-                                  display={'flex'}
-                                  component={'div'}
-                                  alignItems={'center'}
-                                  gutterBottom
-                                >
-                                  {enable ? (
-                                    <TaskAlt color="primary" />
-                                  ) : (
-                                    <NotInterested color="error" />
-                                  )}
-                                  {full_name}{' '}
-                                </Typography>
-                              )}
-                              <Grid container>
-                                <Grid item xs={6} md={4}>
-                                  <Grid container spacing={1} alignItems={'stretch'}>
-                                    <Grid item>
-                                      <Fingerprint color="primary" />
+                    : {})}
+                ></UserInfo>
+              )}
+              <Grid container spacing={2} rowSpacing={2} justifyContent={'center'}>
+                {!user && (
+                  <>
+                    <Grid item xs={12}>
+                      <UserSelect
+                        name="user_id"
+                        label="Users"
+                        onBlur={handleBlurUserId}
+                        onChange={() => {
+                          setFieldValue('account_id', null);
+                        }}
+                      />
+                    </Grid>
+                  </>
+                )}
+                <Grid item xs={12}>
+                  <OrderInfo orders={orders} user={user} balance={balance} />
+                </Grid>
+
+                {!isEdit && (
+                  <Grid item xs={12}>
+                    <Autocomplete
+                      label={'Select Account'}
+                      name="account_id"
+                      options={user?.accounts || accounts}
+                      getOptionLabel={(option) =>
+                        `ID: ${option.id}  Usage: ${convertByteToInt(option.used_traffic).toFixed(
+                          1
+                        )}/${convertByteToInt(option.data_limit).toFixed(
+                          1
+                        )} - Until ${getDayPersian(option.expired_at)}`
+                      }
+                      renderOption={(
+                        props,
+                        {
+                          id,
+                          full_name,
+                          data_limit,
+                          expired_at,
+                          used_traffic,
+                          email,
+                          uuid,
+                          enable,
+                          service_title
+                        }
+                      ) => (
+                        <Fragment key={id}>
+                          <li {...props}>
+                            <Grid container>
+                              <Grid item sx={{ display: 'flex', width: 50 }}>
+                                <Avatar {...stringAvatar(full_name || 'No Name')} />
+                              </Grid>
+                              <Grid
+                                item
+                                sx={{ width: 'calc(100% - 50px)', wordWrap: 'break-word' }}
+                              >
+                                {full_name && (
+                                  <Typography
+                                    variant="body1"
+                                    display={'flex'}
+                                    component={'div'}
+                                    alignItems={'center'}
+                                    gutterBottom
+                                  >
+                                    {enable ? (
+                                      <TaskAlt color="primary" />
+                                    ) : (
+                                      <NotInterested color="error" />
+                                    )}
+                                    {full_name}{' '}
+                                  </Typography>
+                                )}
+                                <Grid container>
+                                  <Grid item xs={6} md={4}>
+                                    <Grid container spacing={1} alignItems={'stretch'}>
+                                      <Grid item>
+                                        <Fingerprint color="primary" />
+                                      </Grid>
+                                      <Grid item>{id}</Grid>
                                     </Grid>
-                                    <Grid item>{id}</Grid>
                                   </Grid>
-                                </Grid>
-                                <Grid item xs={6} md={4}>
-                                  <Grid container spacing={1} alignItems={'stretch'}>
-                                    <Grid item>
-                                      <DataUsage color="primary" />
-                                    </Grid>
-                                    <Grid item>
-                                      {convertByteToInt(used_traffic).toFixed(1)}/
-                                      {convertByteToInt(data_limit).toFixed(1)} GB
+                                  <Grid item xs={6} md={4}>
+                                    <Grid container spacing={1} alignItems={'stretch'}>
+                                      <Grid item>
+                                        <DataUsage color="primary" />
+                                      </Grid>
+                                      <Grid item>
+                                        {convertByteToInt(used_traffic).toFixed(1)}/
+                                        {convertByteToInt(data_limit).toFixed(1)} GB
+                                      </Grid>
                                     </Grid>
                                   </Grid>
-                                </Grid>
-                                <Grid xs={6} md={4}>
-                                  <Grid container spacing={1} alignItems={'stretch'}>
-                                    <Grid item>
-                                      <AvTimer color="primary" />
+                                  <Grid xs={6} md={4}>
+                                    <Grid container spacing={1} alignItems={'stretch'}>
+                                      <Grid item>
+                                        <AvTimer color="primary" />
+                                      </Grid>
+                                      <Grid item>{getDayPersian(expired_at)}</Grid>
                                     </Grid>
-                                    <Grid item>{getDayPersian(expired_at)}</Grid>
                                   </Grid>
-                                </Grid>
-                                <Grid xs={6} md={4}>
-                                  <Grid container spacing={1} alignItems={'stretch'}>
-                                    <Grid item>
-                                      <AttachEmail color="primary" />
+                                  <Grid xs={6} md={4}>
+                                    <Grid container spacing={1} alignItems={'stretch'}>
+                                      <Grid item>
+                                        <AttachEmail color="primary" />
+                                      </Grid>
+                                      <Grid item>{email}</Grid>
+                                      <Grid item>{`/ ${service_title}`}</Grid>
                                     </Grid>
-                                    <Grid item>{email}</Grid>
-                                    <Grid item>{`/ ${service_title}`}</Grid>
                                   </Grid>
-                                </Grid>
-                                <Grid xs={12}>
-                                  <Grid container spacing={1} alignItems={'stretch'}>
-                                    <Grid item>
-                                      <AttachEmail color="primary" />
+                                  <Grid xs={12}>
+                                    <Grid container spacing={1} alignItems={'stretch'}>
+                                      <Grid item>
+                                        <AttachEmail color="primary" />
+                                      </Grid>
+                                      <Grid item>{uuid}</Grid>
                                     </Grid>
-                                    <Grid item>{uuid}</Grid>
                                   </Grid>
                                 </Grid>
                               </Grid>
                             </Grid>
-                          </Grid>
-                        </li>
+                          </li>
 
-                        <Divider />
-                      </Fragment>
-                    )}
-                    disabled={!values.user_id}
+                          <Divider />
+                        </Fragment>
+                      )}
+                      disabled={!values.user_id}
+                    />
+                  </Grid>
+                )}
+
+                {values.service_id ? (
+                  <></>
+                ) : (
+                  <Grid item xs={12} md={6}>
+                    <TextField name="ip_limit" label="IP Limit" />
+                  </Grid>
+                )}
+                <Grid item xs={12} md={values.service_id ? 12 : 6}>
+                  <Select
+                    label={'Status'}
+                    name="status"
+                    options={isEdit ? GLOBAL.statusOrderUnpaid : GLOBAL.statusOrderCreate}
                   />
                 </Grid>
-              )}
-
-              {values.service_id ? (
-                <></>
-              ) : (
-                <Grid item xs={12} md={6}>
-                  <TextField name="ip_limit" label="IP Limit" />
-                </Grid>
-              )}
-              <Grid item xs={12} md={values.service_id ? 12 : 6}>
-                <Select
-                  label={'Status'}
-                  name="status"
-                  options={
-                    initial?.status === 'CANCELED' ? GLOBAL.statusOrder : GLOBAL.statusOrderEdit
-                  }
-                />
-              </Grid>
-              <Grid item xs={12}>
-                <ServicesSelect
-                  label={'Service'}
-                  name="service_id"
-                  disabled={initial.id && condition.includes(values.status)}
-                  onChange={(service) => {
-                    if (service) {
-                      setFieldValue('duration', service.duration || 0);
-                      setFieldValue('data_limit', service.data_limit || 0);
-                      setFieldValue('total', service.price || 0);
-                      setFieldValue('total_discount_amount', service.discount || 0);
+                <Grid item xs={12}>
+                  <ServicesSelect
+                    label={'Service'}
+                    name="service_id"
+                    onChange={(service) => {
+                      if (service) {
+                        Object.entries(planValues(service, initial)).forEach(([name, value]) =>
+                          setFieldValue(name, value)
+                        );
+                      }
+                    }}
+                    onClear={() => {
+                      setFieldValue('duration', 0);
+                      setFieldValue('data_limit', 0);
+                      setFieldValue('total', 0);
+                      setFieldValue('total_discount_amount', 0);
                       setFieldValue('extra_discount', 0);
                       setFieldValue('dis', 0);
-                    }
-                  }}
-                  onClear={() => {
-                    setFieldValue('duration', 0);
-                    setFieldValue('data_limit', 0);
-                    setFieldValue('total', 0);
-                    setFieldValue('total_discount_amount', 0);
-                    setFieldValue('extra_discount', 0);
-                    setFieldValue('dis', 0);
-                  }}
-                />
-              </Grid>
-              {!initial?.id && (
-                <>
-                  <Grid item xs={3}>
-                    <TextField
-                      label={'Discoount percent'}
-                      type="number"
-                      name="dis"
-                      InputProps={{
-                        endAdornment: <InputAdornment position="end">%</InputAdornment>
-                      }}
-                    />
-                  </Grid>
-                  <Grid item xs={9}>
-                    <ExtraField
-                      label={'Extera discount amount'}
-                      price
-                      name="extra_discount"
-                      InputProps={{
-                        endAdornment: (
-                          <InputAdornment position="end">
-                            <IconButton onClick={() => setFieldValue('extra_discount', 0)}>
-                              <Close />
-                            </IconButton>
-                          </InputAdornment>
-                        )
-                      }}
-                    />
-                  </Grid>
-                </>
-              )}
-              {(balance > 0 ? balance : 0) -
-                (values.total - values.extra_discount - values?.total_discount_amount) <
-                0 && (
-                <Grid item xs={12}>
-                  <Box display={'flex'} alignItems={'center'} justifyContent={'flex-start'}>
-                    <CheckBox name="is_debt" label={`Do you want negative User balance ?`} />
-                    <Typography component={'div'} variant="body2" color={'error'}>
-                      (
-                      {separateNum(
-                        (balance > 0 ? balance : 0) -
-                          (values.total - values.extra_discount - values?.total_discount_amount)
-                      )}
-                      )
-                    </Typography>
-                    <Button
-                      sx={{ ml: 1 }}
-                      onClick={() => {
-                        setFieldValue('is_debt', false);
-                        setFieldValue(
-                          'extra_discount',
-                          Math.abs(
-                            (balance > 0 ? balance : 0) -
-                              (values.total - values.extra_discount - values?.total_discount_amount)
+                    }}
+                  />
+                </Grid>
+                {!isEdit && (
+                  <>
+                    <Grid item xs={3}>
+                      <TextField
+                        label={'Discoount percent'}
+                        type="number"
+                        name="dis"
+                        InputProps={{
+                          endAdornment: <InputAdornment position="end">%</InputAdornment>
+                        }}
+                      />
+                    </Grid>
+                    <Grid item xs={9}>
+                      <ExtraField
+                        label={'Extera discount amount'}
+                        price
+                        name="extra_discount"
+                        InputProps={{
+                          endAdornment: (
+                            <InputAdornment position="end">
+                              <IconButton onClick={() => setFieldValue('extra_discount', 0)}>
+                                <Close />
+                              </IconButton>
+                            </InputAdornment>
                           )
-                        );
-                      }}
-                      size="small"
-                      color={'primary'}
-                    >
-                      Add to Discount
-                    </Button>
-                  </Box>
-                </Grid>
-              )}
-
-              {values.service_id ? (
-                <Grid item xs={12}>
-                  <Box textAlign={'left'} m={1}>
+                        }}
+                      />
+                    </Grid>
+                  </>
+                )}
+                {isEdit && values.service_id && (
+                  <Grid item xs={12}>
+                    <TextField label={'Discount'} price name="total_discount_amount" />
+                  </Grid>
+                )}
+                {isEdit && (
+                  <Grid item xs={12}>
                     <Alert severity="info">
-                      <AlertTitle>Info</AlertTitle>
-                      <Typography fontWeight={800} component={'span'}>
-                        DataUsage:
-                      </Typography>{' '}
-                      <Typography component={'span'}>
-                        {convertByteToInt(values.data_limit).toFixed(1)}GB
-                      </Typography>
-                      <br />
-                      <Typography fontWeight={800} component={'span'}>
-                        Price:
-                      </Typography>{' '}
-                      <Typography component={'span'}>
-                        {separateNum(values.total - values.total_discount_amount)}
-                      </Typography>
-                      <br />
-                      <Typography fontWeight={800} component={'span'}>
-                        Total Price:
-                      </Typography>{' '}
-                      <Typography component={'span'}>
-                        {separateNum(
-                          values.total - values.extra_discount - values?.total_discount_amount
-                        )}
-                      </Typography>
-                      <br />
-                      <Typography fontWeight={800} component={'span'}>
-                        Duration:
-                      </Typography>{' '}
-                      <Typography component={'span'}>{values.duration}</Typography>
-                      <br />
-                      <Typography fontWeight={800} component={'span'}>
-                        Until:
-                      </Typography>{' '}
-                      <Typography component={'span'}>
-                        {getDayPersian(getExpireTime(values.duration))}
-                      </Typography>
+                      Saving takes no money. Use &quot;Take payment&quot; in the list to pay it.
                     </Alert>
-                  </Box>
-                </Grid>
-              ) : (
-                <>
-                  <Grid item xs={9}>
-                    <TextField
-                      label={'Total'}
-                      price
-                      name="total"
-                      disabled={
-                        !!values.service_id || (initial.id && condition.includes(values.status))
-                      }
-                    />
                   </Grid>
-                  <Grid item xs={3}>
-                    <TextField
-                      label={'Total Discount'}
-                      name="total_discount_amount"
-                      disabled={
-                        !!values.service_id || (initial.id && condition.includes(values.status))
-                      }
-                    />
-                  </Grid>
+                )}
+                {missing > 0 && (isEdit || values.status === 'PAID') && (
                   <Grid item xs={12}>
-                    <Durations
-                      disabled={
-                        !!values.service_id || (initial.id && condition.includes(values.status))
-                      }
-                    />
+                    <Box display={'flex'} alignItems={'center'} justifyContent={'flex-start'}>
+                      {!isEdit && (
+                        <CheckBox name="is_debt" label={`Do you want negative User balance ?`} />
+                      )}
+                      <Typography component={'div'} variant="body2" color={'error'}>
+                        The balance is {separateNum(missing)} short
+                      </Typography>
+                      <Button
+                        sx={{ ml: 1 }}
+                        onClick={() => {
+                          setFieldValue('is_debt', false);
+                          setFieldValue(
+                            discountField,
+                            (+values[discountField] || 0) + Math.min(missing, price)
+                          );
+                        }}
+                        size="small"
+                        color={'primary'}
+                      >
+                        Add to Discount
+                      </Button>
+                    </Box>
                   </Grid>
+                )}
+
+                {values.service_id ? (
                   <Grid item xs={12}>
-                    <DataLimit
-                      disabled={
-                        !!values.service_id || (initial.id && condition.includes(values.status))
-                      }
-                    />
+                    <Box textAlign={'left'} m={1}>
+                      <Alert severity="info">
+                        <AlertTitle>Info</AlertTitle>
+                        <Typography fontWeight={800} component={'span'}>
+                          DataUsage:
+                        </Typography>{' '}
+                        <Typography component={'span'}>
+                          {convertByteToInt(values.data_limit).toFixed(1)}GB
+                        </Typography>
+                        <br />
+                        <Typography fontWeight={800} component={'span'}>
+                          Price:
+                        </Typography>{' '}
+                        <Typography component={'span'}>
+                          {separateNum(values.total - values.total_discount_amount)}
+                        </Typography>
+                        <br />
+                        <Typography fontWeight={800} component={'span'}>
+                          Total Price:
+                        </Typography>{' '}
+                        <Typography component={'span'}>{separateNum(price)}</Typography>
+                        <br />
+                        <Typography fontWeight={800} component={'span'}>
+                          Duration:
+                        </Typography>{' '}
+                        <Typography component={'span'}>{values.duration}</Typography>
+                        <br />
+                        <Typography fontWeight={800} component={'span'}>
+                          Until:
+                        </Typography>{' '}
+                        <Typography component={'span'}>
+                          {getDayPersian(getExpireTime(values.duration))}
+                        </Typography>
+                      </Alert>
+                    </Box>
                   </Grid>
-                </>
-              )}
-            </Grid>
-            <DialogActions>
-              <Button
-                autoFocus
-                variant={'outlined'}
-                type="submit"
-                isLoading={postDataLoading}
-                color="primary"
-              >
-                Submit
-              </Button>
-              <Button
-                variant={'outlined'}
-                color="error"
-                onClick={() => refrence.current.changeStatus()}
-              >
-                Cancel
-              </Button>
-            </DialogActions>
-          </Form>
-        )}
+                ) : (
+                  <>
+                    <Grid item xs={9}>
+                      <TextField label={'Total'} price name="total" />
+                    </Grid>
+                    <Grid item xs={3}>
+                      <TextField label={'Total Discount'} name="total_discount_amount" />
+                    </Grid>
+                    <Grid item xs={12}>
+                      <Durations />
+                    </Grid>
+                    <Grid item xs={12}>
+                      <DataLimit />
+                    </Grid>
+                  </>
+                )}
+              </Grid>
+              <DialogActions>
+                <Button
+                  autoFocus
+                  variant={'outlined'}
+                  type="submit"
+                  isLoading={postDataLoading}
+                  color="primary"
+                >
+                  Submit
+                </Button>
+                <Button
+                  variant={'outlined'}
+                  color="error"
+                  onClick={() => refrence.current.changeStatus()}
+                >
+                  Cancel
+                </Button>
+              </DialogActions>
+            </Form>
+          );
+        }}
       </Formik>
     </>
   );

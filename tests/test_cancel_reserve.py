@@ -96,7 +96,7 @@ class CancelReserveTest(unittest.TestCase):
 
     def test_a_delivered_order_cannot_be_cancelled(self):
         order = self.buy()
-        commerce_service.update_order_status(self.db, order, OrderStatus.completed)
+        commerce_service.complete_order(self.db, order)
         with self.assertRaises(OrderStatusConflictError):
             commerce_service.cancel_order(self.db, order)
         self.assertEqual(self.balance(), 20000)

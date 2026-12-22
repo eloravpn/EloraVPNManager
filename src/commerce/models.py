@@ -169,6 +169,8 @@ class Order(Base):
 
     total = Column(BigInteger, default=0)
     total_discount_amount = Column(BigInteger, default=0)
+    # given back after delivery; the price above stays as it was sold
+    refunded_amount = Column(BigInteger, nullable=False, default=0, server_default="0")
 
     # set by the order job while it delivers, so a cancel cannot refund meanwhile
     delivery_started_at = Column(DateTime, nullable=True)

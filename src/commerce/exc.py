@@ -155,7 +155,7 @@ class OrderNeedsServiceError(EloraApplicationError, Exception):
     def __init__(self):
         self._message = (
             "An order without a service cannot be paid. "
-            "Cancel it and create one with a service"
+            "Edit it and choose a service first"
         )
         super().__init__(self._message)
 
@@ -165,6 +165,27 @@ class InvalidDiscountError(EloraApplicationError, Exception):
 
     def __init__(self):
         self._message = "The discount must be between zero and the price"
+        super().__init__(self._message)
+
+
+class OrderNeedsAccountError(EloraApplicationError, Exception):
+    """Completing by hand creates nothing, so the account must already exist"""
+
+    def __init__(self):
+        self._message = "Choose the account that was given to the customer"
+        super().__init__(self._message)
+
+
+class RefundTooHighError(EloraApplicationError, Exception):
+    """More than what is still charged on the order
+
+    Attributes:
+        limit -- what can still be refunded
+    """
+
+    def __init__(self, limit: int = 0):
+        self.limit = limit
+        self._message = f"At most {limit:,} can be refunded for this order"
         super().__init__(self._message)
 
 

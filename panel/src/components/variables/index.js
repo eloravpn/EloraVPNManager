@@ -47,12 +47,15 @@ const GLOBAL = {
     { id: 'used_traffic', name: 'USED_TRAFFICE' },
     { id: 'expire_time', name: 'EXPIRE_TIME' }
   ],
-  // canceling is its own action: it refunds and tells the customer
-  statusOrderEdit: [
+  // completing, canceling and refunding are actions of their own
+  statusOrderCreate: [
     { name: 'OPEN', id: 'OPEN' },
     { name: 'PENDING', id: 'PENDING' },
-    { name: 'PAID', id: 'PAID' },
-    { name: 'COMPLETED', id: 'COMPLETED' }
+    { name: 'PAID', id: 'PAID' }
+  ],
+  statusOrderUnpaid: [
+    { name: 'OPEN', id: 'OPEN' },
+    { name: 'PENDING', id: 'PENDING' }
   ]
 };
 

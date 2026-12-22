@@ -412,9 +412,51 @@ def record_use(db: Session, claim: Claim, user: User, order: Order) -> None:
     db.flush()
 
 
+def return_use(db: Session, order: Order) -> Optional[str]:
+    """Give a canceled order's code back. Returns its text if it works again.
+
+    Flushes only: the cancel commits.
+    """
+    use = db.query(DiscountUse).filter(DiscountUse.order_id == order.id).first()
+    if use is None:
+        return None
+    # customer first, then offer: the order `claim` locks them in
+    user = (
+        db.query(User)
+        .filter(User.id == use.user_id)
+        .populate_existing()
+        .with_for_update(key_share=True)
+        .first()
+    )
+    returned = db.execute(
+        update(DiscountUse)
+        .where(DiscountUse.id == use.id, DiscountUse.returned_at.is_(None))
+        .values(returned_at=datetime.utcnow())
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    if returned != 1:
+        return None
+    db.execute(
+        update(DiscountOffer)
+        .where(DiscountOffer.id == use.offer_id, DiscountOffer.used_count > 0)
+        .values(used_count=DiscountOffer.used_count - 1)
+        .execution_options(synchronize_session=False)
+    )
+    code = db.get(DiscountCode, use.code_id)
+    offer = db.get(DiscountOffer, use.offer_id, populate_existing=True)
+    if user is None or code is None or offer is None:
+        return None
+    try:
+        check_customer(db, offer, code, user, datetime.utcnow())
+    except DiscountRefused:
+        return None
+    return code.code
+
+
 # ---- reports -------------------------------------------------------------
 # Every figure counts rows of discount_use, which keep their own copy of the
 # amounts: a deleted order or customer leaves the use (and its totals) intact.
+# A use returned by a canceled order is left out everywhere.
 
 
 def _offer_dict(offer: DiscountOffer, now: datetime) -> dict:
@@ -440,7 +482,7 @@ def offer_rows(db: Session, offers: List[DiscountOffer], now: datetime) -> List[
             func.coalesce(func.sum(DiscountUse.paid), 0),
             func.coalesce(func.sum(DiscountUse.code_discount), 0),
         )
-        .filter(DiscountUse.offer_id.in_(ids))
+        .filter(DiscountUse.offer_id.in_(ids), DiscountUse.returned_at.is_(None))
         .group_by(DiscountUse.offer_id)
     }
     # a shared offer has exactly one code; a personal one has none worth listing
@@ -529,7 +571,7 @@ def offer_results(db: Session, offer: DiscountOffer) -> dict:
             func.coalesce(func.sum(DiscountUse.code_discount), 0),
             func.coalesce(func.sum(DiscountUse.paid), 0),
         )
-        .filter(DiscountUse.offer_id == offer.id)
+        .filter(DiscountUse.offer_id == offer.id, DiscountUse.returned_at.is_(None))
         .one()
     )
 
@@ -562,7 +604,10 @@ def offer_results(db: Session, offer: DiscountOffer) -> dict:
             db.query(func.count(DiscountCode.id))
             .filter(
                 sent_code,
-                exists().where(DiscountUse.code_id == DiscountCode.id),
+                exists().where(
+                    DiscountUse.code_id == DiscountCode.id,
+                    DiscountUse.returned_at.is_(None),
+                ),
             )
             .scalar()
         )
@@ -577,7 +622,7 @@ def offer_uses(
     """Uses, newest first. A deleted order, service or customer leaves empty fields."""
     total = (
         db.query(func.count(DiscountUse.id))
-        .filter(DiscountUse.offer_id == offer_id)
+        .filter(DiscountUse.offer_id == offer_id, DiscountUse.returned_at.is_(None))
         .scalar()
     )
     query = (
@@ -593,7 +638,7 @@ def offer_uses(
         .outerjoin(User, User.id == DiscountUse.user_id)
         .outerjoin(Order, Order.id == DiscountUse.order_id)
         .outerjoin(Service, Service.id == Order.service_id)
-        .filter(DiscountUse.offer_id == offer_id)
+        .filter(DiscountUse.offer_id == offer_id, DiscountUse.returned_at.is_(None))
         .order_by(DiscountUse.created_at.desc(), DiscountUse.id.desc())
         .offset(offset)
         .limit(limit)

@@ -2,8 +2,9 @@ import datetime
 import html
 import json
 import traceback
+from dataclasses import dataclass
 from enum import Enum
-from typing import List, Tuple, Optional
+from typing import Callable, List, Tuple, Optional
 
 from sqlalchemy import or_, String, cast, and_, func, update
 from sqlalchemy.exc import IntegrityError
@@ -18,6 +19,7 @@ from src.commerce.exc import (
     HasHistoryError,
     InvalidDiscountError,
     OrderInDeliveryError,
+    OrderNeedsAccountError,
     OrderNeedsServiceError,
     PaymentNotReversibleError,
     MaxOpenOrderError,
@@ -29,6 +31,7 @@ from src.commerce.exc import (
     OrderStatusConflictError,
     AccountOwnershipError,
     PriceChangedError,
+    RefundTooHighError,
     ReserveAlreadyExistsError,
     ReserveNotFoundError,
     ReserveStartingError,
@@ -41,6 +44,8 @@ from src.commerce.schemas import (
     ServiceCreate,
     OrderCreate,
     OrderModify,
+    OrderPay,
+    OrderRefund,
     PaymentCreate,
     PaymentModify,
     PaymentWithOrderCreate,
@@ -235,12 +240,13 @@ def add_manual_transaction(
         )
     except IntegrityError as error:
         db.rollback()
-        if (
-            db.query(Transaction.id).filter_by(request_id=data.request_id).first()
-            is None
-        ):
-            raise
+        _raise_duplicate_request(db, data.request_id, error)
+
+
+def _raise_duplicate_request(db: Session, request_id: str, error: IntegrityError):
+    if _has_rows(db, Transaction, request_id=request_id):
         raise DuplicateRequestError() from error
+    raise error
 
 
 def get_recent_adjustments(db: Session, user_id: int) -> List[Transaction]:
@@ -556,52 +562,191 @@ def create_order(
 
 
 def update_order(
-    db: Session, db_order: Order, modify: OrderModify, admin: Optional[str] = None
-):
-    db_user = user_service.get_user(db, db_order.user_id)
-    db_service = get_service(db, db_order.service_id)
+    db: Session,
+    db_order: Order,
+    modify: OrderModify,
+    db_service: Optional[Service] = None,
+) -> Order:
+    """Edit an unpaid order. Paying, completing and canceling are their own actions."""
+    if db_order.status not in UNPAID:
+        raise OrderNotEditableError()
+    if modify.status not in UNPAID:
+        raise OrderStatusConflictError()
 
-    _validate_order(db=db, db_user=db_user, db_order=db_order, modify=modify)
+    if db_service is None:
+        price = modify.total or 0
+        plan = (modify.duration, modify.data_limit, modify.ip_limit)
+    elif db_service.id == db_order.service_id:
+        # the plan may cost something else today: the order keeps what it was made with
+        price = db_order.total or 0
+        plan = (db_order.duration, db_order.data_limit, db_order.ip_limit)
+    else:
+        price = db_service.price or 0
+        plan = (db_service.duration, db_service.data_limit, db_service.ip_limit)
 
-    # claim the status first, so two requests cannot both pay the same order
+    _check_discount(price, modify.total_discount_amount)
+    if modify.account_id != db_order.account_id:
+        _check_account_owner(db, db_order.user_id, modify.account_id)
+    _check_unpaid_limit(db, db_order.user_id, modify.status, db_order.id)
+
+    duration, data_limit, ip_limit = plan
+    # only as it was read: it may have been paid or canceled meanwhile
     claimed = db.execute(
         update(Order)
         .where(Order.id == db_order.id, Order.status == db_order.status)
-        .values(status=modify.status)
+        .values(
+            status=modify.status,
+            account_id=modify.account_id or None,
+            service_id=None if db_service is None else db_service.id,
+            duration=duration,
+            data_limit=data_limit,
+            ip_limit=ip_limit,
+            total=price,
+            total_discount_amount=modify.total_discount_amount,
+        )
         .execution_options(synchronize_session=False)
     ).rowcount
     if claimed != 1:
         db.rollback()
-        raise OrderStatusConflictError
+        raise OrderStatusConflictError()
+    db.commit()
+    db.refresh(db_order)
+    return db_order
 
-    was_paid = db_order.status == OrderStatus.paid
-    db_order.status = modify.status
-    db_order.account_id = modify.account_id
-    db_order.duration = modify.duration
-    db_order.data_limit = modify.data_limit
-    db_order.ip_limit = modify.ip_limit
-    if not was_paid:  # already charged: the price must match its transaction
-        db_order.total = modify.total
-        db_order.total_discount_amount = modify.total_discount_amount
+
+def order_price(db_order: Order) -> int:
+    return max(0, (db_order.total or 0) - (db_order.total_discount_amount or 0))
+
+
+def pay_order(
+    db: Session,
+    db_order: Order,
+    data: OrderPay,
+    db_payment_account: Optional[PaymentAccount] = None,
+    admin: Optional[str] = None,
+) -> Order:
+    """Record the payment (if any), charge the order and mark it paid, all or nothing."""
+    status = db_order.status
+    if status not in UNPAID:
+        raise OrderStatusConflictError()
+    db_user = user_service.get_user(db, db_order.user_id)
+    if db_user is None:  # deleted by an older version
+        raise OrderStatusConflictError()
 
     try:
-        db.flush()
-        _process_order(
-            db=db,
-            db_user=db_user,
-            db_order=db_order,
-            db_service=db_service,
-            require_funds=True,
-            admin=admin,
+        _refuse_banned(db, db_user)
+        # claim first, and only at the price the admin saw
+        claimed = db.execute(
+            update(Order)
+            .where(
+                Order.id == db_order.id,
+                Order.status == status,
+                func.coalesce(Order.total, 0)
+                - func.coalesce(Order.total_discount_amount, 0)
+                == data.price,
+            )
+            .values(status=OrderStatus.paid)
+            .execution_options(synchronize_session=False)
+        ).rowcount
+        if claimed != 1:
+            db.rollback()
+            db.refresh(db_order)
+            if db_order.status == status:
+                raise PriceChangedError(order_price(db_order))
+            raise OrderStatusConflictError()
+        db.refresh(db_order)
+        _check_discount(db_order.total, db_order.total_discount_amount)
+        _check_account_owner(db, db_order.user_id, db_order.account_id)
+        _check_payable(
+            db, db_user, db_order, allow_debt=data.is_debt, credit=data.amount
         )
+
+        db_payment = None
+        if data.amount > 0:
+            db_payment = Payment(
+                user_id=db_user.id,
+                order_id=db_order.id,
+                payment_account_id=(
+                    None if db_payment_account is None else db_payment_account.id
+                ),
+                paid_at=data.paid_at or datetime.datetime.utcnow(),
+                verify=data.verify,
+                status=PaymentStatus.paid,
+                method=data.method,
+                total=data.amount,
+            )
+            db.add(db_payment)
+            db.flush()
+        notify = _book_payment_and_order(
+            db, db_user, db_order, db_payment, allow_debt=data.is_debt, admin=admin
+        )
+        db.commit()
     except IntegrityError as error:
         db.rollback()
         _raise_reserve_conflict(error)
     except Exception:
         db.rollback()
         raise
+    _refresh_committed(db, db_order, db_user)
+    notify()
+
+    return db_order
+
+
+def complete_order(
+    db: Session,
+    db_order: Order,
+    db_account: Optional[Account] = None,
+    by_hand: bool = False,
+    admin: Optional[str] = None,
+) -> Order:
+    """Mark a paid order as delivered and send the customer their service.
+
+    `by_hand`: an admin gave the service outside the order job. The job itself
+    calls this after its own delivery mark, for accounts it has just written.
+    """
+    account_id = db_order.account_id if db_account is None else db_account.id
+    if by_hand:
+        if not account_id:
+            raise OrderNeedsAccountError()
+        if account_id != db_order.account_id:
+            _check_account_owner(db, db_order.user_id, account_id)
+
+    now = datetime.datetime.utcnow()
+    values = {"status": OrderStatus.completed, "account_id": account_id}
+    claim = [Order.id == db_order.id, Order.status == OrderStatus.paid]
+    if by_hand:
+        claim.append(_not_in_delivery())
+        values["delivery_started_at"] = now
+    claimed = db.execute(
+        update(Order)
+        .where(*claim)
+        .values(**values)
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    if claimed != 1:
+        db.rollback()
+        db.refresh(db_order)
+        if by_hand and db_order.status == OrderStatus.paid:
+            raise OrderInDeliveryError()
+        raise OrderStatusConflictError()
+    db.commit()
+    if by_hand:
+        logger.info(f"Order {db_order.id} completed by {admin or 'unknown'}")
     _refresh_committed(db, db_order)
 
+    db_user = user_service.get_user(db, db_order.user_id)
+    if db_user is not None:
+        title = html.escape(db_order.service.name or "") if db_order.service else ""
+        message, keyboard = _completion_notice(db, db_order, db_user, title)
+        _send_notification(
+            db=db,
+            db_user=db_user,
+            type_=NotificationType.order,
+            message=message,
+            send_to_admin=True,
+            keyboard=keyboard,
+        )
     return db_order
 
 
@@ -612,13 +757,21 @@ def get_order_refund(db: Session, db_order: Order) -> int:
         .filter(Transaction.order_id == db_order.id)
         .scalar()
     )
-    price = (db_order.total or 0) - (db_order.total_discount_amount or 0)
+    price = order_price(db_order) - (db_order.refunded_amount or 0)
     return max(0, min(price, charged))
 
 
+UNPAID = (OrderStatus.open, OrderStatus.pending)
 CANCELABLE = (OrderStatus.open, OrderStatus.pending, OrderStatus.paid)
 # a delivery takes seconds; an older mark was left by a crash
 DELIVERY_LIMIT = datetime.timedelta(minutes=5)
+
+
+def _not_in_delivery():
+    return or_(
+        Order.delivery_started_at.is_(None),
+        Order.delivery_started_at < datetime.datetime.utcnow() - DELIVERY_LIMIT,
+    )
 
 
 def start_delivery(db: Session, db_order: Order) -> bool:
@@ -658,10 +811,7 @@ def cancel_order(
         .where(
             Order.id == db_order.id,
             Order.status == status,
-            or_(
-                Order.delivery_started_at.is_(None),
-                Order.delivery_started_at < datetime.datetime.utcnow() - DELIVERY_LIMIT,
-            ),
+            _not_in_delivery(),
         )
         .values(
             status=OrderStatus.canceled,
@@ -682,6 +832,7 @@ def cancel_order(
         db_user = user_service.get_user(db, db_order.user_id)
         # a customer deleted by an older version leaves nobody to refund
         refund = 0 if db_user is None else get_order_refund(db, db_order)
+        code = discount_service.return_use(db, db_order)
         title = html.escape(db_order.service.name or "") if db_order.service else ""
         logger.info(
             f"Order {db_order.id} canceled by {admin or 'unknown'}, refund {refund}"
@@ -730,11 +881,155 @@ def cancel_order(
                     if reason
                     else ""
                 ),
+                code=(
+                    messages.ORDER_CANCELED_CODE_LINE.format(code=html.escape(code))
+                    if code
+                    else ""
+                ),
                 balance=db_user.balance_readable,
             ),
             send_to_admin=True,
         )
 
+    return db_order
+
+
+@dataclass
+class RefundEffect:
+    """What refunding a delivered order does to its account."""
+
+    account: Optional[Account] = None
+    turns_off: bool = False
+    reserve: Optional[Order] = None  # starts by itself once the account is off
+
+
+def get_refund_effect(db: Session, db_order: Order, lock: bool = False) -> RefundEffect:
+    if not db_order.account_id:
+        return RefundEffect()
+    query = db.query(Account).filter(Account.id == db_order.account_id)
+    if lock:
+        # key_share: a purchase on this account must not wait for the refund
+        query = query.populate_existing().with_for_update(key_share=True)
+    account = query.first()
+    if account is None or account.user_id != db_order.user_id:
+        return RefundEffect()
+
+    def delivered(order):
+        return order.delivery_started_at or order.created_at or datetime.datetime.min
+
+    # before the delivered orders: a reserve completed in between is seen there
+    reserve = get_reserved_order(db, account.id)
+    others = (
+        db.query(Order)
+        .filter(
+            Order.account_id == account.id,
+            Order.id != db_order.id,
+            Order.status == OrderStatus.completed,
+        )
+        .all()
+    )
+    mine = (delivered(db_order), db_order.id)
+    if any((delivered(order), order.id) > mine for order in others):
+        return RefundEffect(account=account)  # a later order pays for it now
+    # a ban also turns services off, and lifting it would turn this one back on
+    turns_off = bool(account.enable or account.disabled_by_ban)
+    return RefundEffect(
+        account=account,
+        turns_off=turns_off,
+        reserve=reserve if turns_off else None,
+    )
+
+
+def refund_order(db: Session, db_order: Order, data: OrderRefund, admin: str) -> Order:
+    """Give back a delivered order, in full or in part, and turn its service off."""
+    if db_order.status != OrderStatus.completed:
+        raise OrderStatusConflictError()
+    db_user = user_service.get_user(db, db_order.user_id)
+    if db_user is None:  # deleted by an older version: nobody to refund
+        raise OrderStatusConflictError()
+    # a retry that finds the money already returned is told so, not "too high"
+    if _has_rows(db, Transaction, request_id=data.request_id):
+        raise DuplicateRequestError()
+
+    seen = db_order.refunded_amount or 0
+    try:
+        limit = get_order_refund(db, db_order)
+        if data.amount > limit:
+            raise RefundTooHighError(limit)
+        # the status stays the same, so the amount read is what makes this happen once
+        claimed = db.execute(
+            update(Order)
+            .where(
+                Order.id == db_order.id,
+                Order.status == OrderStatus.completed,
+                Order.refunded_amount == seen,
+            )
+            .values(refunded_amount=seen + data.amount)
+            .execution_options(synchronize_session=False)
+        ).rowcount
+        if claimed != 1:
+            raise OrderStatusConflictError()
+
+        effect = get_refund_effect(db, db_order, lock=True)
+        if effect.turns_off:
+            reserve = effect.reserve
+            if reserve is not None:
+                db.refresh(reserve)
+                started = reserve.delivery_started_at
+                if started and started > datetime.datetime.utcnow() - DELIVERY_LIMIT:
+                    raise OrderInDeliveryError()
+            if effect.account.enable:
+                effect.account.enable = False
+                # the sync job sends only recently changed accounts to the servers
+                effect.account.modified_at = datetime.datetime.utcnow()
+            effect.account.disabled_by_ban = False
+            db.flush()
+
+        email = html.escape(effect.account.email) if effect.account else ""
+        create_transaction(
+            db,
+            db_user=db_user,
+            db_order=db_order,
+            transaction=TransactionCreate(
+                user_id=db_user.id,
+                description=messages.ORDER_CANCELED_REFUND_DESCRIPTION.format(
+                    id=db_order.id
+                ),
+                amount=data.amount,
+                type=TransactionType.order,
+            ),
+            notify=False,  # the one message below carries the refund
+            admin=admin,
+            reason=data.reason,
+            request_id=data.request_id,
+        )
+    except IntegrityError as error:
+        db.rollback()
+        _raise_duplicate_request(db, data.request_id, error)
+    except Exception:
+        db.rollback()
+        raise
+    logger.info(f"Order {db_order.id} refunded by {admin}, amount {data.amount}")
+    _refresh_committed(db, db_order, db_user)
+
+    _send_notification(
+        db=db,
+        db_user=db_user,
+        type_=NotificationType.order,
+        message=messages.ORDER_REFUNDED_NOTIFICATION.format(
+            title=html.escape(db_order.service.name or "") if db_order.service else "",
+            id=db_order.id,
+            amount=f"{data.amount:,}",
+            service=(
+                messages.ORDER_REFUNDED_SERVICE_OFF.format(email=email)
+                if effect.turns_off
+                else ""
+            ),
+            reason=html.escape(data.reason),
+            balance=db_user.balance_readable,
+        ),
+        send_to_admin=True,
+    )
     return db_order
 
 
@@ -775,26 +1070,6 @@ def cancel_own_reserve(
     except OrderStatusConflictError as error:  # canceled or started in the meantime
         raise ReserveNotFoundError() from error
     return refund
-
-
-def update_order_status(
-    db: Session,
-    db_order: Order,
-    status: OrderStatus,
-    db_account: Optional[Account] = None,
-):
-    order_modify = OrderModify(
-        user_id=db_order.user_id,
-        account_id=db_order.account_id if db_account is None else db_account.id,
-        service_id=db_order.service_id,
-        duration=db_order.duration,
-        data_limit=db_order.data_limit,
-        total=db_order.total,
-        total_discount_amount=db_order.total_discount_amount,
-        status=status,
-    )
-
-    return update_order(db=db, db_order=db_order, modify=order_modify)
 
 
 def get_orders(
@@ -933,17 +1208,6 @@ def _process_order(
             send_to_admin=True,
         )
 
-    if db_order.status == OrderStatus.completed:
-        message, keyboard = _completion_notice(db, db_order, db_user, order_title)
-        _send_notification(
-            db=db,
-            db_user=db_user,
-            type_=NotificationType.order,
-            message=message,
-            send_to_admin=True,
-            keyboard=keyboard,
-        )
-
 
 def _completion_notice(db: Session, db_order: Order, db_user: User, title: str):
     """Completion text with link, end date and buttons; today's text if anything is missing."""
@@ -990,79 +1254,64 @@ def _validate_order(
     db: Session,
     db_user: User,
     db_order: Order,
-    modify: Optional[OrderModify] = None,
     allow_debt: Optional[bool] = False,
     credit: int = 0,
 ):
-    # Only a new or changed link: admins can move an account to another user,
-    # and orders already pointing at it must stay editable.
-    account_id = db_order.account_id if modify is None else modify.account_id
-    if account_id and (modify is None or account_id != db_order.account_id):
-        account = db.get(Account, account_id)
-        if account and account.user_id != db_user.id:
-            raise AccountOwnershipError
-
-    if db_order.status in [OrderStatus.completed] or (
-        modify
-        and modify.status == OrderStatus.completed
-        and db_order.status != OrderStatus.paid
-    ):
+    """Checks for a new order, before it is saved."""
+    _check_account_owner(db, db_user.id, db_order.account_id)
+    if db_order.status == OrderStatus.completed:
         raise OrderStatusConflictError
-
-    if db_order.status in [OrderStatus.completed, OrderStatus.canceled]:
+    if db_order.status == OrderStatus.canceled:
         raise OrderNotEditableError
+    _check_discount(db_order.total, db_order.total_discount_amount)
+    if db_order.status in UNPAID:
+        for status in UNPAID:
+            _check_unpaid_limit(db, db_user.id, status)
+    if db_order.status == OrderStatus.paid:
+        _check_payable(db, db_user, db_order, allow_debt, credit)
 
-    if db_order.status in [OrderStatus.paid] and (
-        modify and modify.status not in [OrderStatus.completed]
-    ):
-        raise OrderStatusConflictError
 
-    if modify and modify.status == OrderStatus.canceled:
-        # cancel_order also refunds and tells the customer
-        raise OrderStatusConflictError
+def _check_account_owner(db: Session, user_id: int, account_id: Optional[int]):
+    account = db.get(Account, account_id) if account_id else None
+    if account and account.user_id != user_id:
+        raise AccountOwnershipError
 
-    if modify is None or db_order.status in [OrderStatus.open, OrderStatus.pending]:
-        # not for paid orders: old rows must stay completable
-        source = db_order if modify is None else modify
-        if not 0 <= (source.total_discount_amount or 0) <= (source.total or 0):
-            raise InvalidDiscountError()
 
-    if db_order.status in [OrderStatus.open, OrderStatus.pending]:
-        open_orders, count_open = get_orders(
-            db=db, user_id=db_user.id, status=OrderStatus.open
+def _check_discount(price: Optional[int], discount: Optional[int]):
+    if not 0 <= (discount or 0) <= (price or 0):
+        raise InvalidDiscountError()
+
+
+def _check_unpaid_limit(
+    db: Session, user_id: int, status: OrderStatus, order_id: Optional[int] = None
+):
+    """One open and one pending order per customer; an edited order is not in its own way."""
+    query = db.query(Order).filter(Order.user_id == user_id, Order.status == status)
+    if order_id is not None:
+        query = query.filter(Order.id != order_id)
+    count = query.count()
+    if count:
+        raise (
+            MaxOpenOrderError(count)
+            if status == OrderStatus.open
+            else MaxPendingOrderError(count)
         )
-        pending_orders, count_pending = get_orders(
-            db=db, user_id=db_user.id, status=OrderStatus.pending
+
+
+def _check_payable(
+    db: Session, db_user: User, db_order: Order, allow_debt: bool, credit: int = 0
+):
+    if not db_order.service_id:
+        raise OrderNeedsServiceError()
+    if db_order.account_id:
+        existing = get_reserved_order(
+            db, db_order.account_id, exclude_order_id=db_order.id
         )
-        if (count_open > 0 and modify is None) or (
-            modify and modify.status is OrderStatus.open and count_open > 0
-        ):
-            raise MaxOpenOrderError(count_open)
-
-        if (count_pending > 0 and modify is None) or (
-            modify and modify.status is OrderStatus.pending and count_pending > 0
-        ):
-            raise MaxPendingOrderError(count_pending)
-
-    if (db_order.status == OrderStatus.paid and modify is None) or (
-        modify and modify.status == OrderStatus.paid
-    ):
-        if not db_order.service_id:
-            raise OrderNeedsServiceError()
-
-        if account_id:
-            existing = get_reserved_order(db, account_id, exclude_order_id=db_order.id)
-            if existing:
-                raise ReserveAlreadyExistsError(existing.id)
-
-        total = db_order.total - db_order.total_discount_amount
-
-        if (
-            (db_user.balance or 0) + credit < total
-            and ((modify and not modify.is_debt) or not allow_debt)
-            and total != 0
-        ):
-            raise NoEnoughBalanceError(total=total)
+        if existing:
+            raise ReserveAlreadyExistsError(existing.id)
+    price = order_price(db_order)
+    if price and not allow_debt and (db_user.balance or 0) + credit < price:
+        raise NoEnoughBalanceError(total=price)
 
 
 # Payment CRUDs
@@ -1173,10 +1422,6 @@ def create_payment_with_order(
         total_discount_amount=totals["total_discount_amount"],
     )
 
-    payment_tx_desc = None
-    order_tx_desc = None
-    sub_total = db_order.total - db_order.total_discount_amount
-
     try:
         _refuse_banned(db, db_user)
         payment_credit = (
@@ -1208,48 +1453,9 @@ def create_payment_with_order(
         db.add(db_payment)
         db.flush()
 
-        if db_payment.status == PaymentStatus.paid and db_payment.total > 0:
-            payment_tx_desc = messages.PAYMENT_PAID_DESCRIPTION.format(
-                method=PAYMENT_METHODS[db_payment.method.value], id=db_payment.id
-            )
-            db.add(
-                Transaction(
-                    user_id=db_user.id,
-                    payment_id=db_payment.id,
-                    payment_account_id=db_payment.payment_account_id,
-                    description=payment_tx_desc,
-                    amount=db_payment.total,
-                    type=TransactionType.payment,
-                    created_by=admin,
-                )
-            )
-
-        debit = 0
-        if db_order.status == OrderStatus.paid and sub_total > 0:
-            debit = sub_total
-            order_tx_desc = messages.ORDER_PAID_DESCRIPTION.format(id=db_order.id)
-            db.add(
-                Transaction(
-                    user_id=db_user.id,
-                    order_id=db_order.id,
-                    description=order_tx_desc,
-                    amount=-sub_total,
-                    type=TransactionType.order,
-                    created_by=admin,
-                )
-            )
-
-        if payment_credit or debit:
-            if not _change_balance(
-                db,
-                db_user.id,
-                payment_credit - debit,
-                minimum=(
-                    debit - payment_credit if debit and not payload.is_debt else None
-                ),
-            ):
-                raise NoEnoughBalanceError(total=sub_total)
-
+        notify = _book_payment_and_order(
+            db, db_user, db_order, db_payment, allow_debt=payload.is_debt, admin=admin
+        )
         db.commit()
     except IntegrityError as error:
         db.rollback()
@@ -1258,34 +1464,97 @@ def create_payment_with_order(
         db.rollback()
         raise
     _refresh_committed(db, db_order, db_payment, db_user)
-
-    if payment_tx_desc:
-        _send_notification(
-            db=db,
-            db_user=db_user,
-            type_=NotificationType.transaction,
-            message=messages.TRANSACTION_DEPOSIT_NOTIFICATION.format(
-                amount=f"{db_payment.total:,}", description=payment_tx_desc
-            )
-            + messages.USER_BALANCE.format(balance=db_user.balance_readable),
-            send_to_admin=True,
-        )
-
-    if order_tx_desc:
-        _send_notification(
-            db=db,
-            db_user=db_user,
-            type_=NotificationType.order,
-            message=messages.ORDER_PAID_NOTIFICATION.format(
-                title=html.escape(db_service.name) if db_service else "",
-                id=db_order.id,
-                amount=f"{sub_total:,}",
-                balance=db_user.balance_readable,
-            ),
-            send_to_admin=True,
-        )
+    notify()
 
     return db_payment, db_order
+
+
+def _book_payment_and_order(
+    db: Session,
+    db_user: User,
+    db_order: Order,
+    db_payment: Optional[Payment],
+    allow_debt: bool,
+    admin: Optional[str] = None,
+) -> Callable[[], None]:
+    """Credit a paid payment and charge a paid order in one balance change.
+
+    Never commits; returns what tells the customer, to call after the commit.
+    """
+    credit = debit = 0
+    payment_text = ""
+    if db_payment is not None and db_payment.status == PaymentStatus.paid:
+        credit = db_payment.total
+    if credit > 0:
+        payment_text = messages.PAYMENT_PAID_DESCRIPTION.format(
+            method=PAYMENT_METHODS[db_payment.method.value], id=db_payment.id
+        )
+        db.add(
+            Transaction(
+                user_id=db_user.id,
+                payment_id=db_payment.id,
+                payment_account_id=db_payment.payment_account_id,
+                description=payment_text,
+                amount=credit,
+                type=TransactionType.payment,
+                created_by=admin,
+            )
+        )
+    if db_order.status == OrderStatus.paid:
+        debit = order_price(db_order)
+    if debit > 0:
+        db.add(
+            Transaction(
+                user_id=db_user.id,
+                order_id=db_order.id,
+                description=messages.ORDER_PAID_DESCRIPTION.format(id=db_order.id),
+                amount=-debit,
+                type=TransactionType.order,
+                created_by=admin,
+            )
+        )
+
+    if credit or debit:
+        if not _change_balance(
+            db,
+            db_user.id,
+            credit - debit,
+            minimum=debit - credit if debit and not allow_debt else None,
+        ):
+            raise NoEnoughBalanceError(total=debit)
+    db.flush()
+
+    def notify():
+        if credit > 0:
+            _send_notification(
+                db=db,
+                db_user=db_user,
+                type_=NotificationType.transaction,
+                message=messages.TRANSACTION_DEPOSIT_NOTIFICATION.format(
+                    amount=f"{credit:,}", description=payment_text
+                )
+                + messages.USER_BALANCE.format(balance=db_user.balance_readable),
+                send_to_admin=True,
+            )
+        if debit > 0:
+            _send_notification(
+                db=db,
+                db_user=db_user,
+                type_=NotificationType.order,
+                message=messages.ORDER_PAID_NOTIFICATION.format(
+                    title=(
+                        html.escape(db_order.service.name or "")
+                        if db_order.service
+                        else ""
+                    ),
+                    id=db_order.id,
+                    amount=f"{debit:,}",
+                    balance=db_user.balance_readable,
+                ),
+                send_to_admin=True,
+            )
+
+    return notify
 
 
 class PaymentDecisionError(EloraApplicationError):

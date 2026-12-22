@@ -32,6 +32,20 @@ export const BalanceChange = ({ balance, change }) => {
   );
 };
 
+/** Money already moved by hand, so the same amount is not returned twice. */
+export const RecentChanges = ({ rows }) =>
+  rows.length > 0 && (
+    <Alert severity="warning">
+      Latest manual changes to this customer&apos;s balance. Check that the same money is not
+      returned twice:
+      {rows.map((row) => (
+        <Typography key={row.id} variant="body2">
+          {row.created_at.slice(0, 10)}: {separateNum(row.amount)}, {row.reason}
+        </Typography>
+      ))}
+    </Alert>
+  );
+
 /** Confirms a cancel or a reversal: `<url>/<id>/<action>`, after showing what it changes. */
 const Correction = forwardRef(({ title, url, action, note, submitLabel, onDone }, ref) => {
   const modalRef = useRef();
@@ -95,17 +109,7 @@ const Correction = forwardRef(({ title, url, action, note, submitLabel, onDone }
         <Stack spacing={2}>
           <BalanceChange balance={preview.balance} change={preview.change} />
           {note && <Alert severity="info">{note}</Alert>}
-          {preview.recent_adjustments.length > 0 && (
-            <Alert severity="warning">
-              Latest manual changes to this customer&apos;s balance. Check that the same money is
-              not returned twice:
-              {preview.recent_adjustments.map((row) => (
-                <Typography key={row.id} variant="body2">
-                  {row.created_at.slice(0, 10)}: {separateNum(row.amount)}, {row.reason}
-                </Typography>
-              ))}
-            </Alert>
-          )}
+          <RecentChanges rows={preview.recent_adjustments} />
           <TextField
             label="Reason (the customer sees it)"
             required

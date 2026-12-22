@@ -100,7 +100,7 @@ def _has_qualifying_order(db: Session, friend_id: int) -> bool:
         .filter(
             Order.user_id == friend_id,
             Order.status == OrderStatus.completed,
-            Order.total - Order.total_discount_amount > 0,
+            Order.total - Order.total_discount_amount - Order.refunded_amount > 0,
         )
         .first()
         is not None

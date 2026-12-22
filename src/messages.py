@@ -37,7 +37,7 @@ PAYMENT_REVERSED_CHANGE = """
 
 ORDER_CANCELED_NOTIFICATION = """
 ❌ سفارش {title} با شناسه <code>{id}</code> لغو شد.
-{refund}{reason}
+{refund}{reason}{code}
 💰 موجودی حساب: <code>{balance}</code> تومان
 """
 
@@ -47,6 +47,23 @@ ORDER_CANCELED_REFUND_LINE = """
 
 ORDER_CANCELED_REASON_LINE = """
 📝 دلیل: {reason}
+"""
+
+ORDER_CANCELED_CODE_LINE = """
+🎟 کد تخفیف <code>{code}</code> دوباره قابل استفاده است.
+"""
+
+ORDER_REFUNDED_NOTIFICATION = """
+↩️ وجه سفارش {title} با شناسه <code>{id}</code> بازگردانده شد.
+
+➕ بازگشت به موجودی حساب: <code>{amount}</code> تومان
+{service}
+📝 دلیل: {reason}
+💰 موجودی حساب: <code>{balance}</code> تومان
+"""
+
+ORDER_REFUNDED_SERVICE_OFF = """
+⛔️ سرویس شما با شناسه {email} غیرفعال شد.
 """
 
 REFERRAL_BONUS_DESCRIPTION = """

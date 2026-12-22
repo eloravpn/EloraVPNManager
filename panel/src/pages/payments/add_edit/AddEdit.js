@@ -31,6 +31,7 @@ import { OrderInfo } from 'pages/components/user_info/OrderInfo';
 import { Fragment, memo, useEffect, useState } from 'react';
 import { convertByteToInt, convertToByte, formValues, getDayPersian, separateNum } from 'utils';
 import * as yup from 'yup';
+import { canEditOrder } from 'pages/orders/rules';
 import { calculateDiscounts, formatPaymentAccountLabel } from './discountUtils';
 
 const editInitialForm = {
@@ -424,6 +425,7 @@ const AddEdit = (props) => {
                       label="Linked Order (optional)"
                       name="order_id"
                       options={orders}
+                      disabled={isLockedEdit}
                       isLoading={isLoadingOrders}
                       onChange={(order) => {
                         if (!order) return;
@@ -436,6 +438,15 @@ const AddEdit = (props) => {
                       }}
                     />
                   </Grid>
+
+                  {canEditOrder(orders?.find((order) => order.id === values.order_id)) && (
+                    <Grid item xs={12}>
+                      <Alert severity="info">
+                        This only adds to the balance; the order stays unpaid. To pay it, use
+                        &quot;Take payment&quot; on the Orders page instead.
+                      </Alert>
+                    </Grid>
+                  )}
 
                   <Grid item xs={12} sm={isEditMode ? 12 : 7}>
                     <TextField label="Amount" price name="total" disabled={isLockedEdit} />
@@ -472,11 +483,12 @@ const AddEdit = (props) => {
                   name="payment_account_id"
                   options={paymentAccounts}
                   isLoading={isLoadingPaymentAccounts}
+                  disabled={isLockedEdit}
                 />
               </Grid>
 
               <Grid item xs={12} sm={6}>
-                <DatePicker name="paid_at" label="Paid Date" />
+                <DatePicker name="paid_at" label="Paid Date" disabled={isLockedEdit} />
               </Grid>
 
               <Grid item xs={12} sm={6}>
@@ -502,13 +514,13 @@ const AddEdit = (props) => {
                   <Select
                     label="Order Status"
                     name="order_status"
-                    options={GLOBAL.statusOrderEdit}
+                    options={GLOBAL.statusOrderCreate}
                   />
                 </Grid>
               )}
 
               <Grid item xs={6} sm={isCombinedMode ? 2 : 6} display="flex" alignItems="center">
-                <CheckBox name="verify" label="Verified" />
+                <CheckBox name="verify" label="Verified" disabled={isLockedEdit} />
               </Grid>
 
               {isCombinedMode && (

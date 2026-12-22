@@ -21,6 +21,7 @@ from src.accounts.models import Account, AccountUsedTraffic
 from src.commerce.models import Order, Service
 from src.commerce.schemas import OrderStatus
 from src.database import Base
+from src.discount.models import DiscountUse
 from src.telegram import utils
 from src.telegram.user import captions, discount_messages, messages, purchase
 from src.topup import flow
@@ -39,6 +40,7 @@ class ScreensCase(BotCase):
                 AccountUsedTraffic.__table__,
                 Order.__table__,
                 Service.__table__,
+                DiscountUse.__table__,  # canceling a reserve looks for its code
             ],
         )
         from src.users.models import User

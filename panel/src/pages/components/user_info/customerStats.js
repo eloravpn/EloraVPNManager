@@ -21,7 +21,8 @@ export const getOrderNetAmount = (order) => {
   if (!order) return 0;
   const total = Number(order.total) || 0;
   const discount = Number(order.total_discount_amount) || 0;
-  return Math.max(0, total - discount);
+  const refunded = Number(order.refunded_amount) || 0;
+  return Math.max(0, total - discount - refunded);
 };
 
 export const summarizeCustomerContext = ({

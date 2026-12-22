@@ -45,7 +45,11 @@ def code_discount(offer: DiscountOffer, base: int) -> int:
 
 
 def _paid_amount():
-    return func.coalesce(Order.total, 0) - func.coalesce(Order.total_discount_amount, 0)
+    return (
+        func.coalesce(Order.total, 0)
+        - func.coalesce(Order.total_discount_amount, 0)
+        - Order.refunded_amount
+    )
 
 
 def past_purchase() -> ColumnElement:
@@ -114,11 +118,15 @@ def check_customer(
         refuse(R.used_up)
 
     if offer.kind == OfferKind.personal:
-        used = db.query(DiscountUse.id).filter(DiscountUse.code_id == code.id)
+        used = db.query(DiscountUse.id).filter(
+            DiscountUse.code_id == code.id, DiscountUse.returned_at.is_(None)
+        )
         allowed = 1
     else:
         used = db.query(DiscountUse.id).filter(
-            DiscountUse.offer_id == offer.id, DiscountUse.user_id == user.id
+            DiscountUse.offer_id == offer.id,
+            DiscountUse.user_id == user.id,
+            DiscountUse.returned_at.is_(None),
         )
         allowed = offer.max_uses_per_user
     if used.count() >= allowed:

@@ -12,10 +12,11 @@ import useOrders from 'hooks/useOrders';
 import UserSelect from 'pages/components/select/users';
 import { memo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { convertByteToInt } from 'utils';
 import { CancelOrder, canCancelOrder } from '../components/correction';
+import { CompleteOrder, RefundOrder, TakePayment } from './actions';
 import AddEdit from './add_edit';
 import columns from './columns';
+import { canCompleteOrder, canEditOrder, canPayOrder, canRefundOrder } from './rules';
 
 const pageName = 'Orders';
 
@@ -24,6 +25,9 @@ const Orders = () => {
   const gridRef = useRef();
   const filterRef = useRef();
   const cancelRef = useRef();
+  const payRef = useRef();
+  const completeRef = useRef();
+  const refundRef = useRef();
 
   const { orders } = useOrders();
   let [searchParams] = useSearchParams();
@@ -32,7 +36,7 @@ const Orders = () => {
 
   const handleEdit = ({ row }) => {
     createRef.current.changeStatus();
-    setItem({ ...row, data_limit: convertByteToInt(row.data_limit) });
+    setItem(row);
   };
 
   const createRow = (data) => {
@@ -78,6 +82,9 @@ const Orders = () => {
         </CustomDrawer>
       </Formik>
       <CancelOrder ref={cancelRef} onDone={editRow} />
+      <TakePayment ref={payRef} onDone={editRow} />
+      <CompleteOrder ref={completeRef} onDone={editRow} />
+      <RefundOrder ref={refundRef} onDone={editRow} />
 
       <AddEdit
         pageName={pageName}
@@ -116,6 +123,27 @@ const Orders = () => {
           }}
           moreActions={[
             {
+              onClick: ({ row }) => payRef.current.open(row),
+              hidden: ({ row }) => !canPayOrder(row),
+              icon: 'payments',
+              color: 'success',
+              name: 'Take payment'
+            },
+            {
+              onClick: ({ row }) => completeRef.current.open(row),
+              hidden: ({ row }) => !canCompleteOrder(row),
+              icon: 'task_alt',
+              color: 'success',
+              name: 'Complete by hand'
+            },
+            {
+              onClick: ({ row }) => refundRef.current.open(row),
+              hidden: ({ row }) => !canRefundOrder(row),
+              icon: 'undo',
+              color: 'red',
+              name: 'Refund'
+            },
+            {
               onClick: ({ row }) => cancelRef.current.open(row.id),
               hidden: ({ row }) => !canCancelOrder(row),
               icon: 'cancel',
@@ -124,6 +152,7 @@ const Orders = () => {
             },
             {
               onClick: handleEdit,
+              hidden: ({ row }) => !canEditOrder(row),
               icon: 'edit',
               color: 'primary',
               name: 'Edit'

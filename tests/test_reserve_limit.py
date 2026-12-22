@@ -12,7 +12,7 @@ import src.commerce.service as service
 import src.users.models as user_models
 from src.accounts.models import Account
 from src.commerce.exc import ReserveAlreadyExistsError
-from src.commerce.schemas import OrderCreate, OrderModify, OrderStatus
+from src.commerce.schemas import OrderCreate, OrderStatus
 from src.database import Base
 
 User = user_models.User
@@ -120,17 +120,7 @@ class ReserveLimitTest(unittest.TestCase):
 
     def test_completing_the_reserve_is_allowed(self):
         db_order = self.paid_order(self.db.get(Account, 10))
-        service.update_order(
-            db=self.db,
-            db_order=db_order,
-            modify=OrderModify(
-                account_id=10,
-                duration=30,
-                total=0,
-                total_discount_amount=0,
-                status=OrderStatus.completed,
-            ),
-        )
+        service.complete_order(self.db, db_order)
         self.db.refresh(db_order)
         self.assertEqual(db_order.status, OrderStatus.completed)
 

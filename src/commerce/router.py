@@ -12,12 +12,17 @@ import src.accounts.service as account_service
 import src.commerce.service as commerce_service
 import src.users.service as user_service
 from src.admins.schemas import Admin
-from src.commerce.exc import PaymentNotReversibleError
+from src.commerce.exc import OrderNeedsServiceError, PaymentNotReversibleError
 from src.commerce.models import Order, PaymentAccount
 from src.commerce.schemas import (
     OrderResponse,
     OrderCreate,
+    OrderComplete,
     OrderModify,
+    OrderPay,
+    OrderRefund,
+    PayPreview,
+    RefundPreview,
     OrdersResponse,
     OrderStatus,
     ServicesResponse,
@@ -114,16 +119,154 @@ def modify_order(
     if not db_order:
         raise HTTPException(status_code=404, detail="Order not found")
 
+    db_service = None
+    if order.service_id and order.service_id > 0:
+        db_service = commerce_service.get_service(db=db, service_id=order.service_id)
+        if not db_service:
+            raise HTTPException(status_code=404, detail="Service not found")
+    if order.account_id and not account_service.get_account(db, order.account_id):
+        raise HTTPException(status_code=404, detail="Account not found")
+
     try:
-        db_order = commerce_service.update_order(
-            db=db, db_order=db_order, modify=order, admin=admin.username
+        return commerce_service.update_order(
+            db=db, db_order=db_order, modify=order, db_service=db_service
         )
-    except IntegrityError:
-        raise HTTPException(status_code=409, detail="Order already exists")
     except EloraApplicationError as error:
         raise HTTPException(status_code=409, detail=error.message())
 
-    return db_order
+
+@order_router.get(
+    "/orders/{order_id}/pay-preview", tags=["Order"], response_model=PayPreview
+)
+def preview_pay_order(
+    order_id: int,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    db_order = commerce_service.get_order(db, order_id=order_id)
+    if not db_order or not db_order.user:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if db_order.status not in commerce_service.UNPAID:
+        raise HTTPException(status_code=409, detail="This order is not waiting for pay")
+    if not db_order.service_id:
+        raise HTTPException(status_code=409, detail=OrderNeedsServiceError().message())
+
+    price = commerce_service.order_price(db_order)
+    balance = db_order.user.balance or 0
+    # a debt counts too, but a free order needs no money even from a customer in debt
+    missing = max(0, price - balance) if price else 0
+    return {"price": price, "balance": balance, "missing": missing}
+
+
+@order_router.post(
+    "/orders/{order_id}/pay", tags=["Order"], response_model=OrderResponse
+)
+def pay_order(
+    order_id: int,
+    payload: OrderPay,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    """Take payment for an unpaid order: payment, charge and status together."""
+    db_order = commerce_service.get_order(db, order_id=order_id)
+    if not db_order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    db_payment_account = None
+    if payload.payment_account_id:
+        db_payment_account = commerce_service.get_payment_account(
+            db, payload.payment_account_id
+        )
+        if not db_payment_account:
+            raise HTTPException(status_code=404, detail="Payment account not found")
+
+    try:
+        return commerce_service.pay_order(
+            db=db,
+            db_order=db_order,
+            data=payload,
+            db_payment_account=db_payment_account,
+            admin=admin.username,
+        )
+    except EloraApplicationError as error:
+        raise HTTPException(status_code=409, detail=error.message())
+
+
+@order_router.post(
+    "/orders/{order_id}/complete", tags=["Order"], response_model=OrderResponse
+)
+def complete_order(
+    order_id: int,
+    payload: OrderComplete,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    """Mark a paid order as delivered by hand, with the account that was given."""
+    db_order = commerce_service.get_order(db, order_id=order_id)
+    if not db_order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    db_account = account_service.get_account(db, payload.account_id)
+    if not db_account:
+        raise HTTPException(status_code=404, detail="Account not found")
+
+    try:
+        return commerce_service.complete_order(
+            db=db,
+            db_order=db_order,
+            db_account=db_account,
+            by_hand=True,
+            admin=admin.username,
+        )
+    except EloraApplicationError as error:
+        raise HTTPException(status_code=409, detail=error.message())
+
+
+@order_router.get(
+    "/orders/{order_id}/refund-preview", tags=["Order"], response_model=RefundPreview
+)
+def preview_refund_order(
+    order_id: int,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    db_order = commerce_service.get_order(db, order_id=order_id)
+    if not db_order or not db_order.user:
+        raise HTTPException(status_code=404, detail="Order not found")
+    limit = commerce_service.get_order_refund(db, db_order)
+    if db_order.status != OrderStatus.completed or limit <= 0:
+        raise HTTPException(
+            status_code=409, detail="Nothing can be refunded for this order"
+        )
+
+    effect = commerce_service.get_refund_effect(db, db_order)
+    return {
+        **_correction_preview(db, db_order.user, limit),
+        "account_email": effect.account.email if effect.account else None,
+        "turns_off": effect.turns_off,
+        "starts_order_id": effect.reserve.id if effect.reserve else None,
+    }
+
+
+@order_router.post(
+    "/orders/{order_id}/refund", tags=["Order"], response_model=OrderResponse
+)
+def refund_order(
+    order_id: int,
+    payload: OrderRefund,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    """Give back a delivered order, in full or in part. Its service is turned off."""
+    db_order = commerce_service.get_order(db, order_id=order_id)
+    if not db_order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    try:
+        return commerce_service.refund_order(
+            db=db, db_order=db_order, data=payload, admin=admin.username
+        )
+    except EloraApplicationError as error:
+        raise HTTPException(status_code=409, detail=error.message())
 
 
 @order_router.post(

@@ -513,7 +513,13 @@ def _result_sets(db: Session, utc: datetime) -> dict:
             ),
         )
         .join(Notification, delivered)
-        .join(DiscountUse, DiscountUse.code_id == AutoMessageSend.code_id)
+        .join(
+            DiscountUse,
+            and_(
+                DiscountUse.code_id == AutoMessageSend.code_id,
+                DiscountUse.returned_at.is_(None),
+            ),
+        )
         .group_by(AutoMessageSend.kind)
     )
     for kind, used, sales, cost, used30, sales30, cost30 in uses:
