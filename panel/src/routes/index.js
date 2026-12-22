@@ -11,6 +11,7 @@ import config from 'config';
 import Users from '../pages/users';
 import PropTypes from 'prop-types';
 import Orders from 'pages/orders';
+import OrderDetails from 'pages/orders/details';
 import Services from '../pages/services';
 import Payments from 'pages/payments';
 import Transactions from 'pages/transactions';
@@ -132,6 +133,14 @@ const Routerr = () => {
           element={
             <PrivateRoute>
               <Orders />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="orders/:id"
+          element={
+            <PrivateRoute>
+              <OrderDetails />
             </PrivateRoute>
           }
         />

@@ -1,36 +1,17 @@
-import {
-  AttachEmail,
-  AvTimer,
-  Close,
-  DataUsage,
-  Fingerprint,
-  MoneyOff,
-  NotInterested,
-  TaskAlt
-} from '@mui/icons-material';
-import {
-  Alert,
-  AlertTitle,
-  Box,
-  DialogActions,
-  Divider,
-  Grid,
-  IconButton,
-  InputAdornment,
-  Typography
-} from '@mui/material';
-import Avatar from 'components/avatar';
+import { Alert, Box, DialogActions, Grid, Typography } from '@mui/material';
 import Button from 'components/button';
 import Autocomplete from 'components/formik/autocomplete';
 import CheckBox from 'components/formik/checkbox';
+import DatePicker from 'components/formik/date_picker';
 import Select from 'components/formik/select';
 import TextField from 'components/formik/textfield';
 import HttpService from 'components/httpService';
 import Http from 'components/httpService/Http';
 import api from 'components/httpService/api';
 import GLOBAL from 'components/variables';
-import { Form, Formik, useFormikContext } from 'formik';
+import { Form, Formik } from 'formik';
 import useOrders from 'hooks/useOrders';
+import usePaymentAccounts from 'hooks/usePaymentAccounts';
 import useUsers from 'hooks/useUsers';
 import DataLimit from 'pages/components/dataLimit';
 import Durations from 'pages/components/durations';
@@ -38,497 +19,341 @@ import ServicesSelect from 'pages/components/select/services';
 import UserSelect from 'pages/components/select/users';
 import UserInfo from 'pages/components/user_info';
 import { OrderInfo } from 'pages/components/user_info/OrderInfo';
-import { Fragment, memo, useEffect, useState } from 'react';
-import {
-  convertByteToInt,
-  convertToByte,
-  getDayPersian,
-  getExpireTime,
-  separateNum,
-  stringAvatar
-} from 'utils';
+import PriceSummary from 'pages/payments/add_edit/PriceSummary';
+import { formatPaymentAccountLabel } from 'pages/payments/add_edit/discountUtils';
+import { memo, useEffect, useMemo, useState } from 'react';
+import { convertByteToInt, convertToByte, getDayPersian, separateNum } from 'utils';
 import * as yup from 'yup';
-import { orderPrice, planValues } from '../rules';
+import { discountToBalance, orderPrice, orderRequest, planValues, priceOf } from '../rules';
 
 const initialForm = {
-  account_id: 0,
-  service_id: '',
-  user_id: 0,
-  duration: 1,
-  total: 0,
-  total_discount_amount: 0,
-  status: 'PAID',
+  user_id: null,
+  account_id: null,
+  service_id: null,
+  duration: 30,
   data_limit: 0,
   ip_limit: 0,
+  total: 0,
+  total_discount_amount: 0,
   extra_discount: 0,
-  dis: 0,
-  is_debt: false
+  discount_percent: 0,
+  status: 'PAID',
+  is_debt: false,
+  payment_account_id: null,
+  method: 'MONEY_ORDER',
+  payment_status: 'PAID',
+  verify: true
 };
 
+const money = (label) =>
+  yup.number().typeError(`${label} must be a number`).min(0, `${label} cannot be negative`);
+
 const validationSchema = yup.object({
-  user_id: yup.number().required(),
-  ip_limit: yup.number(),
+  user_id: yup.number().nullable().required('Please select a user'),
   service_id: yup
     .number()
-    .transform((value, original) => (original === '' ? null : value))
     .nullable()
     // an order without a service is never delivered
     .when('status', {
       is: 'PAID',
       then: (schema) => schema.required('Choose a service: an order without one cannot be paid')
     }),
-  extra_discount: yup.number().min(0, 'Discount cannot be negative')
+  total: money('The price'),
+  extra_discount: money('Discount').test(
+    'fits',
+    'The discount is larger than the price',
+    (value, { parent }) => {
+      const { grossTotal, serviceDiscount } = priceOf(parent);
+      return (value || 0) <= grossTotal - serviceDiscount;
+    }
+  ),
+  discount_percent: yup
+    .number()
+    .typeError('Percentage must be a number')
+    .min(0, 'Must be between 0 and 100')
+    .max(100, 'Must be between 0 and 100')
 });
 
-const ExtraField = (props) => {
-  const {
-    values: { dis, total, total_discount_amount },
-    setFieldValue
-  } = useFormikContext();
+const accountLabel = ({ id, email, used_traffic, data_limit, expired_at }) =>
+  `#${id} | ${email} | ${convertByteToInt(used_traffic).toFixed(1)}/${convertByteToInt(
+    data_limit
+  ).toFixed(1)} GB | ${expired_at ? `until ${getDayPersian(expired_at)}` : 'no end date'}`;
 
-  useEffect(() => {
-    // set the value of textC, based on textA and textB
-    setFieldValue(props.name, ((+total - +total_discount_amount) * +dis) / 100);
-  }, [dis]);
-
-  return <TextField {...props} />;
-};
-
-const AddEdit = (props) => {
-  const { refrence, initial, createRow, editRow, initialOrder } = props;
-
-  const [postDataLoading, setPostDataLoading] = useState(false);
-  const [accounts, setAccounts] = useState([]);
-  const [pickedBalance, setPickedBalance] = useState(0);
-  const { getUser, user, isLoading: isLoadingUser } = useUsers();
-  const balance = user ? user.balance || 0 : pickedBalance;
+/**
+ * The one form for an order: a row with an `id` is edited, anything else is a new order,
+ * for `initial.user_id` when given. `onDone` is called after saving.
+ */
+const AddEdit = ({ refrence, initial, onDone, withPayment = false }) => {
   const isEdit = Boolean(initial?.id);
+  const { getUser, user, setUser, isLoading: isLoadingUser } = useUsers();
   const { orders, isLoading: isLoadingOrders, getOrders } = useOrders();
+  const {
+    paymentAccounts,
+    isLoading: isLoadingAccounts,
+    getPaymentAccounts
+  } = usePaymentAccounts();
+  const [isSaving, setIsSaving] = useState(false);
+  const balance = user ? user.balance || 0 : 0;
 
   useEffect(() => {
-    if (initial.user_id) getUser(initial.user_id);
-    if (initial.user_id) getOrders({ user_id: initial?.user_id, sort: '-modified' });
-    return () => {};
+    if (initial?.user_id) {
+      getUser(initial.user_id);
+      getOrders({ user_id: initial.user_id, sort: '-modified' });
+    }
+    if (!isEdit) getPaymentAccounts();
   }, []);
 
-  // a service keeps its size in bytes; only a typed size is in GB
-  const plan = ({ service_id, data_limit }) => ({
-    service_id: service_id || null,
-    data_limit: service_id ? data_limit : convertToByte(data_limit || 0)
-  });
-
-  const handleCreate = (values) => {
-    setPostDataLoading(true);
-    HttpService()
-      .post(api.orders, {
-        ...values,
-        ...plan(values)
+  const initialValues = useMemo(
+    () => ({
+      ...initialForm,
+      paid_at: new Date(),
+      with_payment: withPayment && !isEdit,
+      ...initial,
+      ...(isEdit && {
+        data_limit: initial.service_id
+          ? initial.data_limit
+          : convertByteToInt(initial.data_limit || 0)
       })
+    }),
+    []
+  );
+
+  const save = (values) => {
+    if (!isEdit) return HttpService().post(...orderRequest(values, balance));
+    return HttpService().put(`${api.orders}/${initial.id}`, {
+      status: values.status,
+      account_id: values.account_id,
+      service_id: values.service_id || null,
+      duration: values.duration,
+      ip_limit: values.ip_limit,
+      total: values.total,
+      total_discount_amount: values.total_discount_amount || 0,
+      data_limit: values.service_id ? values.data_limit : convertToByte(values.data_limit || 0)
+    });
+  };
+
+  const handleSubmit = (values) => {
+    setIsSaving(true);
+    save(values)
       .then((res) => {
         Http.success(res);
         refrence.current.changeStatus();
-        createRow && createRow(res.data);
+        onDone(res.data);
       })
       .catch((err) => Http.error(err))
-      .finally(() => {
-        setPostDataLoading(false);
-      });
+      .finally(() => setIsSaving(false));
   };
 
-  const handleEdit = (values) => {
-    setPostDataLoading(true);
-    HttpService()
-      .put(`${api.orders}/${initial.id}`, {
-        status: values.status,
-        account_id: values.account_id,
-        duration: values.duration,
-        ip_limit: values.ip_limit,
-        total: values.total,
-        total_discount_amount: values.total_discount_amount || 0,
-        ...plan(values)
-      })
-      .then((res) => {
-        Http.success(res);
-        refrence.current.changeStatus();
-        editRow(res.data);
-      })
-      .catch((err) => Http.error(err))
-      .finally(() => {
-        setPostDataLoading(false);
-      });
-  };
-
-  const handleBlurUserId = async (user) => {
-    setPickedBalance(user?.balance);
-    setAccounts(user?.accounts);
-    getOrders({ user_id: user?.id, sort: '-modified' });
-  };
-  const initialValues = {
-    ...initialForm,
-    ...initial,
-    ...(isEdit && {
-      data_limit: initial.service_id
-        ? initial.data_limit
-        : convertByteToInt(initial.data_limit || 0)
-    })
-  };
   return (
-    <>
-      <Formik
-        enableReinitialize
-        initialValues={initialValues}
-        validationSchema={validationSchema}
-        onSubmit={(values) => {
-          isEdit ? handleEdit(values) : handleCreate(values);
-        }}
-      >
-        {({ values, setFieldValue }) => {
-          const { price, missing } = orderPrice(values, balance);
-          // a new order takes the extra discount; an edited one has a single discount
-          const discountField = isEdit ? 'total_discount_amount' : 'extra_discount';
-          return (
-            <Form>
-              {user && (
-                <UserInfo
-                  user={user}
-                  isLoading={isLoadingUser}
-                  {...(user?.accounts?.find((i) => i.id === values.account_id)?.id
-                    ? {
-                        secondaryCard: (
-                          <>
-                            <Typography variant="h6" component={'div'}>
-                              Day: {user?.accounts?.find((i) => i.id === values.account_id)?.id}
-                            </Typography>
-                            <Typography variant="h6" component={'div'}>
-                              Usage:{' '}
-                              {convertByteToInt(
-                                user?.accounts?.find((i) => i.id === values.account_id)
-                                  ?.used_traffic
-                              ).toFixed(1)}{' '}
-                              GB
-                            </Typography>
-                            <Typography variant="h6" component={'div'}>
-                              Email:{' '}
-                              {user?.accounts?.find((i) => i.id === values.account_id)?.email}
-                            </Typography>
-                          </>
-                        )
-                      }
-                    : {})}
-                ></UserInfo>
-              )}
-              <Grid container spacing={2} rowSpacing={2} justifyContent={'center'}>
-                {!user && (
-                  <>
-                    <Grid item xs={12}>
-                      <UserSelect
-                        name="user_id"
-                        label="Users"
-                        onBlur={handleBlurUserId}
-                        onChange={() => {
-                          setFieldValue('account_id', null);
-                        }}
-                      />
-                    </Grid>
-                  </>
-                )}
+    <Formik
+      initialValues={initialValues}
+      validationSchema={validationSchema}
+      onSubmit={handleSubmit}
+    >
+      {({ values, setValues, setFieldValue }) => {
+        const { missing } = orderPrice(values, balance);
+        const closing = discountToBalance(values, balance, isEdit);
+        const setSome = (some) => setValues({ ...values, ...some });
+        return (
+          <Form>
+            {user && <UserInfo user={user} isLoading={isLoadingUser} showAccount={false} />}
+            <Grid container spacing={2}>
+              {!isEdit && (
                 <Grid item xs={12}>
-                  <OrderInfo orders={orders} user={user} balance={balance} />
+                  <UserSelect
+                    name="user_id"
+                    label="Select User"
+                    onChange={(picked) => {
+                      setUser(picked || false);
+                      setFieldValue('account_id', null);
+                      if (picked) getOrders({ user_id: picked.id, sort: '-modified' });
+                    }}
+                  />
                 </Grid>
+              )}
+              {user && (
+                <Grid item xs={12}>
+                  <OrderInfo
+                    orders={orders}
+                    user={user}
+                    balance={balance}
+                    isLoading={isLoadingOrders}
+                  />
+                </Grid>
+              )}
 
-                {!isEdit && (
+              <Grid item xs={12}>
+                <ServicesSelect
+                  name="service_id"
+                  onChange={(service) =>
+                    setSome({ service_id: service.id, ...planValues(service, initial) })
+                  }
+                  onClear={() =>
+                    setSome({
+                      service_id: null,
+                      duration: 30,
+                      data_limit: 0,
+                      total: 0,
+                      total_discount_amount: 0,
+                      extra_discount: 0,
+                      discount_percent: 0
+                    })
+                  }
+                />
+              </Grid>
+              {values.service_id ? (
+                <Grid item xs={12}>
+                  <Typography variant="body2" color="text.secondary">
+                    {values.duration} days, {convertByteToInt(values.data_limit).toFixed(1)} GB
+                  </Typography>
+                </Grid>
+              ) : (
+                <>
+                  <Grid item xs={12} sm={6}>
+                    <TextField label="Price" price name="total" />
+                  </Grid>
+                  <Grid item xs={6} sm={3}>
+                    <TextField label="Days" type="number" name="duration" />
+                  </Grid>
+                  <Grid item xs={6} sm={3}>
+                    <TextField label="IP limit" type="number" name="ip_limit" />
+                  </Grid>
                   <Grid item xs={12}>
-                    <Autocomplete
-                      label={'Select Account'}
-                      name="account_id"
-                      options={user?.accounts || accounts}
-                      getOptionLabel={(option) =>
-                        `ID: ${option.id}  Usage: ${convertByteToInt(option.used_traffic).toFixed(
-                          1
-                        )}/${convertByteToInt(option.data_limit).toFixed(
-                          1
-                        )} - Until ${getDayPersian(option.expired_at)}`
-                      }
-                      renderOption={(
-                        props,
-                        {
-                          id,
-                          full_name,
-                          data_limit,
-                          expired_at,
-                          used_traffic,
-                          email,
-                          uuid,
-                          enable,
-                          service_title
-                        }
-                      ) => (
-                        <Fragment key={id}>
-                          <li {...props}>
-                            <Grid container>
-                              <Grid item sx={{ display: 'flex', width: 50 }}>
-                                <Avatar {...stringAvatar(full_name || 'No Name')} />
-                              </Grid>
-                              <Grid
-                                item
-                                sx={{ width: 'calc(100% - 50px)', wordWrap: 'break-word' }}
-                              >
-                                {full_name && (
-                                  <Typography
-                                    variant="body1"
-                                    display={'flex'}
-                                    component={'div'}
-                                    alignItems={'center'}
-                                    gutterBottom
-                                  >
-                                    {enable ? (
-                                      <TaskAlt color="primary" />
-                                    ) : (
-                                      <NotInterested color="error" />
-                                    )}
-                                    {full_name}{' '}
-                                  </Typography>
-                                )}
-                                <Grid container>
-                                  <Grid item xs={6} md={4}>
-                                    <Grid container spacing={1} alignItems={'stretch'}>
-                                      <Grid item>
-                                        <Fingerprint color="primary" />
-                                      </Grid>
-                                      <Grid item>{id}</Grid>
-                                    </Grid>
-                                  </Grid>
-                                  <Grid item xs={6} md={4}>
-                                    <Grid container spacing={1} alignItems={'stretch'}>
-                                      <Grid item>
-                                        <DataUsage color="primary" />
-                                      </Grid>
-                                      <Grid item>
-                                        {convertByteToInt(used_traffic).toFixed(1)}/
-                                        {convertByteToInt(data_limit).toFixed(1)} GB
-                                      </Grid>
-                                    </Grid>
-                                  </Grid>
-                                  <Grid xs={6} md={4}>
-                                    <Grid container spacing={1} alignItems={'stretch'}>
-                                      <Grid item>
-                                        <AvTimer color="primary" />
-                                      </Grid>
-                                      <Grid item>{getDayPersian(expired_at)}</Grid>
-                                    </Grid>
-                                  </Grid>
-                                  <Grid xs={6} md={4}>
-                                    <Grid container spacing={1} alignItems={'stretch'}>
-                                      <Grid item>
-                                        <AttachEmail color="primary" />
-                                      </Grid>
-                                      <Grid item>{email}</Grid>
-                                      <Grid item>{`/ ${service_title}`}</Grid>
-                                    </Grid>
-                                  </Grid>
-                                  <Grid xs={12}>
-                                    <Grid container spacing={1} alignItems={'stretch'}>
-                                      <Grid item>
-                                        <AttachEmail color="primary" />
-                                      </Grid>
-                                      <Grid item>{uuid}</Grid>
-                                    </Grid>
-                                  </Grid>
-                                </Grid>
-                              </Grid>
-                            </Grid>
-                          </li>
+                    <Durations name="duration" />
+                  </Grid>
+                  <Grid item xs={12}>
+                    <DataLimit />
+                  </Grid>
+                </>
+              )}
+              {!isEdit && (
+                <Grid item xs={12}>
+                  <Autocomplete
+                    label="Account to renew (empty for a new one)"
+                    name="account_id"
+                    options={user?.accounts || []}
+                    getOptionLabel={accountLabel}
+                    disabled={!values.user_id}
+                  />
+                </Grid>
+              )}
 
-                          <Divider />
-                        </Fragment>
-                      )}
-                      disabled={!values.user_id}
+              {isEdit ? (
+                <Grid item xs={12}>
+                  <TextField label="Discount" price name="total_discount_amount" />
+                </Grid>
+              ) : (
+                <>
+                  <Grid item xs={12} sm={7}>
+                    <TextField label="Fixed discount" price name="extra_discount" />
+                  </Grid>
+                  <Grid item xs={12} sm={5}>
+                    <TextField
+                      label="Discount percent"
+                      helperText="Of what is left after the fixed one"
+                      type="number"
+                      name="discount_percent"
+                      inputProps={{ step: 'any' }}
                     />
                   </Grid>
-                )}
-
-                {values.service_id ? (
-                  <></>
-                ) : (
-                  <Grid item xs={12} md={6}>
-                    <TextField name="ip_limit" label="IP Limit" />
-                  </Grid>
-                )}
-                <Grid item xs={12} md={values.service_id ? 12 : 6}>
-                  <Select
-                    label={'Status'}
-                    name="status"
-                    options={isEdit ? GLOBAL.statusOrderUnpaid : GLOBAL.statusOrderCreate}
-                  />
-                </Grid>
-                <Grid item xs={12}>
-                  <ServicesSelect
-                    label={'Service'}
-                    name="service_id"
-                    onChange={(service) => {
-                      if (service) {
-                        Object.entries(planValues(service, initial)).forEach(([name, value]) =>
-                          setFieldValue(name, value)
-                        );
-                      }
-                    }}
-                    onClear={() => {
-                      setFieldValue('duration', 0);
-                      setFieldValue('data_limit', 0);
-                      setFieldValue('total', 0);
-                      setFieldValue('total_discount_amount', 0);
-                      setFieldValue('extra_discount', 0);
-                      setFieldValue('dis', 0);
-                    }}
-                  />
-                </Grid>
-                {!isEdit && (
-                  <>
-                    <Grid item xs={3}>
-                      <TextField
-                        label={'Discoount percent'}
-                        type="number"
-                        name="dis"
-                        InputProps={{
-                          endAdornment: <InputAdornment position="end">%</InputAdornment>
-                        }}
-                      />
-                    </Grid>
-                    <Grid item xs={9}>
-                      <ExtraField
-                        label={'Extera discount amount'}
-                        price
-                        name="extra_discount"
-                        InputProps={{
-                          endAdornment: (
-                            <InputAdornment position="end">
-                              <IconButton onClick={() => setFieldValue('extra_discount', 0)}>
-                                <Close />
-                              </IconButton>
-                            </InputAdornment>
-                          )
-                        }}
-                      />
-                    </Grid>
-                  </>
-                )}
-                {isEdit && values.service_id && (
-                  <Grid item xs={12}>
-                    <TextField label={'Discount'} price name="total_discount_amount" />
-                  </Grid>
-                )}
-                {isEdit && (
-                  <Grid item xs={12}>
-                    <Alert severity="info">
-                      Saving takes no money. Use &quot;Take payment&quot; in the list to pay it.
-                    </Alert>
-                  </Grid>
-                )}
-                {missing > 0 && (isEdit || values.status === 'PAID') && (
-                  <Grid item xs={12}>
-                    <Box display={'flex'} alignItems={'center'} justifyContent={'flex-start'}>
-                      {!isEdit && (
-                        <CheckBox name="is_debt" label={`Do you want negative User balance ?`} />
-                      )}
-                      <Typography component={'div'} variant="body2" color={'error'}>
-                        The balance is {separateNum(missing)} short
-                      </Typography>
-                      <Button
-                        sx={{ ml: 1 }}
-                        onClick={() => {
-                          setFieldValue('is_debt', false);
-                          setFieldValue(
-                            discountField,
-                            (+values[discountField] || 0) + Math.min(missing, price)
-                          );
-                        }}
-                        size="small"
-                        color={'primary'}
-                      >
-                        Add to Discount
-                      </Button>
-                    </Box>
-                  </Grid>
-                )}
-
-                {values.service_id ? (
-                  <Grid item xs={12}>
-                    <Box textAlign={'left'} m={1}>
-                      <Alert severity="info">
-                        <AlertTitle>Info</AlertTitle>
-                        <Typography fontWeight={800} component={'span'}>
-                          DataUsage:
-                        </Typography>{' '}
-                        <Typography component={'span'}>
-                          {convertByteToInt(values.data_limit).toFixed(1)}GB
-                        </Typography>
-                        <br />
-                        <Typography fontWeight={800} component={'span'}>
-                          Price:
-                        </Typography>{' '}
-                        <Typography component={'span'}>
-                          {separateNum(values.total - values.total_discount_amount)}
-                        </Typography>
-                        <br />
-                        <Typography fontWeight={800} component={'span'}>
-                          Total Price:
-                        </Typography>{' '}
-                        <Typography component={'span'}>{separateNum(price)}</Typography>
-                        <br />
-                        <Typography fontWeight={800} component={'span'}>
-                          Duration:
-                        </Typography>{' '}
-                        <Typography component={'span'}>{values.duration}</Typography>
-                        <br />
-                        <Typography fontWeight={800} component={'span'}>
-                          Until:
-                        </Typography>{' '}
-                        <Typography component={'span'}>
-                          {getDayPersian(getExpireTime(values.duration))}
-                        </Typography>
-                      </Alert>
-                    </Box>
-                  </Grid>
-                ) : (
-                  <>
-                    <Grid item xs={9}>
-                      <TextField label={'Total'} price name="total" />
-                    </Grid>
-                    <Grid item xs={3}>
-                      <TextField label={'Total Discount'} name="total_discount_amount" />
-                    </Grid>
-                    <Grid item xs={12}>
-                      <Durations />
-                    </Grid>
-                    <Grid item xs={12}>
-                      <DataLimit />
-                    </Grid>
-                  </>
-                )}
+                </>
+              )}
+              <Grid item xs={12}>
+                {/* a saved order has one discount, whatever it was made of */}
+                <PriceSummary
+                  breakdown={priceOf(
+                    isEdit
+                      ? { total: values.total, extra_discount: values.total_discount_amount }
+                      : values
+                  )}
+                />
               </Grid>
-              <DialogActions>
-                <Button
-                  autoFocus
-                  variant={'outlined'}
-                  type="submit"
-                  isLoading={postDataLoading}
-                  color="primary"
-                >
-                  Submit
-                </Button>
-                <Button
-                  variant={'outlined'}
-                  color="error"
-                  onClick={() => refrence.current.changeStatus()}
-                >
-                  Cancel
-                </Button>
-              </DialogActions>
-            </Form>
-          );
-        }}
-      </Formik>
-    </>
+
+              <Grid item xs={12}>
+                <Select
+                  label="Order status"
+                  name="status"
+                  options={isEdit ? GLOBAL.statusOrderUnpaid : GLOBAL.statusOrderCreate}
+                />
+              </Grid>
+              {isEdit ? (
+                <Grid item xs={12}>
+                  <Alert severity="info">
+                    Saving takes no money. Use &quot;Take payment&quot; in the list to pay it.
+                  </Alert>
+                </Grid>
+              ) : (
+                <Grid item xs={12}>
+                  <CheckBox name="with_payment" label="Record a payment of this price now" />
+                  {!values.with_payment && values.status === 'PAID' && (
+                    <Typography variant="body2" color="text.secondary">
+                      The price is taken from the balance.
+                    </Typography>
+                  )}
+                </Grid>
+              )}
+              {values.with_payment && (
+                <>
+                  <Grid item xs={12}>
+                    <Autocomplete
+                      label="Payment Account"
+                      name="payment_account_id"
+                      options={paymentAccounts}
+                      isLoading={isLoadingAccounts}
+                      getOptionLabel={formatPaymentAccountLabel}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <DatePicker name="paid_at" label="Paid Date" />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <Select label="Method" name="method" options={GLOBAL.methods} />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <Select
+                      label="Payment status"
+                      name="payment_status"
+                      options={GLOBAL.statusPayment}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6} display="flex" alignItems="center">
+                    <CheckBox name="verify" label="Verified" />
+                  </Grid>
+                </>
+              )}
+
+              {user && missing > 0 && (isEdit || values.status === 'PAID') && (
+                <Grid item xs={12}>
+                  <Box display="flex" flexWrap="wrap" alignItems="center" gap={1}>
+                    <Typography variant="body2" color="error">
+                      The balance is {separateNum(missing)} short.
+                    </Typography>
+                    {closing && (
+                      <Button size="small" onClick={() => setSome({ ...closing, is_debt: false })}>
+                        Add to discount
+                      </Button>
+                    )}
+                    {!isEdit && <CheckBox name="is_debt" label="Allow this debt" />}
+                  </Box>
+                </Grid>
+              )}
+            </Grid>
+            <DialogActions>
+              <Button variant="outlined" type="submit" isLoading={isSaving} disabled={isSaving}>
+                {isEdit ? 'Save' : 'Create order'}
+              </Button>
+              <Button
+                variant="outlined"
+                color="error"
+                onClick={() => refrence.current.changeStatus()}
+              >
+                Close
+              </Button>
+            </DialogActions>
+          </Form>
+        );
+      }}
+    </Formik>
   );
 };
 

@@ -1,14 +1,15 @@
-import AddEdit from './AddEdit';
 import Modal from 'components/modal';
+import AddEdit from './AddEdit';
 
-const AddEditForm = ({ refrence, pageName, ...props }) => {
+const AddEditForm = ({ refrence, ...props }) => {
+  const id = props.initial?.id;
   return (
     <Modal
       ref={refrence}
       onBackClose={false}
       maxWidth="sm"
-      icon="manage_accounts"
-      title={`${props?.initial?.id ? 'Edit' : 'Create'} ${pageName}`}
+      icon="shopping_cart"
+      title={id ? `Edit order #${id}` : 'New order'}
     >
       <AddEdit refrence={refrence} {...props} />
     </Modal>

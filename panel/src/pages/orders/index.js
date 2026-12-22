@@ -11,7 +11,7 @@ import { Form, Formik } from 'formik';
 import useOrders from 'hooks/useOrders';
 import UserSelect from 'pages/components/select/users';
 import { memo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CancelOrder, canCancelOrder } from '../components/correction';
 import { CompleteOrder, RefundOrder, TakePayment } from './actions';
 import AddEdit from './add_edit';
@@ -31,6 +31,7 @@ const Orders = () => {
 
   const { orders } = useOrders();
   let [searchParams] = useSearchParams();
+  const navigate = useNavigate();
 
   const [item, setItem] = useState([]);
 
@@ -39,15 +40,8 @@ const Orders = () => {
     setItem(row);
   };
 
-  const createRow = (data) => {
-    gridRef.current.createRow(data);
-    setItem({});
-  };
-
-  const editRow = (data) => {
-    gridRef.current.editRow(data);
-    setItem({});
-  };
+  // the answers do not have the paid amount, and the balance changes too
+  const refresh = () => gridRef.current.refresh();
 
   return (
     <>
@@ -81,18 +75,12 @@ const Orders = () => {
           </Form>
         </CustomDrawer>
       </Formik>
-      <CancelOrder ref={cancelRef} onDone={editRow} />
-      <TakePayment ref={payRef} onDone={editRow} />
-      <CompleteOrder ref={completeRef} onDone={editRow} />
-      <RefundOrder ref={refundRef} onDone={editRow} />
+      <CancelOrder ref={cancelRef} onDone={refresh} />
+      <TakePayment ref={payRef} onDone={refresh} />
+      <CompleteOrder ref={completeRef} onDone={refresh} />
+      <RefundOrder ref={refundRef} onDone={refresh} />
 
-      <AddEdit
-        pageName={pageName}
-        refrence={createRef}
-        initial={item}
-        createRow={createRow}
-        editRow={editRow}
-      />
+      <AddEdit refrence={createRef} initial={item} onDone={refresh} />
       <>
         <Box>
           <Typography variant="h4" gutterBottom>
@@ -106,7 +94,7 @@ const Orders = () => {
             }}
             icon={<Add />}
           >
-            Create
+            New order
           </Button>
         </Box>
 
@@ -122,6 +110,12 @@ const Orders = () => {
             user_id: searchParams.get('userId')
           }}
           moreActions={[
+            {
+              onClick: ({ row }) => navigate(`/orders/${row.id}`),
+              icon: 'info',
+              color: 'primary',
+              name: 'Details'
+            },
             {
               onClick: ({ row }) => payRef.current.open(row),
               hidden: ({ row }) => !canPayOrder(row),

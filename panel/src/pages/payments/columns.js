@@ -59,7 +59,7 @@ const columns = [
   {
     headerName: 'Status',
     field: 'status',
-    width: 90,
+    width: 140,
     renderCell: 'orderStatus'
   },
   {

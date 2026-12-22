@@ -15,19 +15,25 @@ const columns = [
     headerName: 'Service',
     field: 'service.name',
     renderCell: 'complexField',
-    width: 150
+    width: 120
   },
   {
-    headerName: 'Total',
+    headerName: 'Final price',
     field: 'total',
     renderCell: 'total',
-    width: 100
+    width: 120
+  },
+  {
+    headerName: 'Paid',
+    field: 'paid_amount',
+    renderCell: 'price',
+    width: 120
   },
   {
     headerName: 'Status',
     field: 'status',
     renderCell: 'orderStatus',
-    width: 80
+    width: 130
   },
   {
     headerName: 'Created',

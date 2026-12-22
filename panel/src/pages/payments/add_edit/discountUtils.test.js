@@ -28,6 +28,28 @@ describe('calculateDiscounts', () => {
     });
   });
 
+  // the server stores the same: PriceTest.CASES in tests/test_order_views.py has the same rows
+  test.each([
+    [100000, 0, 0, 0, 100000],
+    [100000, 10000, 5000, 0, 85000],
+    [100000, 10000, 5000, 10, 76500],
+    [50, 0, 0, 5, 47],
+    [150, 0, 0, 5, 142],
+    [99999, 0, 1, 33.3, 66699],
+    [100000, 250000, 0, 0, 0],
+    [100000, 0, 100000, 50, 0],
+    [100000, 0, 0, 100, 0]
+  ])('%i less %i, %i and %d%% costs %i', (grossTotal, service, fixed, percent, pays) => {
+    expect(
+      calculateDiscounts({
+        grossTotal,
+        serviceDiscount: service,
+        fixedDiscount: fixed,
+        discountPercent: percent
+      }).finalPayable
+    ).toBe(pays);
+  });
+
   test('clamps out-of-range discounts cleanly', () => {
     expect(
       calculateDiscounts({

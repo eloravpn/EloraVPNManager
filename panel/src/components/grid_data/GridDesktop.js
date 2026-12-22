@@ -32,6 +32,7 @@ import Chip from 'components/chip';
 import Progress from 'components/progress';
 import dayjs from 'dayjs';
 import Tooltip from 'components/tooltip';
+import GLOBAL from 'components/variables';
 import { Link, Stack, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 
@@ -337,14 +338,7 @@ const CustomGrid = forwardRef(
     }, []);
 
     const handleOrderStatus = useCallback(({ row }, field) => {
-      const handleColor = () =>
-        (row[field] === 'OPEN' && 'info') ||
-        (row[field] === 'PENDING' && 'success') ||
-        (row[field] === 'CANCELED' && 'error') ||
-        (row[field] === 'PAID' && 'primary') ||
-        (row[field] === 'COMPLETED' && 'success') ||
-        'primary';
-      return <Chip color={handleColor()} label={row[field]} />;
+      return <Chip color={GLOBAL.statusColors[row[field]]} label={row[field]} />;
     }, []);
 
     const getComplexField = useCallback(({ row }, field) => {
@@ -352,14 +346,14 @@ const CustomGrid = forwardRef(
       return field.split('.').reduce((acc, key) => (acc != null ? acc[key] : undefined), row);
     }, []);
     const getLinkedOrder = useCallback(({ row }) => {
-      if (row?.order) {
-        const serviceName = row.order?.service?.name;
-        return serviceName ? `#${row.order.id} — ${serviceName}` : `#${row.order.id} — Custom`;
-      }
-      if (row?.order_id) {
-        return `#${row.order_id}`;
-      }
-      return '';
+      const id = row?.order?.id || row?.order_id;
+      if (!id) return '';
+      return (
+        // the row, or on a phone its card, has a click of its own
+        <Link component={RouterLink} to={`/orders/${id}`} onClick={(e) => e.stopPropagation()}>
+          {row.order ? `#${id} — ${row.order.service?.name || 'Custom'}` : `#${id}`}
+        </Link>
+      );
     }, []);
     const getArrayField = useCallback(({ row }, field) => {
       return row[field].map((i) => <Chip size="small" label={i.name} variant="sucess" />);
@@ -384,7 +378,7 @@ const CustomGrid = forwardRef(
     }
 
     function totalPrice({ row }, field) {
-      return separateNum(row[field] - row.total_discount_amount);
+      return separateNum(Math.max(0, row[field] - row.total_discount_amount));
     }
 
     function getTransactionStatus({ row }, field) {

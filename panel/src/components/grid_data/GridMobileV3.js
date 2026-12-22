@@ -5,7 +5,8 @@ import IconButton from '@mui/material/IconButton';
 import Menu from '../menu';
 import useFetch from '../useFetch';
 import ListLoading from '../list_loading';
-import { Box, Stack } from '@mui/material';
+import { Box, Link, Stack } from '@mui/material';
+import { Link as RouterLink } from 'react-router-dom';
 import CampaignIcon from '@mui/icons-material/Campaign';
 import {
   AddCard,
@@ -28,6 +29,7 @@ import Progress from 'components/progress';
 import dayjs from 'dayjs';
 import Grid from 'components/grid';
 import Tabs from 'components/tabs';
+import GLOBAL from 'components/variables';
 
 const GridMobile = forwardRef((props, ref) => {
   const {
@@ -71,7 +73,10 @@ const GridMobile = forwardRef((props, ref) => {
       setFilters((prev) => ({ ...(prev || {}), ...partial }));
     },
     refresh() {
-      refresh();
+      if (!pageNum) return refresh();
+      // further down only the last part would be loaded again: start from the top
+      setData([]);
+      setPageNum(0);
     }
   }));
   const [pageNum, setPageNum] = useState(0);
@@ -284,14 +289,7 @@ const GridMobile = forwardRef((props, ref) => {
   }, []);
 
   const handleOrderStatus = useCallback(({ row }, field) => {
-    const handleColor = () =>
-      (row[field] === 'OPEN' && 'info') ||
-      (row[field] === 'PENDING' && 'success') ||
-      (row[field] === 'CANCELED' && 'error') ||
-      (row[field] === 'PAID' && 'primary') ||
-      (row[field] === 'COMPLETED' && 'success') ||
-      'primary';
-    return <Chip color={handleColor()} label={row[field]} />;
+    return <Chip color={GLOBAL.statusColors[row[field]]} label={row[field]} />;
   }, []);
 
   const getComplexField = useCallback(({ row }, field) => {
@@ -299,14 +297,14 @@ const GridMobile = forwardRef((props, ref) => {
     return field.split('.').reduce((acc, key) => (acc != null ? acc[key] : undefined), row);
   }, []);
   const getLinkedOrder = useCallback(({ row }) => {
-    if (row?.order) {
-      const serviceName = row.order?.service?.name;
-      return serviceName ? `#${row.order.id} — ${serviceName}` : `#${row.order.id} — Custom`;
-    }
-    if (row?.order_id) {
-      return `#${row.order_id}`;
-    }
-    return '';
+    const id = row?.order?.id || row?.order_id;
+    if (!id) return '';
+    return (
+      // the row, or on a phone its card, has a click of its own
+      <Link component={RouterLink} to={`/orders/${id}`} onClick={(e) => e.stopPropagation()}>
+        {row.order ? `#${id} — ${row.order.service?.name || 'Custom'}` : `#${id}`}
+      </Link>
+    );
   }, []);
 
   function getTransactionStatus({ row }, field) {
@@ -343,7 +341,7 @@ const GridMobile = forwardRef((props, ref) => {
   );
 
   function totalPrice({ row }, field) {
-    return separateNum(row[field] - row.total_discount_amount);
+    return separateNum(Math.max(0, row[field] - row.total_discount_amount));
   }
 
   function getTransactionStatus({ row }, field) {

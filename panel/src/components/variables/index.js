@@ -9,6 +9,14 @@ const GLOBAL = {
     { id: 1, name: 'Enable' },
     { id: 0, name: 'Disable' }
   ],
+  // orders and payments
+  statusColors: {
+    OPEN: 'info',
+    PENDING: 'warning',
+    CANCELED: 'error',
+    PAID: 'primary',
+    COMPLETED: 'success'
+  },
   statusOrder: [
     { name: 'OPEN', id: 'OPEN' },
     { name: 'PENDING', id: 'PENDING' },
