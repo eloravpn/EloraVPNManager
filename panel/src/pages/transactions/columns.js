@@ -16,6 +16,11 @@ const columns = [
     renderCell: 'transactionStatus'
   },
   {
+    headerName: 'Order',
+    field: 'order',
+    renderCell: 'linkedOrder'
+  },
+  {
     headerName: 'Created',
     field: 'created_at',
     renderCell: 'date'

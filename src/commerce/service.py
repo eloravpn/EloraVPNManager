@@ -1,12 +1,13 @@
 import datetime
 import html
 import json
+import math
 import traceback
 from dataclasses import dataclass
 from enum import Enum
-from typing import Callable, List, Tuple, Optional
+from typing import Callable, List, Tuple, Optional, Union
 
-from sqlalchemy import or_, String, cast, and_, func, select, update
+from sqlalchemy import or_, String, case, cast, and_, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -492,6 +493,42 @@ def _refuse_banned(db: Session, db_user: User) -> None:
         raise UserBannedError()
 
 
+def _new_order(
+    db_user: User,
+    data: Union[OrderCreate, PaymentWithOrderCreate],
+    status: OrderStatus,
+    db_account: Optional[Account],
+    db_service: Optional[Service],
+    code_discount: int = 0,
+) -> Order:
+    """Every new order and its price, so the way it is created cannot change either."""
+    plan = db_service or data
+    price = (db_service.price if db_service else data.total) or 0
+    if db_service:
+        # a plan discounted below zero is free, as the bot shows it
+        discount = min(db_service.discount or 0, price)
+    else:
+        discount = data.total_discount_amount or 0
+    discount += data.extra_discount + code_discount
+    _check_discount(price, discount)
+    totals = calculate_payment_order_totals(
+        price, discount, payment_discount_percent=data.discount_percent
+    )
+    if data.price is not None and data.price != totals["final_payable"]:
+        raise PriceChangedError(totals["final_payable"])
+    return Order(
+        user_id=db_user.id,
+        account_id=None if db_account is None else db_account.id,
+        service_id=None if db_service is None else db_service.id,
+        status=status,
+        duration=plan.duration,
+        data_limit=plan.data_limit,
+        ip_limit=plan.ip_limit,
+        total=price,
+        total_discount_amount=totals["total_discount_amount"],
+    )
+
+
 def create_order(
     db: Session,
     db_user: User,
@@ -521,36 +558,9 @@ def create_order(
             )
             code_discount = claim.quote.code_discount
 
-        if db_service:
-            db_order = Order(
-                user_id=db_user.id,
-                account_id=None if db_account is None else db_account.id,
-                service_id=db_service.id,
-                status=order.status,
-                duration=db_service.duration,
-                data_limit=db_service.data_limit,
-                ip_limit=db_service.ip_limit,
-                total=db_service.price,
-                # a plan discounted below zero is free, as the bot shows it
-                total_discount_amount=min(
-                    db_service.discount or 0, db_service.price or 0
-                )
-                + order.extra_discount
-                + code_discount,
-            )
-        else:
-            db_order = Order(
-                user_id=db_user.id,
-                account_id=None if db_account is None else db_account.id,
-                service_id=None,
-                status=order.status,
-                duration=order.duration,
-                data_limit=order.data_limit,
-                ip_limit=order.ip_limit,
-                total=order.total or 0,
-                total_discount_amount=(order.total_discount_amount or 0)
-                + order.extra_discount,
-            )
+        db_order = _new_order(
+            db_user, order, order.status, db_account, db_service, code_discount
+        )
 
         if max_payable is not None:
             payable = (db_order.total or 0) - (db_order.total_discount_amount or 0)
@@ -1127,8 +1137,13 @@ def get_orders(
         query = query.filter(
             or_(
                 cast(Order.id, String).ilike(f"%{q}%"),
+                Order.user.has(user_service.matches(q)),
+                Order.account.has(Account.email.ilike(f"%{q}%")),
+                Order.service.has(Service.name.ilike(f"%{q}%")),
             )
         )
+        # digits also match phone numbers: the order with this very ID comes first
+        query = query.order_by(case((cast(Order.id, String) == q, 0), else_=1))
 
     if end_date:
         query = query.filter(
@@ -1352,7 +1367,8 @@ def calculate_payment_order_totals(
     pct = min(100.0, max(0.0, float(payment_discount_percent or 0.0)))
 
     after_fixed = max(0, gross - base_discount - fixed_discount)
-    percent_discount_amount = int(round((after_fixed * pct) / 100.0))
+    # half up, like Math.round in the panel's preview
+    percent_discount_amount = math.floor((after_fixed * pct) / 100.0 + 0.5)
     final_payable = max(0, after_fixed - percent_discount_amount)
     total_discount_amount = gross - final_payable
 
@@ -1411,45 +1427,14 @@ def create_payment_with_order(
     db_service: Optional[Service] = None,
     admin: Optional[str] = None,
 ) -> Tuple[Payment, Order]:
-    if db_service:
-        gross_total = db_service.price
-        base_discount = db_service.discount
-        duration = db_service.duration
-        data_limit = db_service.data_limit
-        ip_limit = db_service.ip_limit
-        service_id = db_service.id
-    else:
-        gross_total = payload.total or 0
-        base_discount = payload.total_discount_amount or 0
-        duration = payload.duration
-        data_limit = payload.data_limit
-        ip_limit = payload.ip_limit
-        service_id = None
-
-    totals = calculate_payment_order_totals(
-        gross_total=gross_total,
-        service_discount=base_discount,
-        extra_discount=payload.extra_discount,
-        payment_discount_percent=payload.discount_percent,
+    db_order = _new_order(
+        db_user, payload, payload.order_status, db_account, db_service
     )
-
-    db_order = Order(
-        user_id=db_user.id,
-        account_id=None if db_account is None else db_account.id,
-        service_id=service_id,
-        status=payload.order_status,
-        duration=duration,
-        data_limit=data_limit,
-        ip_limit=ip_limit,
-        total=totals["gross_total"],
-        total_discount_amount=totals["total_discount_amount"],
-    )
+    price = order_price(db_order)
 
     try:
         _refuse_banned(db, db_user)
-        payment_credit = (
-            totals["final_payable"] if payload.status == PaymentStatus.paid else 0
-        )
+        payment_credit = price if payload.status == PaymentStatus.paid else 0
         _validate_order(
             db=db,
             db_user=db_user,
@@ -1470,7 +1455,7 @@ def create_payment_with_order(
             paid_at=payload.paid_at or datetime.datetime.utcnow(),
             status=payload.status,
             method=payload.method,
-            total=totals["final_payable"],
+            total=price,
         )
         db_payment.set_verify(payload.verify, admin)
         db.add(db_payment)

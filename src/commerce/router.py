@@ -12,9 +12,16 @@ import src.users.service as user_service
 from src.admins.schemas import Admin
 from src.commerce.exc import OrderNeedsServiceError, PaymentNotReversibleError
 from src.commerce.models import Order, PaymentAccount
-from src.commerce.reports import get_money_report, get_statement, reason_text
+from src.commerce.reports import (
+    get_money_report,
+    get_order_details,
+    get_statement,
+    reason_text,
+    set_paid_amounts,
+)
 from src.commerce.schemas import (
     OrderResponse,
+    OrderDetailsResponse,
     OrderCreate,
     OrderComplete,
     OrderModify,
@@ -349,6 +356,22 @@ def get_order(
     return db_order
 
 
+@order_router.get(
+    "/orders/{order_id}/details", tags=["Order"], response_model=OrderDetailsResponse
+)
+def get_details_of_order(
+    order_id: int,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    """The order with its payments, transactions and discount code."""
+    db_order = commerce_service.get_order(db, order_id)
+    if not db_order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    return get_order_details(db, db_order)
+
+
 @order_router.get("/orders/", tags=["Order"], response_model=OrdersResponse)
 def get_orders(
     offset: int = None,
@@ -380,8 +403,9 @@ def get_orders(
         status=status,
         account_id=account_id,
         user_id=user_id,
-        q=q,
+        q=q and q.strip(),
     )
+    set_paid_amounts(db, orders)
 
     return {"orders": orders, "total": count}
 

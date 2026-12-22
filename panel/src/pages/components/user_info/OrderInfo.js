@@ -22,17 +22,10 @@ import {
   Stack,
   Typography
 } from '@mui/material';
+import GLOBAL from 'components/variables';
 import React, { Fragment, useMemo, useState } from 'react';
 import { getDayPersian, separateNum } from 'utils';
 import { getOrderNetAmount, summarizeCustomerContext } from './customerStats';
-
-const STATUS_COLORS = {
-  COMPLETED: 'success',
-  PAID: 'primary',
-  PENDING: 'warning',
-  OPEN: 'info',
-  CANCELED: 'error'
-};
 
 export const OrderInfo = ({ orders = [], user = null, balance = 0, isLoading = false }) => {
   const [openInfoOrder, setOpenInfoOrder] = useState(false);
@@ -180,7 +173,7 @@ export const OrderInfo = ({ orders = [], user = null, balance = 0, isLoading = f
                         <Chip
                           size="small"
                           label={order?.status || 'UNKNOWN'}
-                          color={STATUS_COLORS[order?.status] || 'default'}
+                          color={GLOBAL.statusColors[order?.status] || 'default'}
                           variant="outlined"
                         />
                       }

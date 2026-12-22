@@ -18,6 +18,7 @@ import SelectBadge from 'components/formik/badge';
 import Grid from 'components/grid';
 import GLOBAL from 'components/variables';
 import AddEditAccount from 'pages/accounts/add_edit';
+import NewOrder from 'pages/orders/add_edit';
 import config from 'config';
 import AddEditNotification from 'pages/notifications/add_edit';
 import TextField from 'components/formik/textfield';
@@ -96,6 +97,7 @@ const Users = () => {
   const filterRef = useRef();
   const deleteRef = useRef();
   const createAccountRef = useRef();
+  const orderRef = useRef();
 
   const [data] = useState([]);
   const [item, setItem] = useState([]);
@@ -189,9 +191,9 @@ const Users = () => {
       });
   };
 
-  const handleAccAccount = (data) => {
+  const handleAccAccount = ({ row }) => {
     setItem({
-      user_id: data.id,
+      user_id: row.id,
       email: emailGenerator(),
       uuid: uuidGenerator(),
       enable: true,
@@ -200,9 +202,13 @@ const Users = () => {
     });
     createAccountRef.current.changeStatus();
   };
-  const handleSendNotification = (data) => {
+  const handleNewOrder = ({ row }) => {
+    setItem({ user_id: row.id });
+    orderRef.current.changeStatus();
+  };
+  const handleSendNotification = ({ row }) => {
     setItem({
-      user_id: data.id,
+      user_id: row.id,
       level: 0,
       message: '',
       status: 'pending',
@@ -295,6 +301,15 @@ const Users = () => {
         createRow={() => setItem({})}
         editRow={() => setItem({})}
       />
+      <NewOrder
+        refrence={orderRef}
+        initial={item}
+        // the balance, the total spent and the group of the customer may change
+        onDone={() => {
+          gridRef.current.refresh();
+          loadSegmentCounts();
+        }}
+      />
       <AddEditAccount pageName={pageName} refrence={createAccountRef} initial={item} />
       <Box>
         <Typography variant="h4" gutterBottom>
@@ -365,6 +380,12 @@ const Users = () => {
               icon: 'receipt_long',
               color: 'primary',
               name: 'Statement'
+            },
+            {
+              onClick: handleNewOrder,
+              icon: 'add_shopping_cart',
+              color: 'primary',
+              name: 'New order'
             },
             {
               onClick: handleAccAccount,

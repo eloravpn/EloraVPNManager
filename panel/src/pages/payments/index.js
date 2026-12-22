@@ -5,6 +5,7 @@ import { Chip, Divider, Stack, Typography } from '@mui/material';
 import columns from './columns';
 import HttpService from 'components/httpService';
 import { ReversePayment } from '../components/correction';
+import NewOrder from 'pages/orders/add_edit';
 import AddEdit from './add_edit';
 import CustomDrawer from 'components/drawer';
 import { Form, Formik } from 'formik';
@@ -64,6 +65,7 @@ const Payments = () => {
   const gridRef = useRef();
   const filterRef = useRef();
   const reverseRef = useRef();
+  const orderRef = useRef();
 
   let [searchParams] = useSearchParams();
 
@@ -97,10 +99,7 @@ const Payments = () => {
       });
   };
 
-  const createRow = (data) => {
-    gridRef.current.createRow(data);
-    setItem({});
-  };
+  const refresh = () => gridRef.current.refresh();
 
   const editRow = (data) => {
     gridRef.current.editRow(data);
@@ -171,13 +170,8 @@ const Payments = () => {
       </Formik>
       <ReversePayment ref={reverseRef} onDone={editRow} />
 
-      <AddEdit
-        pageName={pageName}
-        refrence={createRef}
-        initial={item}
-        createRow={createRow}
-        editRow={editRow}
-      />
+      <AddEdit pageName={pageName} refrence={createRef} initial={item} onDone={refresh} />
+      <NewOrder refrence={orderRef} onDone={refresh} withPayment />
       <>
         <Typography variant="h4" gutterBottom>
           {pageName}
@@ -190,7 +184,10 @@ const Payments = () => {
             }}
             icon={<Add />}
           >
-            New Payment / Order
+            New payment
+          </Button>
+          <Button onClick={() => orderRef.current.changeStatus()} icon={<Add />}>
+            New order with payment
           </Button>
           {Object.keys(activeFilters).length > 0 && (
             <>

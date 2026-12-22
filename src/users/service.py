@@ -164,10 +164,11 @@ def attach_user_stats(db: Session, users: List[User]) -> List[User]:
         .group_by(Order.user_id)
     }
     referrer_ids = {u.referral_user_id for u in users if u.referral_user_id}
-    referrers = {
-        r.id: r
-        for r in db.query(User).filter(User.id.in_(referrer_ids))
-    } if referrer_ids else {}
+    referrers = (
+        {r.id: r for r in db.query(User).filter(User.id.in_(referrer_ids))}
+        if referrer_ids
+        else {}
+    )
 
     for user in users:
         total_accounts, active_accounts = accounts.get(user.id, (0, 0))
@@ -288,6 +289,20 @@ def pick_free_username(db: Session, preferred, telegram_id) -> str:
     raise ValueError("no free username")
 
 
+def matches(q: str):
+    """The customer a panel search means: any part of a name or contact, or the ID."""
+    text = f"%{q}%"
+    name = func.coalesce(User.first_name, "") + " " + func.coalesce(User.last_name, "")
+    return or_(
+        name.ilike(text),
+        User.username.ilike(text),
+        User.telegram_username.ilike(text),
+        User.phone_number.ilike(text),
+        cast(User.telegram_chat_id, String).ilike(text),
+        cast(User.id, String) == q,
+    )
+
+
 def get_users(
     db: Session,
     offset: Optional[int] = None,
@@ -355,13 +370,7 @@ def get_users(
         )
         query = query.filter(
             or_(
-                User.first_name.ilike(f"%{q}%"),
-                User.last_name.ilike(f"%{q}%"),
-                User.username.ilike(f"%{q}%"),
-                User.telegram_username.ilike(f"%{q}%"),
-                User.phone_number.ilike(f"%{q}%"),
-                cast(User.telegram_chat_id, String).ilike(f"%{q}%"),
-                cast(User.id, String) == q,
+                matches(q),
                 account_match,
             )
         )

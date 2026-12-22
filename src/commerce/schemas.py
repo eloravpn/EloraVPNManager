@@ -178,6 +178,8 @@ class OrderBase(BaseModel):
 
 class OrderCreate(OrderBase):
     extra_discount: int = Field(default=0, ge=0)
+    discount_percent: float = Field(default=0, ge=0, le=100)  # after the others
+    price: Optional[int] = None  # what the admin saw; a different price is refused
     is_debt: Optional[bool] = False
     pass
 
@@ -349,9 +351,49 @@ class RefundPreview(CorrectionPreview):
     starts_order_id: Optional[int] = None  # the reserve that starts instead
 
 
+class OrderListItem(OrderResponse):
+    paid_amount: int  # charged and not given back
+
+
 class OrdersResponse(BaseModel):
-    orders: List[OrderResponse]
+    orders: List[OrderListItem]
     total: int
+
+
+class OrderDetailsPayment(BaseModel):
+    id: int
+    created_at: Optional[datetime]
+    paid_at: Optional[datetime]
+    total: Optional[int]
+    status: PaymentStatus
+    method: PaymentMethod
+    bank_name: Optional[str]
+    card_number: Optional[str]
+    verified_by: Optional[str]
+
+
+class OrderDetailsTransaction(BaseModel):
+    id: int
+    created_at: Optional[datetime]
+    type: TransactionType
+    reason: str
+    amount: int
+    created_by: Optional[str]
+    payment_id: Optional[int]
+
+
+class OrderDetailsCode(BaseModel):
+    code: str
+    amount: int
+    created_at: Optional[datetime]
+    returned_at: Optional[datetime]
+
+
+class OrderDetailsResponse(BaseModel):
+    order: OrderListItem
+    payments: List[OrderDetailsPayment]
+    transactions: List[OrderDetailsTransaction]
+    code: Optional[OrderDetailsCode]
 
 
 class PaymentsResponse(BaseModel):
@@ -422,6 +464,7 @@ class PaymentWithOrderCreate(BaseModel):
     total_discount_amount: Optional[int] = 0
     extra_discount: int = Field(default=0, ge=0)
     order_status: OrderStatus = OrderStatus.paid
+    price: Optional[int] = None  # what the admin saw; a different price is refused
     is_debt: bool = False
 
 
