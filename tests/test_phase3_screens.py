@@ -12,6 +12,8 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from src.accounts.schemas import AccountResponse
+
 from telebot import types
 
 from src import config
@@ -48,7 +50,9 @@ class ScreensCase(BotCase):
         self.addCleanup(patcher.stop)
 
     def _user(self, **kw):
-        accounts = self.db.query(Account).filter(Account.user_id == 1).all()
+        rows = self.db.query(Account).filter(Account.user_id == 1).all()
+        # what add_or_get_user really returns: schema copies, not rows
+        accounts = [AccountResponse.from_orm(a) for a in rows]
         return SimpleNamespace(
             id=1,
             accounts=accounts,
@@ -61,6 +65,7 @@ class ScreensCase(BotCase):
         fields.setdefault("email", f"e{next(self.ids)}@x")
         fields.setdefault("enable", True)
         fields.setdefault("used_traffic", 0)
+        fields.setdefault("data_limit", 0)
         row = Account(
             user_id=user_id,
             host_zone_id=1,
