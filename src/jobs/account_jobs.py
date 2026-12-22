@@ -574,6 +574,16 @@ def _expired_keyboard(db, account: Account):
     return None if get_reserved_order(db, account.id) else renew_keyboard(account)
 
 
+def _mark_ban(db, account: Account, banned: bool, still) -> bool:
+    """Set the ban mark only if the row is `still` as it was read: a refund may
+    have turned the service off for good since."""
+    return bool(
+        db.query(Account)
+        .filter(Account.id == account.id, still.is_(True))
+        .update({Account.disabled_by_ban: banned})
+    )
+
+
 def _apply_or_lift_ban(db, account: Account, banned_users: Dict[int, User]) -> bool:
     """Turn a banned customer's service off (marked), or back on once the ban is lifted.
 
@@ -581,16 +591,16 @@ def _apply_or_lift_ban(db, account: Account, banned_users: Dict[int, User]) -> b
     """
     user = account.user
     if user is not None and user.banned:
-        if account.enable:
+        if account.enable and _mark_ban(db, account, True, Account.enable):
             logger.info(f"Account {account.id} is disabled: its customer is banned")
-            account.disabled_by_ban = True
             update_account_status(db=db, db_account=account, enable=False)
             banned_users[user.id] = user
         return True
 
-    if account.disabled_by_ban:
+    if account.disabled_by_ban and _mark_ban(
+        db, account, False, Account.disabled_by_ban
+    ):
         logger.info(f"Account {account.id} is enabled: the ban is lifted")
-        account.disabled_by_ban = False
         update_account_status(db=db, db_account=account, enable=True)
     return False
 

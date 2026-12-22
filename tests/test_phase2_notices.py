@@ -12,7 +12,7 @@ from src import config
 from src.accounts.models import Account
 from src.commerce import service as commerce_service
 from src.commerce.models import Order, Service, service_host_zone
-from src.commerce.schemas import OrderModify, OrderStatus
+from src.commerce.schemas import OrderStatus
 from src.hosts.models import HostZone
 from src.jobs import account_jobs, notification_jobs, order_jobs
 from src.notification.models import Notification
@@ -146,17 +146,9 @@ class CompletionNoticeTest(DiscountTestCase):
 
     def panel_complete(self, account_id, order_id=None):
         order = self.db.get(Order, order_id or self.order(account=None))
-        modify = OrderModify(
-            user_id=1,
-            account_id=account_id,
-            service_id=1,
-            duration=30,
-            data_limit=0,
-            total=order.total,
-            total_discount_amount=0,
-            status=OrderStatus.completed,
+        commerce_service.complete_order(
+            self.db, order, self.db.get(Account, account_id) if account_id else None
         )
-        commerce_service.update_order(self.db, order, modify)
 
     def test_panel_completion_with_an_account_has_the_link(self):
         account = self.account()
@@ -187,8 +179,7 @@ class CompletionNoticeTest(DiscountTestCase):
         self.db.add(User(id=2, username="other"))
         self.db.commit()
         account = self.account(user_id=2)
-        with patch.object(commerce_service, "_validate_order"):
-            self.panel_complete(account.id)
+        self.panel_complete(account.id)
         (notice,) = self.completion()
         self.assertNotIn(account.uuid, notice.message)
 

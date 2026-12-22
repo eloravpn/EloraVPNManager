@@ -27,7 +27,16 @@ _invited_count_sq = (
     .scalar_subquery()
 )
 _spent_sq = (
-    select(func.coalesce(func.sum(Order.total - func.coalesce(Order.total_discount_amount, 0)), 0))
+    select(
+        func.coalesce(
+            func.sum(
+                Order.total
+                - func.coalesce(Order.total_discount_amount, 0)
+                - Order.refunded_amount
+            ),
+            0,
+        )
+    )
     .where(Order.user_id == User.id, Order.status != OrderStatus.canceled)
     .correlate(User)
     .scalar_subquery()
@@ -155,7 +164,11 @@ def attach_user_stats(db: Session, users: List[User]) -> List[User]:
         for row in db.query(
             Order.user_id,
             func.count(Order.id),
-            func.sum(Order.total - func.coalesce(Order.total_discount_amount, 0)),
+            func.sum(
+                Order.total
+                - func.coalesce(Order.total_discount_amount, 0)
+                - Order.refunded_amount
+            ),
             func.max(Order.created_at),
         )
         .filter(Order.user_id.in_(ids), Order.status != OrderStatus.canceled)

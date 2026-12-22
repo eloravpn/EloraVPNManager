@@ -96,6 +96,11 @@ class ManualTransactionCreate(BaseModel):
         return value
 
 
+class OrderRefund(ReasonRequest):
+    amount: int = Field(..., gt=0, le=MAX_MANUAL_AMOUNT)
+    request_id: constr(strip_whitespace=True, min_length=8, max_length=64)
+
+
 class PaymentBase(BaseModel):
     user_id: Optional[int] = None
     order_id: Optional[int] = None
@@ -178,9 +183,25 @@ class OrderCreate(OrderBase):
 
 
 class OrderModify(OrderBase):
-    extra_discount: Optional[int] = 0
-    is_debt: Optional[bool] = False
-    pass
+    """An unpaid order. With a service its price, days and data are not taken from here."""
+
+    total_discount_amount: int = 0
+
+
+class OrderPay(BaseModel):
+    """Pay an unpaid order; an amount above 0 also records that payment."""
+
+    price: int  # what the admin saw; a different price is refused
+    amount: int = Field(default=0, ge=0, le=MAX_MANUAL_AMOUNT)
+    payment_account_id: Optional[int] = None
+    method: PaymentMethod = PaymentMethod.money_order
+    paid_at: Optional[datetime] = None
+    verify: bool = True
+    is_debt: bool = False
+
+
+class OrderComplete(BaseModel):
+    account_id: int
 
 
 class OrderResponse(OrderBase):
@@ -190,6 +211,7 @@ class OrderResponse(OrderBase):
     service: Optional[ServiceResponse]
     canceled_by: Optional[str] = None
     cancel_reason: Optional[str] = None
+    refunded_amount: int = 0
     created_at: datetime
     modified_at: datetime
 
@@ -252,6 +274,20 @@ class CorrectionPreview(BaseModel):
     balance: int
     # already booked by hand: the admin must not give the same money back twice
     recent_adjustments: List[AdjustmentRow] = []
+
+
+class PayPreview(BaseModel):
+    price: int
+    balance: int
+    missing: int
+
+
+class RefundPreview(CorrectionPreview):
+    """`change` is the most that can be refunded."""
+
+    account_email: Optional[str] = None
+    turns_off: bool = False
+    starts_order_id: Optional[int] = None  # the reserve that starts instead
 
 
 class OrdersResponse(BaseModel):

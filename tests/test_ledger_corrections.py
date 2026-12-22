@@ -30,6 +30,7 @@ from src.commerce.schemas import (
     ManualTransactionCreate,
     OrderCreate,
     OrderModify,
+    OrderPay,
     OrderStatus,
     PaymentCreate,
     PaymentMethod,
@@ -279,16 +280,7 @@ class CancelOrderTest(LedgerCase):
     def test_completing_a_paid_order_keeps_its_price(self):
         self.pay(100000)
         order = self.order()
-        commerce.update_order(
-            self.db,
-            order,
-            OrderModify(
-                duration=30,
-                total=10000000,
-                total_discount_amount=0,
-                status=OrderStatus.completed,
-            ),
-        )
+        commerce.complete_order(self.db, order)
         self.assertEqual(order.total, 100000)
 
     def test_editing_cannot_cancel_without_the_refund(self):
@@ -337,16 +329,14 @@ class RefusalTest(LedgerCase):
             )
         order = self.custom(OrderStatus.open)
         with self.assertRaises(OrderNeedsServiceError):
-            commerce.update_order_status(self.db, order, OrderStatus.paid)
+            commerce.pay_order(self.db, order, OrderPay(price=1000))
         self.assertBalance(200000)
 
     def test_an_old_paid_order_without_a_service_can_be_completed(self):
         self.db.add(Order(id=9, user_id=1, total=0, status=OrderStatus.paid))
         self.db.commit()
         self.assertIn("9", ledger_jobs.ledger_report(self.db))
-        order = commerce.update_order_status(
-            self.db, self.db.get(Order, 9), OrderStatus.completed
-        )
+        order = commerce.complete_order(self.db, self.db.get(Order, 9))
         self.assertEqual(order.status, OrderStatus.completed)
         self.assertEqual(ledger_jobs.ledger_report(self.db), "")
 

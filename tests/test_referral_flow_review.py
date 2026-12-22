@@ -138,7 +138,7 @@ class TestInviteFlow(_FlowCase):
     def test_purchase_rewards_both_and_notification_reaches_inviter(self):
         friend = self._join()
         order = self._order(friend.id, status=OrderStatus.paid)
-        commerce_service.update_order_status(self.db, order, OrderStatus.completed)
+        commerce_service.complete_order(self.db, order)
 
         self._run_campaigns()
         self._run_campaigns()  # a second run must not pay or notify again

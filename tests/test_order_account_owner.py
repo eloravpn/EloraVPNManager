@@ -70,7 +70,6 @@ class OrderAccountOwnerTest(unittest.TestCase):
                 duration=30,
                 total=0,
                 total_discount_amount=0,
-                # "open" again would count the order against itself.
                 status=OrderStatus.pending,
             ),
         )

@@ -76,7 +76,10 @@ def _last_purchase(db: Session, user_id: int) -> str:
             Order.user_id == user_id,
             Order.status.in_([OrderStatus.paid, OrderStatus.completed]),
             # free test accounts are not purchases
-            Order.total - func.coalesce(Order.total_discount_amount, 0) > 0,
+            Order.total
+            - func.coalesce(Order.total_discount_amount, 0)
+            - Order.refunded_amount
+            > 0,
         )
         .order_by(Order.created_at.desc(), Order.id.desc())
         .first()

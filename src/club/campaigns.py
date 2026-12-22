@@ -80,7 +80,11 @@ class OrderCampaign(CampaignRegistryBaseClass):
         for db_order in db_orders:
             try:
 
-                total = db_order.total - db_order.total_discount_amount
+                total = (
+                    db_order.total
+                    - db_order.total_discount_amount
+                    - db_order.refunded_amount
+                )
 
                 if total > 0:
                     club_score = club_service.get_club_score_by_unique_id(

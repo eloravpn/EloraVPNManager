@@ -16,6 +16,7 @@ from src.commerce.exc import NoEnoughBalanceError, OrderStatusConflictError
 from src.commerce.models import Order, Payment, PaymentAccount, Service, Transaction
 from src.commerce.schemas import (
     OrderCreate,
+    OrderPay,
     OrderStatus,
     PaymentCreate,
     PaymentMethod,
@@ -103,13 +104,13 @@ class TestOrderDebit(_MoneyCase):
         self.db.commit()
         with self.Session() as stale:
             stale_order = stale.get(Order, 1)
-            commerce_service.update_order_status(
-                self.db, self.db.get(Order, 1), OrderStatus.paid
+            commerce_service.pay_order(
+                self.db, self.db.get(Order, 1), OrderPay(price=40000)
             )
 
             with self.assertRaises(OrderStatusConflictError):
-                commerce_service.update_order_status(
-                    stale, stale_order, OrderStatus.paid
+                commerce_service.pay_order(
+                    stale, stale_order, OrderPay(price=40000)
                 )
 
         self.assertEqual(self._balance(), 60000)

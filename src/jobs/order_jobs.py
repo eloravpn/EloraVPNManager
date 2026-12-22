@@ -17,10 +17,10 @@ from src.accounts.service import (
 )
 from src.commerce.schemas import OrderStatus
 from src.commerce.service import (
+    complete_order,
     get_orders,
     start_delivery,
     stop_delivery,
-    update_order_status,
 )
 from src.database import GetDB
 from src.hosts.models import HostZone
@@ -188,11 +188,8 @@ def process_paid_orders():
                                 db_host_zone=db_host_zone,
                             )
 
-                            update_order_status(
-                                db=db,
-                                db_order=db_order,
-                                db_account=db_account,
-                                status=OrderStatus.completed,
+                            complete_order(
+                                db=db, db_order=db_order, db_account=db_account
                             )
 
                     else:
@@ -227,12 +224,7 @@ def process_paid_orders():
                             db_host_zone=db_host_zone,
                         )
 
-                        update_order_status(
-                            db=db,
-                            db_order=db_order,
-                            db_account=db_account,
-                            status=OrderStatus.completed,
-                        )
+                        complete_order(db=db, db_order=db_order, db_account=db_account)
 
                 else:
                     # TODO

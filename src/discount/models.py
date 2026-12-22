@@ -115,6 +115,8 @@ class DiscountUse(Base):
     code_discount = Column(BigInteger, nullable=False)
     paid = Column(BigInteger, nullable=False)
     first_purchase = Column(Boolean, nullable=False)
+    # the order was canceled: the code works again and this use counts nowhere
+    returned_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
