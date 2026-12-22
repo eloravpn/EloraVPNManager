@@ -63,8 +63,9 @@ class Account(Base):
 
     @hybrid_property
     def used_traffic_percent(self):
-        if self.data_limit > 0:
-            return 100 * (self.used_traffic / self.data_limit)
+        # the column allows NULL; one such row would break the customer's whole bot menu
+        if (self.data_limit or 0) > 0:
+            return 100 * ((self.used_traffic or 0) / self.data_limit)
         else:
             return 0
 

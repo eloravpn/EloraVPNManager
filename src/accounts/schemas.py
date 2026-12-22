@@ -5,6 +5,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, validator, Field, conint
 
+from src import config
+
 
 class AccountUsedTrafficResponse(BaseModel):
     account_id: int
@@ -92,12 +94,19 @@ class AccountModify(AccountInput):
 class AccountResponse(AccountBase):
     id: int
     host_zone_id: int
-    used_traffic: int
+    used_traffic: Optional[int] = 0
     used_traffic_percent: float
     created_at: datetime
     modified_at: datetime
     full_name: str
     subscription_url: str
+    # these columns allow NULL; AccountInput checks what is written
+    data_limit: Optional[int] = None
+
+    @property
+    def is_test(self) -> bool:
+        # as Account.is_test: the bot reads these copies, not rows, via UserResponse
+        return self.email.startswith(config.TEST_ACCOUNT_EMAIL_PREFIX)
 
     @validator("used_traffic_percent")
     def used_traffic_percent_check(cls, v):
