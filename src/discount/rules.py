@@ -65,13 +65,21 @@ def past_purchase() -> ColumnElement:
     )
 
 
+def spent_amount():
+    """What an order adds to "total spent": nothing until it is paid for."""
+    paid = _paid_amount()
+    return case(
+        (and_(Order.status.in_(PURCHASE_STATUSES), paid > 0), paid),
+        else_=0,
+    )
+
+
 def purchase_stats(db: Session, user_id: int) -> Tuple[int, int]:
     """(number of past purchases, total paid for them)."""
-    paid = _paid_amount()
     count, spent = (
         db.query(
             func.count(Order.id),
-            func.coalesce(func.sum(case((paid > 0, paid), else_=0)), 0),
+            func.coalesce(func.sum(spent_amount()), 0),
         )
         .filter(Order.user_id == user_id, past_purchase())
         .one()

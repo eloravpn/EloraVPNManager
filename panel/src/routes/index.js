@@ -24,6 +24,8 @@ import Discounts from 'pages/discounts';
 import AutoMessages from 'pages/auto_messages';
 import DiscountForm from 'pages/discounts/form';
 import DiscountResults from 'pages/discounts/results';
+import MoneyReport from 'pages/reports';
+import Statement from 'pages/reports/Statement';
 
 const Routerr = () => {
   const PrivateRoute = ({ children }) => {
@@ -106,6 +108,22 @@ const Routerr = () => {
           element={
             <PrivateRoute>
               <Users />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="users/:id/statement"
+          element={
+            <PrivateRoute>
+              <Statement />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="reports"
+          element={
+            <PrivateRoute>
+              <MoneyReport />
             </PrivateRoute>
           }
         />

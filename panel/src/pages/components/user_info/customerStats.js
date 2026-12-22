@@ -38,15 +38,19 @@ export const summarizeCustomerContext = ({
   const activeAccounts = accounts.filter((acc) => isAccountActive(acc, now)).length;
 
   const nonCanceledOrders = safeOrders.filter((order) => order?.status !== 'CANCELED');
-  const totalSpent = nonCanceledOrders.reduce((sum, order) => sum + getOrderNetAmount(order), 0);
+  // same rule as spent_amount() on the server: nothing counts until it is paid for
+  const purchases = safeOrders.filter(
+    (order) => ['PAID', 'COMPLETED'].includes(order?.status) && getOrderNetAmount(order) > 0
+  );
+  const totalSpent = purchases.reduce((sum, order) => sum + getOrderNetAmount(order), 0);
 
-  const sortedValidOrders = [...nonCanceledOrders].sort((a, b) => {
+  const sortedPurchases = [...purchases].sort((a, b) => {
     const aTime = new Date(a?.modified_at || a?.created_at || 0).getTime();
     const bTime = new Date(b?.modified_at || b?.created_at || 0).getTime();
     return bTime - aTime;
   });
 
-  const latest = sortedValidOrders[0] || null;
+  const latest = sortedPurchases[0] || null;
   const lastPurchase = latest
     ? {
         id: latest.id,

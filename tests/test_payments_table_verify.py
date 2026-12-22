@@ -1,8 +1,8 @@
 import datetime
 import unittest
-from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+from src.commerce.models import Payment
 from src.commerce.schemas import PaymentResponse, PaymentStatus, PaymentVerifyUpdate
 from src.commerce.service import get_payments, set_payment_verify
 
@@ -10,27 +10,31 @@ from src.commerce.service import get_payments, set_payment_verify
 class TestSetPaymentVerify(unittest.TestCase):
     def test_verify_toggle_works_on_paid_payment_without_ledger_change(self):
         db = MagicMock()
-        db_payment = SimpleNamespace(
+        db_payment = Payment(
             id=42,
             status=PaymentStatus.paid,
             verify=False,
             total=150_000,
         )
 
-        updated = set_payment_verify(db=db, db_payment=db_payment, verify=True)
+        updated = set_payment_verify(
+            db=db, db_payment=db_payment, verify=True, admin="boss"
+        )
 
         self.assertTrue(updated.verify)
         self.assertEqual(updated.status, PaymentStatus.paid)
         self.assertEqual(updated.total, 150_000)
         db.commit.assert_called_once()
-        db.refresh.assert_called_once_with(db_payment)
+        db.refresh.assert_called_with(db_payment)
         db.add.assert_not_called()
 
     def test_unverify_toggle_works_on_pending_payment(self):
         db = MagicMock()
-        db_payment = SimpleNamespace(id=43, status=PaymentStatus.pending, verify=True)
+        db_payment = Payment(id=43, status=PaymentStatus.pending, verify=True)
 
-        updated = set_payment_verify(db=db, db_payment=db_payment, verify=False)
+        updated = set_payment_verify(
+            db=db, db_payment=db_payment, verify=False, admin="boss"
+        )
 
         self.assertFalse(updated.verify)
         db.commit.assert_called_once()

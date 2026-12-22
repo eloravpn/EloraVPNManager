@@ -92,6 +92,12 @@ const menu = {
         page: 'transactions'
       },
       {
+        title: 'Money Report',
+        root: true,
+        icon: 'account_balance',
+        page: 'reports'
+      },
+      {
         title: 'Settings',
         root: true,
         icon: 'settings',

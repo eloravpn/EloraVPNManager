@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, List, Tuple, Optional
 
-from sqlalchemy import or_, String, cast, and_, func, update
+from sqlalchemy import or_, String, cast, and_, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -38,6 +38,7 @@ from src.commerce.exc import (
     UserBannedError,
 )
 from src.commerce.models import Transaction, Order, Payment, Service, PaymentAccount
+from src.commerce.reports import booked_as
 from src.commerce.schemas import (
     ManualTransactionCreate,
     TransactionCreate,
@@ -154,6 +155,9 @@ def create_transaction(
         user_id=db_user.id,
         order_id=None if db_order is None else db_order.id,
         payment_id=None if db_payment is None else db_payment.id,
+        payment_account_id=(
+            None if db_payment is None else db_payment.payment_account_id
+        ),
         description=transaction.description,
         amount=transaction.amount,
         type=transaction.type,
@@ -300,7 +304,10 @@ def get_transactions(
     type_: TransactionType = None,
     return_with_count: bool = True,
     q: str = None,
+    start_date: Optional[datetime.datetime] = None,
+    end_date: Optional[datetime.datetime] = None,
 ) -> Tuple[List[Transaction], int]:
+    """Rows from start_date up to, not including, end_date."""
     query = db.query(Transaction)
 
     if user_id > 0:
@@ -310,7 +317,22 @@ def get_transactions(
         query = query.filter(Transaction.order_id == order_id)
 
     if payment_id > 0:
-        query = query.filter(Transaction.payment_id == payment_id)
+        # a reversal points at the row it undoes, not at the payment
+        credit = Transaction.__table__.alias("credit")
+        query = query.filter(
+            or_(
+                Transaction.payment_id == payment_id,
+                Transaction.reverses_transaction_id.in_(
+                    select(credit.c.id).where(credit.c.payment_id == payment_id)
+                ),
+            )
+        )
+
+    if start_date:
+        query = query.filter(Transaction.created_at >= start_date)
+
+    if end_date:
+        query = query.filter(Transaction.created_at < end_date)
 
     if type_:
         query = query.filter(Transaction.type == type_)
@@ -335,6 +357,7 @@ def get_transactions_sum(
     start_date: datetime.datetime = None,
     end_date: datetime.datetime = None,
 ) -> int:
+    """A reversed payment or bonus leaves the total of its type."""
     query = db.query(
         func.sum(Transaction.amount).label("sum"),
     )
@@ -343,7 +366,7 @@ def get_transactions_sum(
         query = query.filter(Transaction.user_id == user_id)
 
     if type_:
-        query = query.filter(Transaction.type == type_)
+        query = query.filter(booked_as() == type_)
 
     if user_id > 0:
         query = query.filter(Transaction.user_id == user_id)
@@ -670,11 +693,11 @@ def pay_order(
                     None if db_payment_account is None else db_payment_account.id
                 ),
                 paid_at=data.paid_at or datetime.datetime.utcnow(),
-                verify=data.verify,
                 status=PaymentStatus.paid,
                 method=data.method,
                 total=data.amount,
             )
+            db_payment.set_verify(data.verify, admin)
             db.add(db_payment)
             db.flush()
         notify = _book_payment_and_order(
@@ -1357,11 +1380,11 @@ def create_payment(
             None if db_payment_account is None else db_payment_account.id
         ),
         paid_at=payment.paid_at,
-        verify=payment.verify,
         status=payment.status,
         method=payment.method,
         total=payment.total,
     )
+    db_payment.set_verify(payment.verify, admin)
 
     db.add(db_payment)
     db.flush()
@@ -1445,11 +1468,11 @@ def create_payment_with_order(
                 None if db_payment_account is None else db_payment_account.id
             ),
             paid_at=payload.paid_at or datetime.datetime.utcnow(),
-            verify=payload.verify,
             status=payload.status,
             method=payload.method,
             total=totals["final_payable"],
         )
+        db_payment.set_verify(payload.verify, admin)
         db.add(db_payment)
         db.flush()
 
@@ -1651,12 +1674,14 @@ def update_payment(
         db.rollback()
         raise PaymentPaidStatusError
 
-    db_payment.status = modify.status
+    db.refresh(db_payment)  # its bank account or verify may have changed since
     # none given keeps the current one: a bot top-up cannot be approved without it
     if db_payment_account is not None:
         db_payment.payment_account_id = db_payment_account.id
     db_payment.paid_at = modify.paid_at
-    db_payment.verify = modify.verify
+    # verify is on by default: editing or canceling does not confirm the money arrived
+    confirms = modify.status == PaymentStatus.paid or not db_payment.verify
+    db_payment.set_verify(modify.verify, admin if confirms else None)
     db_payment.total = modify.total
 
     if db_payment.status == PaymentStatus.paid:
@@ -1675,8 +1700,11 @@ def update_payment(
     return db_payment
 
 
-def set_payment_verify(db: Session, db_payment: Payment, verify: bool) -> Payment:
-    db_payment.verify = bool(verify)
+def set_payment_verify(
+    db: Session, db_payment: Payment, verify: bool, admin: str
+) -> Payment:
+    db.refresh(db_payment, with_for_update=True)  # the first name stays
+    db_payment.set_verify(verify, admin)
     db.commit()
     db.refresh(db_payment)
     return db_payment

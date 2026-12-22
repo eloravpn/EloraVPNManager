@@ -245,6 +245,8 @@ class PaymentResponse(PaymentBase):
     user: Optional[UserResponse]
     order: Optional[OrderResponse]
     payment_account: Optional["PaymentAccountResponse"] = None
+    verified_by: Optional[str] = None
+    verified_at: Optional[datetime] = None
     created_at: datetime
     modified_at: datetime
 
@@ -258,6 +260,63 @@ class PaymentResponse(PaymentBase):
 class TransactionsResponse(BaseModel):
     transactions: List[TransactionResponse]
     total: int
+
+
+class StatementRow(BaseModel):
+    id: int
+    created_at: Optional[datetime]
+    type: TransactionType
+    reason: str
+    amount: int
+    balance: int  # after this row
+    created_by: Optional[str]
+    order_id: Optional[int]
+    payment_id: Optional[int]
+
+
+class StatementResponse(BaseModel):
+    user_id: int
+    name: str
+    opening: int
+    rows: List[StatementRow]
+    closing: int
+    balance: int  # stored on the customer today
+    difference: int  # that balance minus all transactions; not 0 for some old customers
+
+
+class ReceivedRow(BaseModel):
+    payment_account_id: Optional[int]
+    bank_name: Optional[str]
+    card_number: Optional[str]
+    owner_name: Optional[str]
+    owner_family: Optional[str]
+    amount: int
+
+
+class BalanceDifference(BaseModel):
+    user_id: int
+    balance: int
+    transactions: int
+
+
+class MoneyReportResponse(BaseModel):
+    """received + sales + refunds + bonuses + adjustments = change."""
+
+    received_by_account: List[ReceivedRow]
+    received: int
+    sales: int
+    refunds: int
+    bonuses: int
+    adjustments: int
+    opening: int
+    change: int
+    closing: int
+    discounts: int  # not a transaction, so not a part of change
+    # closing = customer_credit + customer_debt + without_customer
+    customer_credit: int
+    customer_debt: int
+    without_customer: int  # rows left by customers deleted in older versions
+    balance_differences: List[BalanceDifference]  # today, whatever the period
 
 
 class AdjustmentRow(BaseModel):

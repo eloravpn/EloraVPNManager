@@ -1,3 +1,24 @@
+import { NotInterested, TaskAlt } from '@mui/icons-material';
+import { Stack, Typography } from '@mui/material';
+import { parseServerTime } from 'pages/discounts/discountFormat';
+import { getDayPersian } from 'utils';
+
+const renderVerify = ({ row }) => (
+  <Stack direction="row" alignItems="center" spacing={0.5} minWidth={0}>
+    {row.verify ? <TaskAlt color="primary" /> : <NotInterested color="error" />}
+    {row.verified_by && (
+      <Stack minWidth={0}>
+        <Typography variant="body2" noWrap>
+          {row.verified_by}
+        </Typography>
+        <Typography variant="caption" color="text.secondary" noWrap>
+          {getDayPersian(parseServerTime(row.verified_at)?.format('YYYY-MM-DD HH:mm'))}
+        </Typography>
+      </Stack>
+    )}
+  </Stack>
+);
+
 const columns = [
   {
     headerName: 'User',
@@ -44,8 +65,8 @@ const columns = [
   {
     headerName: 'Verify',
     field: 'verify',
-    width: 80,
-    renderCell: 'status'
+    width: 160,
+    renderCell: renderVerify
   },
   {
     headerName: 'Paid',
