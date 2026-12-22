@@ -53,7 +53,7 @@ class Transaction(Base):
     )
     payment_account = relationship("PaymentAccount", back_populates="transactions")
 
-    order_id = Column(Integer, ForeignKey("order.id"), nullable=True)
+    order_id = Column(Integer, ForeignKey("order.id"), nullable=True, index=True)
     order = relationship("Order", back_populates="transactions")
 
     description = Column(String(4000), nullable=True)
@@ -95,7 +95,7 @@ class Payment(Base):
     user_id = Column(Integer, ForeignKey("user.id"), index=True)
     user = relationship("User", back_populates="payments")
 
-    order_id = Column(Integer, ForeignKey("order.id"), nullable=True)
+    order_id = Column(Integer, ForeignKey("order.id"), nullable=True, index=True)
     order = relationship("Order", back_populates="payments")
 
     payment_account_id = Column(
