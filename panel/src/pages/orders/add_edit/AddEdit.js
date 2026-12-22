@@ -68,7 +68,16 @@ const initialForm = {
 const validationSchema = yup.object({
   user_id: yup.number().required(),
   ip_limit: yup.number(),
-  service_id: yup.number().nullable()
+  service_id: yup
+    .number()
+    .transform((value, original) => (original === '' ? null : value))
+    .nullable()
+    // an order without a service is never delivered
+    .when('status', {
+      is: 'PAID',
+      then: (schema) => schema.required('Choose a service: an order without one cannot be paid')
+    }),
+  extra_discount: yup.number().min(0, 'Discount cannot be negative')
 });
 
 const ExtraField = (props) => {
@@ -128,23 +137,6 @@ const AddEdit = (props) => {
           data_limit: convertToByte(values.data_limit)
         })
       )
-      .then((res) => {
-        Http.success(res);
-        refrence.current.changeStatus();
-        editRow(res.data);
-      })
-      .catch((err) => Http.error(err))
-      .finally(() => {
-        setPostDataLoading(false);
-      });
-  };
-
-  const handleCancelPaid = () => {
-    // a stuck reserve: the customer gets back what they paid
-    if (!window.confirm('Cancel this paid order and refund the customer?')) return;
-    setPostDataLoading(true);
-    HttpService()
-      .post(`${api.orders}/${initial?.id}/cancel`)
       .then((res) => {
         Http.success(res);
         refrence.current.changeStatus();
@@ -336,7 +328,13 @@ const AddEdit = (props) => {
                 </Grid>
               )}
               <Grid item xs={12} md={values.service_id ? 12 : 6}>
-                <Select label={'Status'} name="status" options={GLOBAL.statusOrder} />
+                <Select
+                  label={'Status'}
+                  name="status"
+                  options={
+                    initial?.status === 'CANCELED' ? GLOBAL.statusOrder : GLOBAL.statusOrderEdit
+                  }
+                />
               </Grid>
               <Grid item xs={12}>
                 <ServicesSelect
@@ -518,16 +516,6 @@ const AddEdit = (props) => {
               >
                 Submit
               </Button>
-              {initial?.id && initial?.status === 'PAID' && (
-                <Button
-                  variant={'outlined'}
-                  color="warning"
-                  isLoading={postDataLoading}
-                  onClick={handleCancelPaid}
-                >
-                  Cancel order and refund
-                </Button>
-              )}
               <Button
                 variant={'outlined'}
                 color="error"

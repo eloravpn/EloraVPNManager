@@ -16,7 +16,12 @@ from src.accounts.service import (
     get_accounts,
 )
 from src.commerce.schemas import OrderStatus
-from src.commerce.service import get_orders, update_order_status
+from src.commerce.service import (
+    get_orders,
+    start_delivery,
+    stop_delivery,
+    update_order_status,
+)
 from src.database import GetDB
 from src.hosts.models import HostZone
 from src.messages import (
@@ -101,6 +106,7 @@ def process_paid_orders():
         for db_order in get_orders(
             db=db, status=OrderStatus.paid, return_with_count=False
         ):
+            order_id = db_order.id
             try:
                 logger.info(f"Process order with id: {db_order.id}")
                 if db_order.service_id:
@@ -154,6 +160,8 @@ def process_paid_orders():
                         if db_account.enable:
                             logger.info("Account is enable, Skip to recharge now!")
                         else:
+                            if not start_delivery(db, db_order):
+                                continue
                             logger.info(f"Recharge account {db_account.email}")
 
                             reset_traffic(db=db, db_account=db_account)
@@ -188,6 +196,8 @@ def process_paid_orders():
                             )
 
                     else:
+                        if not start_delivery(db, db_order):
+                            continue
                         logger.info(f"Create new account")
 
                         # the free plan makes a test account (prefix = is_test); only new ones
@@ -231,6 +241,11 @@ def process_paid_orders():
                 # a failed write must not poison the next order
                 db.rollback()
                 logger.error(error)
+                try:
+                    stop_delivery(db, order_id)
+                except Exception as mark_error:
+                    db.rollback()
+                    logger.error(mark_error)
                 try:
                     utils.send_message_to_admin(
                         message=f"Error in process order {db_order.id}"

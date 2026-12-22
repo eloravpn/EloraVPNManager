@@ -14,3 +14,14 @@ Spec: [Customer journey review](superpowers/specs/2026-12-19-customer-journey-re
 | 4 | New capabilities | S-09 to S-11, T-12, X-05 | Merged, not released; live checks in the final phase: [design](superpowers/specs/2026-12-20-customer-journey-phase-4.md). B-09 (online payment) dropped by the owner |
 
 Every phase gets a security review before merge. Update **Status** when a phase starts or ships.
+
+## Orders, payments and accounting
+
+Spec: [Orders, payments and accounting review](superpowers/specs/2026-12-22-orders-payments-accounting-review.md)
+
+| Phase | Outcome | Findings | Status |
+|---|---|---|---|
+| 1 | The books cannot be broken: adjustments instead of delete | A-01 to A-11, O-01, O-02, O-09, P-01, P-04, U-05 | Merged, not released; [plan](superpowers/plans/2026-12-22-ledger-corrections.md) |
+| 2 | Complete order handling: take payment, edit, refund completed orders | O-03 to O-08, O-10 to O-12, U-01 to U-04 | Proposed |
+| 3 | Accounting views: statement, money report | P-02, P-03, P-05 to P-07 | Proposed |
+| 4 | One consistent panel | U-06 to U-08 | Proposed |

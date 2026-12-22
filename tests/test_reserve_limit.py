@@ -52,6 +52,7 @@ class ReserveLimitTest(unittest.TestCase):
                 email="acc11@x",
             )
         )
+        self.db.add(commerce_models.Service(id=1, name="free", price=0, duration=30))
         self.db.commit()
         self.user = self.db.get(User, 1)
 
@@ -63,6 +64,7 @@ class ReserveLimitTest(unittest.TestCase):
             db=self.db,
             db_user=self.user,
             db_account=account,
+            db_service=self.db.get(commerce_models.Service, 1),
             order=OrderCreate(
                 user_id=1,
                 total=0,

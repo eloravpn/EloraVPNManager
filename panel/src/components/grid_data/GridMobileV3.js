@@ -13,6 +13,7 @@ import {
   ArrowDropUp,
   CardGiftcard,
   CurrencyBitcoin,
+  EditNote,
   MonetizationOn,
   NotInterested,
   Payment,
@@ -328,6 +329,7 @@ const GridMobile = forwardRef((props, ref) => {
 
   const getTypeIcon = useCallback(({ row }, field) => {
     if (row[field] === 'BONUS') return <CardGiftcard color="primary" />;
+    if (row[field] === 'ADJUSTMENT') return <EditNote color="primary" />;
     if (row[field] === 'PAYMENT') return <AddCard color="primary" />;
     if (row[field] === 'ORDER') return <ShoppingCart color="primary" />;
     if (row[field] === 'MONEY_ORDER') return <MonetizationOn color="primary" />;
@@ -468,12 +470,14 @@ const GridMobile = forwardRef((props, ref) => {
         />
         <Menu
           ref={menuRef}
-          items={[...rowActions, ...(moreActions ? moreActions : [])].map((i) => ({
-            name: i?.name,
-            icon: i?.icon,
-            color: i?.color,
-            onClick: () => i?.onClick({ row })
-          }))}
+          items={[...rowActions, ...(moreActions ? moreActions : [])]
+            .filter((i) => !(row && i?.hidden?.({ row })))
+            .map((i) => ({
+              name: i?.name,
+              icon: i?.icon,
+              color: i?.color,
+              onClick: () => i?.onClick({ row })
+            }))}
         />
       </Box>
       <Box className="content">

@@ -2,6 +2,7 @@ import { Close, MiscellaneousServices } from '@mui/icons-material';
 import {
   Box,
   Divider,
+  FormHelperText,
   IconButton,
   List,
   ListItem,
@@ -21,7 +22,7 @@ const ServicesSelect = ({ name, onChange, disabled, onClear }) => {
   const { getServices, services, isLoading } = useServices();
 
   const drawerRef = useRef();
-  const [field] = useField(name);
+  const [field, meta] = useField(name);
   const { setFieldValue } = useFormikContext();
   useEffect(() => {
     getServices();
@@ -62,6 +63,7 @@ const ServicesSelect = ({ name, onChange, disabled, onClear }) => {
           <Close color="secondary" fontSize="sm" />
         </IconButton>
       </Box>
+      {meta.touched && meta.error && <FormHelperText error>{meta.error}</FormHelperText>}
       <Drawer ref={drawerRef} anchor="bottom">
         <Box
           display={'flex'}

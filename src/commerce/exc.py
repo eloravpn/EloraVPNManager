@@ -80,14 +80,14 @@ class PaymentProcessingError(EloraApplicationError, Exception):
 
 
 class PaymentPaidStatusError(EloraApplicationError, Exception):
-    """Exception raised when a PAID payment modified
+    """Exception raised when a payment that is already decided is changed
 
     Attributes:
         message -- explanation of the error
     """
 
     def __init__(self):
-        self._message = f"Could not Modify PAID payment"
+        self._message = "A paid or canceled payment cannot be changed"
         super().__init__(self._message)
 
 
@@ -147,3 +147,54 @@ class ReserveStartingError(EloraApplicationError, Exception):
     def __init__(self):
         self._message = "The reserve is about to start"
         super().__init__(self._message)
+
+
+class OrderNeedsServiceError(EloraApplicationError, Exception):
+    """An order without a service is never delivered, so nobody may pay for it"""
+
+    def __init__(self):
+        self._message = (
+            "An order without a service cannot be paid. "
+            "Cancel it and create one with a service"
+        )
+        super().__init__(self._message)
+
+
+class InvalidDiscountError(EloraApplicationError, Exception):
+    """The discount is negative or larger than the price"""
+
+    def __init__(self):
+        self._message = "The discount must be between zero and the price"
+        super().__init__(self._message)
+
+
+class PaymentNotReversibleError(EloraApplicationError, Exception):
+    """Only a paid payment has something to take back"""
+
+    def __init__(self):
+        self._message = "Only a paid payment can be reversed"
+        super().__init__(self._message)
+
+
+class DuplicateRequestError(EloraApplicationError, Exception):
+    """The same form was sent twice"""
+
+    def __init__(self):
+        self._message = "This change was already saved"
+        super().__init__(self._message)
+
+
+class HasHistoryError(EloraApplicationError, Exception):
+    """The row is part of the books, so it can be disabled but not deleted"""
+
+    def __init__(self, message: str):
+        self._message = message
+        super().__init__(self._message)
+
+
+class OrderInDeliveryError(OrderStatusConflictError):
+    """The order job is delivering this order right now"""
+
+    def __init__(self):
+        super().__init__()
+        self._message = "This order is being delivered now. Check it in a few minutes"

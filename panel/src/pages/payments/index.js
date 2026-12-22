@@ -4,11 +4,11 @@ import { Box } from '@mui/system';
 import { Chip, Divider, Stack, Typography } from '@mui/material';
 import columns from './columns';
 import HttpService from 'components/httpService';
+import { ReversePayment } from '../components/correction';
 import AddEdit from './add_edit';
 import CustomDrawer from 'components/drawer';
 import { Form, Formik } from 'formik';
 import api from 'components/httpService/api';
-import { Danger } from '../components/alert';
 import Http from 'components/httpService/Http';
 import { convertByteToInt } from 'utils';
 import { Add } from '@mui/icons-material';
@@ -63,13 +63,12 @@ const Payments = () => {
   const createRef = useRef();
   const gridRef = useRef();
   const filterRef = useRef();
-  const deleteRef = useRef();
+  const reverseRef = useRef();
 
   let [searchParams] = useSearchParams();
 
   const [item, setItem] = useState({});
   const [activeFilters, setActiveFilters] = useState({});
-  const [isLoadingDelete, setIsLoadingDelete] = useState(false);
   const {
     paymentAccounts,
     isLoading: isLoadingPaymentAccounts,
@@ -80,11 +79,6 @@ const Payments = () => {
     getPaymentAccounts();
     return () => {};
   }, []);
-
-  const handleAlert = ({ row }, nameRef) => {
-    setItem(row);
-    nameRef.current.open();
-  };
 
   const handleEdit = ({ row }) => {
     createRef.current.changeStatus();
@@ -111,22 +105,6 @@ const Payments = () => {
   const editRow = (data) => {
     gridRef.current.editRow(data);
     setItem({});
-  };
-
-  const handleDelete = () => {
-    setIsLoadingDelete(true);
-    HttpService()
-      .delete(`${api.payments}/${item?.id}`)
-      .then(() => {
-        gridRef.current.deleteRow(item);
-        deleteRef.current.close();
-      })
-      .catch((err) => {
-        Http.error(err);
-      })
-      .finally(() => {
-        setIsLoadingDelete(false);
-      });
   };
 
   return (
@@ -191,12 +169,7 @@ const Payments = () => {
           </CustomDrawer>
         )}
       </Formik>
-      <Danger
-        refrence={deleteRef}
-        onDelete={handleDelete}
-        onDeleteLoading={isLoadingDelete}
-        title={`Are you sure you want to delete "${item?.user?.full_name ?? 'No Name'}"?`}
-      />
+      <ReversePayment ref={reverseRef} onDone={editRow} />
 
       <AddEdit
         pageName={pageName}
@@ -293,10 +266,11 @@ const Payments = () => {
               name: 'Edit'
             },
             {
-              onClick: (data) => handleAlert(data, deleteRef),
-              icon: 'delete',
+              onClick: ({ row }) => reverseRef.current.open(row.id),
+              hidden: ({ row }) => row.status !== 'PAID',
+              icon: 'undo',
               color: 'red',
-              name: 'Delete'
+              name: 'Reverse payment'
             }
           ]}
           paginateServ={true}

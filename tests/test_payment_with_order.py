@@ -176,14 +176,25 @@ class TestCreatePaymentWithOrder(unittest.TestCase):
         db_user = SimpleNamespace(id=7, balance=0, balance_readable="0")
         payload = PaymentWithOrderCreate(
             user_id=7,
-            total=100_000,
+            service_id=3,
             status=PaymentStatus.pending,
             order_status=OrderStatus.paid,
             is_debt=False,
         )
+        db_service = SimpleNamespace(
+            id=3,
+            name="Pro",
+            price=100_000,
+            discount=0,
+            duration=30,
+            data_limit=0,
+            ip_limit=1,
+        )
 
         with self.assertRaises(NoEnoughBalanceError):
-            create_payment_with_order(db=db, db_user=db_user, payload=payload)
+            create_payment_with_order(
+                db=db, db_user=db_user, payload=payload, db_service=db_service
+            )
 
         db.commit.assert_not_called()
         db.rollback.assert_called_once()

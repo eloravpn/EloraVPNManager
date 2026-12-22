@@ -67,7 +67,7 @@ class CancelReserveTest(unittest.TestCase):
         order = self.buy()
         self.assertEqual(self.balance(), 20000)  # 100000 - (100000 - 20000)
 
-        commerce_service.cancel_paid_order(self.db, order)
+        commerce_service.cancel_order(self.db, order)
 
         self.assertEqual(self.balance(), 100000)
         self.assertEqual(order.status, OrderStatus.canceled)
@@ -78,27 +78,29 @@ class CancelReserveTest(unittest.TestCase):
     def test_nothing_is_refunded_when_the_charge_was_removed(self):
         order = self.buy()
         charge = self.db.query(Transaction).filter_by(order_id=order.id).one()
-        commerce_service.remove_transaction(self.db, self.user, charge)
+        self.db.delete(charge)  # older versions could delete it
+        self.db.commit()
         before = self.balance()
 
-        commerce_service.cancel_paid_order(self.db, order)
+        commerce_service.cancel_order(self.db, order)
 
         self.assertEqual(self.balance(), before)
         self.assertEqual(order.status, OrderStatus.canceled)
 
     def test_cancel_twice_refunds_once(self):
         order = self.buy()
-        commerce_service.cancel_paid_order(self.db, order)
+        commerce_service.cancel_order(self.db, order)
         with self.assertRaises(OrderStatusConflictError):
-            commerce_service.cancel_paid_order(self.db, order)
+            commerce_service.cancel_order(self.db, order)
         self.assertEqual(self.balance(), 100000)
 
-    def test_only_a_paid_order_can_be_cancelled(self):
-        order = self.buy(status=OrderStatus.open)
+    def test_a_delivered_order_cannot_be_cancelled(self):
+        order = self.buy()
+        commerce_service.update_order_status(self.db, order, OrderStatus.completed)
         with self.assertRaises(OrderStatusConflictError):
-            commerce_service.cancel_paid_order(self.db, order)
-        self.assertEqual(self.balance(), 100000)
-        self.assertEqual(self.db.get(Order, order.id).status, OrderStatus.open)
+            commerce_service.cancel_order(self.db, order)
+        self.assertEqual(self.balance(), 20000)
+        self.assertEqual(self.db.get(Order, order.id).status, OrderStatus.completed)
 
 
 class _Driver(Exception):

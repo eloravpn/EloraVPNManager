@@ -29,7 +29,8 @@ const GLOBAL = {
   type: [
     { name: 'PAYMENT', id: 'PAYMENT' },
     { name: 'ORDER', id: 'ORDER' },
-    { name: 'BONUS', id: 'BONUS' }
+    { name: 'BONUS', id: 'BONUS' },
+    { name: 'ADJUSTMENT', id: 'ADJUSTMENT' }
   ],
   statusNotifications: [
     { id: 'pending', name: 'Pending' },
@@ -46,7 +47,13 @@ const GLOBAL = {
     { id: 'used_traffic', name: 'USED_TRAFFICE' },
     { id: 'expire_time', name: 'EXPIRE_TIME' }
   ],
-  typeTransaction: [{ name: 'BONUS', id: 'BONUS' }]
+  // canceling is its own action: it refunds and tells the customer
+  statusOrderEdit: [
+    { name: 'OPEN', id: 'OPEN' },
+    { name: 'PENDING', id: 'PENDING' },
+    { name: 'PAID', id: 'PAID' },
+    { name: 'COMPLETED', id: 'COMPLETED' }
+  ]
 };
 
 export default GLOBAL;

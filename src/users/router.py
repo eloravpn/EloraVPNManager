@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 import src.users.service as service
 from src.admins.schemas import Admin
 from src.database import get_db
+from src.exc import EloraApplicationError
 from src.users.schemas import (
     UserCreate,
     UserResponse,
@@ -120,7 +121,10 @@ def delete_user(
     if not db_user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    service.remove_user(db=db, db_user=db_user)
+    try:
+        service.remove_user(db=db, db_user=db_user)
+    except EloraApplicationError as error:
+        raise HTTPException(status_code=409, detail=error.message())
     return {}
 
 

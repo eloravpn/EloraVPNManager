@@ -21,6 +21,7 @@ import {
   ArrowDropUp,
   CardGiftcard,
   CurrencyBitcoin,
+  EditNote,
   MonetizationOn,
   NotInterested,
   Payment,
@@ -406,6 +407,7 @@ const CustomGrid = forwardRef(
 
     const getTypeIcon = useCallback(({ row }, field) => {
       if (row[field] === 'BONUS') return <CardGiftcard fontSize="large" color="primary" />;
+      if (row[field] === 'ADJUSTMENT') return <EditNote fontSize="large" color="primary" />;
       if (row[field] === 'PAYMENT') return <AddCard fontSize="large" color="primary" />;
       if (row[field] === 'ORDER') return <ShoppingCart fontSize="large" color="primary" />;
       if (row[field] === 'MONEY_ORDER') return <MonetizationOn fontSize="large" color="primary" />;
@@ -563,7 +565,7 @@ const CustomGrid = forwardRef(
           ref={menuRef}
           items={
             !!moreActions &&
-            moreActions?.map((i) => ({
+            (row ? moreActions.filter((i) => !i.hidden?.(row)) : moreActions).map((i) => ({
               name: i?.name,
               icon: i?.icon,
               color: i?.color,

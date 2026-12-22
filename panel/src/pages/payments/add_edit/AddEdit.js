@@ -89,8 +89,6 @@ const validationSchema = yup.object({
   status: yup.string().required('Status is required')
 });
 
-const LOCKED_STATUSES = ['CANCELED', 'COMPLETED'];
-
 const AddEdit = (props) => {
   const { refrence, initial, createRow, editRow } = props;
   const isEditMode = Boolean(initial?.id);
@@ -217,10 +215,14 @@ const AddEdit = (props) => {
       enableReinitialize
       initialValues={formInitialValues}
       validationSchema={validationSchema}
-      onSubmit={(values) => {
+      onSubmit={(values, { setFieldError }) => {
         if (isEditMode) {
           handleEdit(values);
         } else if (mode === 'with_order') {
+          if (values.order_status === 'PAID' && !values.service_id) {
+            setFieldError('service_id', 'Choose a service: an order without one cannot be paid');
+            return;
+          }
           handleCreateWithOrder(values);
         } else {
           handleCreateStandalone(values);
@@ -228,7 +230,7 @@ const AddEdit = (props) => {
       }}
     >
       {({ values, setFieldValue }) => {
-        const isLockedEdit = isEditMode && LOCKED_STATUSES.includes(values.status);
+        const isLockedEdit = isEditMode && initial.status !== 'PENDING';
         const isCombinedMode = !isEditMode && mode === 'with_order';
 
         const breakdown = calculateDiscounts({
@@ -269,8 +271,8 @@ const AddEdit = (props) => {
 
             {isLockedEdit && (
               <Alert severity="warning" sx={{ mb: 2 }}>
-                This payment is {values.status.toLowerCase()}. Amount, status, and method are locked
-                to protect ledger consistency.
+                This payment is {initial.status.toLowerCase()} and cannot be changed. To undo a paid
+                payment, use &quot;Reverse payment&quot; in the list.
               </Alert>
             )}
 
@@ -497,7 +499,11 @@ const AddEdit = (props) => {
 
               {isCombinedMode && (
                 <Grid item xs={12} sm={4}>
-                  <Select label="Order Status" name="order_status" options={GLOBAL.statusOrder} />
+                  <Select
+                    label="Order Status"
+                    name="order_status"
+                    options={GLOBAL.statusOrderEdit}
+                  />
                 </Grid>
               )}
 
@@ -567,7 +573,13 @@ const AddEdit = (props) => {
             </Grid>
 
             <DialogActions>
-              <Button variant="outlined" type="submit" isLoading={postDataLoading} color="primary">
+              <Button
+                variant="outlined"
+                type="submit"
+                isLoading={postDataLoading}
+                color="primary"
+                disabled={isLockedEdit}
+              >
                 {isEditMode
                   ? 'Save Changes'
                   : isCombinedMode
