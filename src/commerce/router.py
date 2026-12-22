@@ -1,5 +1,3 @@
-import html
-import re
 from datetime import datetime
 import logging
 from typing import Optional
@@ -14,6 +12,7 @@ import src.users.service as user_service
 from src.admins.schemas import Admin
 from src.commerce.exc import OrderNeedsServiceError, PaymentNotReversibleError
 from src.commerce.models import Order, PaymentAccount
+from src.commerce.reports import get_money_report, get_statement, reason_text
 from src.commerce.schemas import (
     OrderResponse,
     OrderCreate,
@@ -44,6 +43,8 @@ from src.commerce.schemas import (
     CorrectionPreview,
     TransactionsResponse,
     TransactionType,
+    StatementResponse,
+    MoneyReportResponse,
     PaymentAccountResponse,
     PaymentAccountModify,
     PaymentAccountsResponse,
@@ -51,6 +52,7 @@ from src.commerce.schemas import (
 )
 from src.database import get_db
 from src.exc import EloraApplicationError
+from src.utils.dates import naive_utc
 
 order_router = APIRouter()
 service_router = APIRouter()
@@ -326,9 +328,7 @@ def _correction_preview(db: Session, db_user, change: int) -> dict:
             {
                 "id": row.id,
                 "amount": row.amount,
-                # old rows have no reason, only the HTML the customer was sent
-                "reason": row.reason
-                or html.unescape(re.sub(r"<[^>]*>", "", row.description or "")).strip(),
+                "reason": reason_text(row),
                 "created_at": row.created_at,
             }
             for row in commerce_service.get_recent_adjustments(db, db_user.id)
@@ -629,7 +629,7 @@ def verify_payment(
         raise HTTPException(status_code=404, detail="Payment not found")
 
     return commerce_service.set_payment_verify(
-        db=db, db_payment=db_payment, verify=payload.verify
+        db=db, db_payment=db_payment, verify=payload.verify, admin=admin.username
     )
 
 
@@ -790,6 +790,10 @@ def get_transactions(
     sort: str = None,
     type_: TransactionType = None,
     user_id: int = 0,
+    order_id: int = 0,
+    payment_id: int = 0,
+    start_date: Optional[datetime] = None,
+    end_date: Optional[datetime] = None,
     q: str = None,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_current),
@@ -812,10 +816,59 @@ def get_transactions(
         sort=sort,
         type_=type_,
         user_id=user_id,
+        order_id=order_id,
+        payment_id=payment_id,
+        start_date=naive_utc(start_date),
+        end_date=naive_utc(end_date),
         q=q,
     )
 
     return {"transactions": transactions, "total": count}
+
+
+def _report_period(start_date: Optional[datetime], end_date: Optional[datetime]):
+    start, end = naive_utc(start_date), naive_utc(end_date)
+    if start and end and start > end:
+        raise HTTPException(status_code=400, detail="The start is after the end")
+    return start, end
+
+
+@transaction_router.get(
+    "/users/{user_id}/statement",
+    tags=["Transaction"],
+    response_model=StatementResponse,
+)
+def get_user_statement(
+    user_id: int,
+    start_date: Optional[datetime] = None,
+    end_date: Optional[datetime] = None,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    """The customer's transactions from start_date up to, not including, end_date."""
+    db_user = user_service.get_user(db, user_id)
+    if not db_user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    return get_statement(db, db_user, *_report_period(start_date, end_date))
+
+
+@transaction_router.get(
+    "/reports/money", tags=["Transaction"], response_model=MoneyReportResponse
+)
+def get_money_report_of_period(
+    start_date: Optional[datetime] = None,
+    end_date: Optional[datetime] = None,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    """Every transaction from start_date up to, not including, end_date."""
+    report = get_money_report(db, *_report_period(start_date, end_date))
+    report["balance_differences"] = [
+        {"user_id": user_id, "balance": balance, "transactions": total}
+        for user_id, balance, total in commerce_service.get_balance_differences(db)
+    ]
+    return report
 
 
 @payment_account_router.post(

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -17,6 +17,7 @@ from src.users.schemas import (
     UserSegmentsResponse,
     UserLookupResponse,
 )
+from src.utils.dates import naive_utc
 
 router = APIRouter()
 
@@ -151,14 +152,8 @@ def get_users(
     if sort is not None:
         sort = _parse_sort(sort)
 
-    # created_at is naive UTC; compare against naive UTC, not the session timezone.
-    def _naive_utc(value: Optional[datetime]) -> Optional[datetime]:
-        if value is not None and value.tzinfo is not None:
-            return value.astimezone(timezone.utc).replace(tzinfo=None)
-        return value
-
-    created_from = _naive_utc(created_from)
-    created_to = _naive_utc(created_to)
+    created_from = naive_utc(created_from)
+    created_to = naive_utc(created_to)
 
     users, count = service.get_users(
         db=db,

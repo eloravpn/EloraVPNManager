@@ -246,42 +246,23 @@ def report_transaction(call: types.CallbackQuery):
             chat_id=call.message.chat.id,
             message_id=call.message.message_id,
             text=messages.TRANSACTIONS_REPORT.format(
-                last_24h_payment=utils.get_price_readable(
-                    utils.get_transaction_sum(1, TransactionType.payment)
-                ),
-                last_24h_orders=utils.get_price_readable(
-                    utils.get_transaction_sum(1, TransactionType.order)
-                ),
-                last_24h_bonuses=utils.get_price_readable(
-                    utils.get_transaction_sum(1, TransactionType.bonus)
-                ),
-                last_week_payment=utils.get_price_readable(
-                    utils.get_transaction_sum(7, TransactionType.payment)
-                ),
-                last_week_orders=utils.get_price_readable(
-                    utils.get_transaction_sum(7, TransactionType.order)
-                ),
-                last_week_bonuses=utils.get_price_readable(
-                    utils.get_transaction_sum(7, TransactionType.bonus)
-                ),
-                last_month_payment=utils.get_price_readable(
-                    utils.get_transaction_sum(30, TransactionType.payment)
-                ),
-                last_month_orders=utils.get_price_readable(
-                    utils.get_transaction_sum(30, TransactionType.order)
-                ),
-                last_month_bonuses=utils.get_price_readable(
-                    utils.get_transaction_sum(30, TransactionType.bonus)
-                ),
-                total_payment=utils.get_price_readable(
-                    utils.get_transaction_sum(type_=TransactionType.payment)
-                ),
-                total_orders=utils.get_price_readable(
-                    utils.get_transaction_sum(type_=TransactionType.order)
-                ),
-                total_bonuses=utils.get_price_readable(
-                    utils.get_transaction_sum(type_=TransactionType.bonus)
-                ),
+                **{
+                    f"{period}_{name}": utils.get_price_readable(
+                        utils.get_transaction_sum(days, type_)
+                    )
+                    for period, days in (
+                        ("last_24h", 1),
+                        ("last_week", 7),
+                        ("last_month", 30),
+                        ("total", 0),
+                    )
+                    for name, type_ in (
+                        ("payment", TransactionType.payment),
+                        ("orders", TransactionType.order),
+                        ("bonuses", TransactionType.bonus),
+                        ("adjustments", TransactionType.adjustment),
+                    )
+                }
             ),
             reply_markup=BotAdminKeyboard.main_menu(),
             parse_mode="MarkdownV2",

@@ -43,7 +43,7 @@ describe('isAccountActive', () => {
 describe('summarizeCustomerContext', () => {
   const now = new Date('2026-06-01T00:00:00Z');
 
-  test('computes active accounts, net spent, and most recent non-canceled purchase', () => {
+  test('computes active accounts, net spent, and most recent purchase', () => {
     const user = {
       balance: 50000,
       accounts: [
@@ -76,14 +76,16 @@ describe('summarizeCustomerContext', () => {
         total_discount_amount: 25000,
         service: { name: 'Pro 60G' },
         modified_at: '2026-05-20T10:00:00Z'
-      }
+      },
+      // not paid for yet: neither spent nor a purchase
+      { id: 4, status: 'OPEN', total: 700000, modified_at: '2026-05-30T10:00:00Z' }
     ];
 
     const summary = summarizeCustomerContext({ user, orders, now });
     expect(summary.totalAccounts).toBe(3);
     expect(summary.activeAccounts).toBe(1);
-    expect(summary.totalOrders).toBe(3);
-    expect(summary.validOrdersCount).toBe(2);
+    expect(summary.totalOrders).toBe(4);
+    expect(summary.validOrdersCount).toBe(3);
     expect(summary.totalSpent).toBe(90000 + 175000);
     expect(summary.currentBalance).toBe(50000);
     expect(summary.lastPurchase).toEqual({

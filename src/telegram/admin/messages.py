@@ -29,6 +29,7 @@ TRANSACTIONS_REPORT = """
 *Payment *: `{last_24h_payment}` IRT
 *Order *: `{last_24h_orders}` IRT
 *Bonus *: `{last_24h_bonuses}` IRT
+*Adjustment *: `{last_24h_adjustments}` IRT
 ➖➖➖➖➖➖➖
 
 * Last Week *
@@ -36,6 +37,7 @@ TRANSACTIONS_REPORT = """
 *Payment *: `{last_week_payment}` IRT
 *Order *: `{last_week_orders}` IRT
 *Bonus *: `{last_week_bonuses}` IRT
+*Adjustment *: `{last_week_adjustments}` IRT
 ➖➖➖➖➖➖➖
 
 * Last Month * 
@@ -43,6 +45,7 @@ TRANSACTIONS_REPORT = """
 *Payment *: `{last_month_payment}` IRT
 *Order *: `{last_month_orders}` IRT
 *Bonus *: `{last_month_bonuses}` IRT
+*Adjustment *: `{last_month_adjustments}` IRT
 ➖➖➖➖➖➖➖
 
 * Total * 
@@ -50,5 +53,6 @@ TRANSACTIONS_REPORT = """
 *Payment *: `{total_payment}` IRT
 *Order *: `{total_orders}` IRT
 *Bonus *: `{total_bonuses}` IRT
+*Adjustment *: `{total_adjustments}` IRT
 ➖➖➖➖➖➖➖
 """

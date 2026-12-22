@@ -51,7 +51,7 @@ const columns = [
   {
     ...money,
     headerName: 'Bonus',
-    description: 'Total bonus credited in Toman (top-up bonuses and manual BONUS transactions)',
+    description: 'Total bonus in Toman (top-up and manual bonuses), without reversed ones',
     field: 'bonus_total',
     sortable: false
   },
@@ -66,7 +66,7 @@ const columns = [
   {
     ...money,
     headerName: 'Spent',
-    description: 'Net order total in Toman (after discount), canceled orders excluded',
+    description: 'Paid and completed orders in Toman, after discounts and refunds',
     field: 'total_spent',
     sortable: false
   },

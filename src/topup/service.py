@@ -151,8 +151,8 @@ def approve_topup(
 ) -> Payment:
     """Approve and credit exactly once. final_amount=None approves as submitted.
 
-    payment_account_id, verify and paid_at (web panel only) are written by the claim
-    itself; the bonus rule comes from the account the payment ends up on.
+    payment_account_id and paid_at (web panel only) are written by the claim itself,
+    verify and who verified in the same commit; the bonus rule comes from the account the payment ends up on.
     """
     payment, account = _load_pending(db, payment_id)
     if payment_account_id is not None:
@@ -168,7 +168,6 @@ def approve_topup(
     rule = BonusRule(account.bonus_threshold, account.bonus_percent)
     bonus = calculate_bonus(amount, rule)
     now = datetime.utcnow()
-    extra = {} if verify is None else {"verify": verify}
 
     # The claim: only one caller can flip pending -> paid.
     claimed = db.execute(
@@ -188,13 +187,15 @@ def approve_topup(
             reviewed_at=now,
             paid_at=paid_at or now,
             payment_account_id=payment_account_id,
-            **extra,
         )
         .execution_options(synchronize_session=False)
     ).rowcount
     if claimed != 1:
         db.rollback()
         raise AlreadyProcessed(_status_of(db, payment_id))
+    if verify is not None:
+        db.refresh(payment)  # it may have been verified since it was read
+        payment.set_verify(verify, created_by)
 
     db.add(Transaction(
         user_id=payment.user_id, payment_id=payment_id,

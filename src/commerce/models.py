@@ -1,5 +1,6 @@
 import math
 from datetime import datetime
+from typing import Optional
 
 from sqlalchemy import (
     Column,
@@ -112,6 +113,9 @@ class Payment(Base):
 
     status = Column(Enum(PaymentStatus), nullable=False, default=PaymentStatus.pending)
     verify = Column(Boolean, default=True, nullable=False)
+    # empty while nobody confirmed it: bot top-ups start with verify on by default
+    verified_by = Column(String(128), nullable=True)
+    verified_at = Column(DateTime, nullable=True)
     paid_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     source = Column(String(16), nullable=False, default="ADMIN", server_default="ADMIN")
     submitted_amount = Column(BigInteger, nullable=True)
@@ -125,6 +129,14 @@ class Payment(Base):
     reject_reason = Column(String(300), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     modified_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    def set_verify(self, verify: bool, admin: Optional[str] = None) -> None:
+        """Verifying again keeps the first name and time."""
+        self.verify = bool(verify)
+        if not self.verify:
+            self.verified_by = self.verified_at = None
+        elif admin and not self.verified_by:
+            self.verified_by, self.verified_at = admin, datetime.utcnow()
 
 
 class Order(Base):

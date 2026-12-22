@@ -10,13 +10,32 @@ import { Form, Formik } from 'formik';
 import api from 'components/httpService/api';
 import { Add } from '@mui/icons-material';
 import Button from 'components/button';
+import DatePicker from 'components/formik/date_picker';
+import TextField from 'components/formik/textfield';
 import UserSelect from 'pages/components/select/users';
+import { periodParams } from 'pages/reports/periodUtils';
 import { useSearchParams } from 'react-router-dom';
 import Grid from 'components/grid';
 import GLOBAL from 'components/variables';
 import Info from './info';
 
 const pageName = 'Transactions';
+
+const EMPTY_FILTERS = {
+  user_id: null,
+  order_id: '',
+  payment_id: '',
+  start_date: null,
+  end_date: null
+};
+
+// null drops the param
+const toParams = (values) => ({
+  user_id: values.user_id || null,
+  order_id: values.order_id || null,
+  payment_id: values.payment_id || null,
+  ...periodParams(values)
+});
 
 const Transactions = () => {
   const createRef = useRef();
@@ -27,6 +46,8 @@ const Transactions = () => {
   const infoRef = useRef();
 
   let [searchParams] = useSearchParams();
+  // the customer of the link stays in the filter when a date is added to it
+  const initialFilters = { ...EMPTY_FILTERS, user_id: Number(searchParams.get('userId')) || null };
 
   const [item, setItem] = useState([]);
 
@@ -52,20 +73,21 @@ const Transactions = () => {
   return (
     <>
       <Formik
-        initialValues={{
-          method: null,
-          status: null,
-          user_id: null
-        }}
+        initialValues={initialFilters}
         onSubmit={(values) => {
-          gridRef.current.filters(values);
+          gridRef.current.mergeFilters(toParams(values));
           filterRef.current.onChange();
         }}
+        onReset={() => gridRef.current.mergeFilters(toParams(initialFilters))}
       >
         <CustomDrawer ref={filterRef}>
           <Form>
             <Stack spacing={1} paddingLeft={1} mb={2}>
               <UserSelect name="user_id" label={'Users'} />
+              <TextField name="order_id" label="Order ID" type="number" />
+              <TextField name="payment_id" label="Payment ID" type="number" />
+              <DatePicker name="start_date" label="From" />
+              <DatePicker name="end_date" label="To (included)" />
             </Stack>
             <Grid container spacing={1}>
               <Grid item xs={9}>

@@ -361,6 +361,12 @@ const Users = () => {
               name: 'Manage Accounts'
             },
             {
+              onClick: ({ row }) => navigate(`/users/${row.id}/statement`),
+              icon: 'receipt_long',
+              color: 'primary',
+              name: 'Statement'
+            },
+            {
               onClick: handleAccAccount,
               icon: 'person_add',
               color: 'primary',

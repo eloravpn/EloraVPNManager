@@ -9,9 +9,11 @@ from src import messages, config
 from src.accounts.models import Account
 from src.commerce.models import Order, Payment, Transaction
 from src.commerce.exc import HasHistoryError
+from src.commerce.reports import booked_as
 from src.commerce.schemas import OrderStatus, PaymentStatus
 from src.commerce.schemas import TransactionCreate, TransactionType
 from src.commerce.service import create_transaction
+from src.discount.rules import spent_amount
 from src.referral.models import Referral
 from src.users.models import User, USERNAME_REGEXP
 from src.users.schemas import UserCreate, UserModify
@@ -27,17 +29,8 @@ _invited_count_sq = (
     .scalar_subquery()
 )
 _spent_sq = (
-    select(
-        func.coalesce(
-            func.sum(
-                Order.total
-                - func.coalesce(Order.total_discount_amount, 0)
-                - Order.refunded_amount
-            ),
-            0,
-        )
-    )
-    .where(Order.user_id == User.id, Order.status != OrderStatus.canceled)
+    select(func.coalesce(func.sum(spent_amount()), 0))
+    .where(Order.user_id == User.id)
     .correlate(User)
     .scalar_subquery()
 )
@@ -149,7 +142,7 @@ def attach_user_stats(db: Session, users: List[User]) -> List[User]:
     )
     bonus = dict(
         db.query(Transaction.user_id, func.sum(Transaction.amount))
-        .filter(Transaction.user_id.in_(ids), Transaction.type == TransactionType.bonus)
+        .filter(Transaction.user_id.in_(ids), booked_as() == TransactionType.bonus)
         .group_by(Transaction.user_id)
         .all()
     )
@@ -164,11 +157,7 @@ def attach_user_stats(db: Session, users: List[User]) -> List[User]:
         for row in db.query(
             Order.user_id,
             func.count(Order.id),
-            func.sum(
-                Order.total
-                - func.coalesce(Order.total_discount_amount, 0)
-                - Order.refunded_amount
-            ),
+            func.sum(spent_amount()),
             func.max(Order.created_at),
         )
         .filter(Order.user_id.in_(ids), Order.status != OrderStatus.canceled)
