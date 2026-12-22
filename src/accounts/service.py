@@ -367,6 +367,15 @@ def get_account_used_traffic_report(
 
 
 def remove_account(db: Session, db_account: Account):
+    # lazy: src.commerce.service imports this package
+    from src.commerce.exc import HasHistoryError
+    from src.commerce.service import get_reserved_order
+
+    if get_reserved_order(db, db_account.id):
+        raise HasHistoryError(
+            "This service has a paid reserve. Cancel that order first"
+        )
+
     db.query(Notification).filter(Notification.account_id == db_account.id).delete()
 
     db.delete(db_account)

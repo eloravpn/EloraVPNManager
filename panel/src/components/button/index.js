@@ -20,6 +20,7 @@ const Button = ({
   sx,
   icon,
   size = 'medium',
+  disabled = false,
   fullWidth = false
 }) => {
   const handleClick = (e) => {
@@ -38,6 +39,7 @@ const Button = ({
       sx={sx}
       endIcon={icon}
       size={size}
+      disabled={disabled}
       loadingPosition="center"
     >
       {children}

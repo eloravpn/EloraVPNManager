@@ -68,7 +68,9 @@ class TestDiscountDeletions(unittest.TestCase):
         self.engine.dispose()
 
     def test_deleting_an_order_keeps_the_use(self):
-        commerce_service.remove_order(self.db, self.db.get(Order, 1))
+        # the panel cannot delete orders any more; the key still protects the use
+        self.db.delete(self.db.get(Order, 1))
+        self.db.commit()
         use = self.db.get(DiscountUse, 1)
         self.assertIsNotNone(use)
         self.assertIsNone(use.order_id)
@@ -80,6 +82,8 @@ class TestDiscountDeletions(unittest.TestCase):
         self.assertIsNone(self.db.get(DiscountCode, 1).user_id)
 
     def test_deleting_a_service_keeps_the_offer_limited(self):
+        self.db.get(Order, 1).service_id = None
+        self.db.commit()
         commerce_service.remove_service(self.db, self.db.get(Service, 1))
         self.assertEqual(self.db.query(DiscountOfferService).count(), 0)
         self.assertIs(self.db.get(DiscountOffer, 1).all_services, False)

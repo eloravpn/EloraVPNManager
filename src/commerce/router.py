@@ -1,3 +1,5 @@
+import html
+import re
 from datetime import datetime
 import logging
 from typing import Optional
@@ -10,7 +12,8 @@ import src.accounts.service as account_service
 import src.commerce.service as commerce_service
 import src.users.service as user_service
 from src.admins.schemas import Admin
-from src.commerce.models import Order, Payment, PaymentAccount
+from src.commerce.exc import PaymentNotReversibleError
+from src.commerce.models import Order, PaymentAccount
 from src.commerce.schemas import (
     OrderResponse,
     OrderCreate,
@@ -31,7 +34,9 @@ from src.commerce.schemas import (
     PaymentStatus,
     PaymentMethod,
     TransactionResponse,
-    TransactionCreate,
+    ManualTransactionCreate,
+    ReasonRequest,
+    CorrectionPreview,
     TransactionsResponse,
     TransactionType,
     PaymentAccountResponse,
@@ -74,7 +79,7 @@ def add_order(
         if not db_account:
             raise HTTPException(status_code=404, detail="Account not found")
 
-    if order.service_id > 0:
+    if order.service_id and order.service_id > 0:
         db_service = commerce_service.get_service(db=db, service_id=order.service_id)
 
         if not db_service:
@@ -87,6 +92,7 @@ def add_order(
             db_service=db_service if db_service else None,
             db_account=db_account if db_account else None,
             order=order,
+            admin=admin.username,
         )
     except IntegrityError:
         raise HTTPException(status_code=409, detail="Order already exists")
@@ -109,7 +115,9 @@ def modify_order(
         raise HTTPException(status_code=404, detail="Order not found")
 
     try:
-        db_order = commerce_service.update_order(db=db, db_order=db_order, modify=order)
+        db_order = commerce_service.update_order(
+            db=db, db_order=db_order, modify=order, admin=admin.username
+        )
     except IntegrityError:
         raise HTTPException(status_code=409, detail="Order already exists")
     except EloraApplicationError as error:
@@ -121,23 +129,68 @@ def modify_order(
 @order_router.post(
     "/orders/{order_id}/cancel", tags=["Order"], response_model=OrderResponse
 )
-def cancel_paid_order(
+def cancel_order(
     order_id: int,
+    payload: ReasonRequest,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_current),
 ):
-    """Cancel a paid order that cannot be processed and refund the customer."""
+    """Cancel an undelivered order and give back what it charged."""
     db_order = commerce_service.get_order(db, order_id=order_id)
 
     if not db_order:
         raise HTTPException(status_code=404, detail="Order not found")
 
     try:
-        return commerce_service.cancel_paid_order(
-            db=db, db_order=db_order, admin=admin.username
+        return commerce_service.cancel_order(
+            db=db, db_order=db_order, admin=admin.username, reason=payload.reason
         )
     except EloraApplicationError as error:
         raise HTTPException(status_code=409, detail=error.message())
+
+
+@order_router.get(
+    "/orders/{order_id}/cancel-preview",
+    tags=["Order"],
+    response_model=CorrectionPreview,
+)
+def preview_cancel_order(
+    order_id: int,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    db_order = commerce_service.get_order(db, order_id=order_id)
+    if not db_order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    if db_order.status not in commerce_service.CANCELABLE:
+        raise HTTPException(
+            status_code=409, detail="This order can no longer be canceled"
+        )
+
+    return _correction_preview(
+        db, db_order.user, commerce_service.get_order_refund(db, db_order)
+    )
+
+
+def _correction_preview(db: Session, db_user, change: int) -> dict:
+    if db_user is None:  # deleted by an older version
+        return {"change": 0, "balance": 0}
+    return {
+        "change": change,
+        "balance": db_user.balance or 0,
+        "recent_adjustments": [
+            {
+                "id": row.id,
+                "amount": row.amount,
+                # old rows have no reason, only the HTML the customer was sent
+                "reason": row.reason
+                or html.unescape(re.sub(r"<[^>]*>", "", row.description or "")).strip(),
+                "created_at": row.created_at,
+            }
+            for row in commerce_service.get_recent_adjustments(db, db_user.id)
+        ],
+    }
 
 
 @order_router.get("/orders/{order_id}", tags=["Order"], response_model=OrderResponse)
@@ -151,20 +204,6 @@ def get_order(
         raise HTTPException(status_code=404, detail="Order not found")
 
     return db_order
-
-
-@order_router.delete("/orders/{order_id}", tags=["Order"])
-def delete_order(
-    order_id: int,
-    db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
-):
-    db_order = commerce_service.get_order(db, order_id)
-    if not db_order:
-        raise HTTPException(status_code=404, detail="Order not found")
-
-    commerce_service.remove_order(db=db, db_order=db_order)
-    return {}
 
 
 @order_router.get("/orders/", tags=["Order"], response_model=OrdersResponse)
@@ -263,7 +302,10 @@ def delete_service(
     if not db_service:
         raise HTTPException(status_code=404, detail="Service not found")
 
-    commerce_service.remove_service(db=db, db_service=db_service)
+    try:
+        commerce_service.remove_service(db=db, db_service=db_service)
+    except EloraApplicationError as error:
+        raise HTTPException(status_code=409, detail=error.message())
     return {}
 
 
@@ -338,6 +380,7 @@ def add_payment(
             db_payment_account=db_payment_account,
             db_order=db_order if db_order else None,
             payment=payment,
+            admin=admin.username,
         )
     except IntegrityError:
         raise HTTPException(status_code=409, detail="Payment already exists")
@@ -389,6 +432,7 @@ def add_payment_with_order(
             db_payment_account=db_payment_account,
             db_account=db_account,
             db_service=db_service,
+            admin=admin.username,
         )
     except IntegrityError as error:
         logger.error(error)
@@ -418,7 +462,7 @@ def modify_payment(
 
     try:
         db_payment = commerce_service.update_payment(
-            db=db, db_payment=db_payment, modify=payment
+            db=db, db_payment=db_payment, modify=payment, admin=admin.username
         )
     except EloraApplicationError as error:
         raise HTTPException(status_code=409, detail=error.message())
@@ -446,6 +490,52 @@ def verify_payment(
     )
 
 
+@payment_router.post(
+    "/payments/{payment_id}/reverse", tags=["Payment"], response_model=PaymentResponse
+)
+def reverse_payment(
+    payment_id: int,
+    payload: ReasonRequest,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    """Undo a paid payment: its credit and its bonus leave the balance."""
+    db_payment = commerce_service.get_payment(db, payment_id=payment_id)
+    if not db_payment:
+        raise HTTPException(status_code=404, detail="Payment not found")
+
+    try:
+        return commerce_service.reverse_payment(
+            db=db, db_payment=db_payment, admin=admin.username, reason=payload.reason
+        )
+    except EloraApplicationError as error:
+        raise HTTPException(status_code=409, detail=error.message())
+
+
+@payment_router.get(
+    "/payments/{payment_id}/reverse-preview",
+    tags=["Payment"],
+    response_model=CorrectionPreview,
+)
+def preview_reverse_payment(
+    payment_id: int,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    db_payment = commerce_service.get_payment(db, payment_id=payment_id)
+    if not db_payment:
+        raise HTTPException(status_code=404, detail="Payment not found")
+
+    if db_payment.status != PaymentStatus.paid:
+        raise HTTPException(
+            status_code=409, detail=PaymentNotReversibleError().message()
+        )
+
+    return _correction_preview(
+        db, db_payment.user, -commerce_service.get_payment_reversal(db, db_payment)
+    )
+
+
 @payment_router.get(
     "/payments/{payment_id}", tags=["Payment"], response_model=PaymentResponse
 )
@@ -459,20 +549,6 @@ def get_payment(
         raise HTTPException(status_code=404, detail="Payment not found")
 
     return db_payment
-
-
-@payment_router.delete("/payments/{payment_id}", tags=["Payment"])
-def delete_payment(
-    payment_id: int,
-    db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
-):
-    db_payment = commerce_service.get_payment(db, payment_id)
-    if not db_payment:
-        raise HTTPException(status_code=404, detail="Payment not found")
-
-    commerce_service.remove_payment(db=db, db_payment=db_payment)
-    return {}
 
 
 @payment_router.get("/payments/", tags=["Payment"], response_model=PaymentsResponse)
@@ -527,63 +603,22 @@ def get_payments(
     "/transactions/", tags=["Transaction"], response_model=TransactionResponse
 )
 def add_transaction(
-    transaction: TransactionCreate,
+    transaction: ManualTransactionCreate,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_current),
 ):
+    """A bonus or an adjustment. Orders and payments write their own rows."""
     db_user = user_service.get_user(db, transaction.user_id)
 
     if not db_user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    db_order: Order = None
-    db_payment: Payment = None
-
-    if transaction.order_id > 0:
-        db_order = commerce_service.get_order(db=db, order_id=transaction.order_id)
-
-        if not db_order:
-            raise HTTPException(status_code=404, detail="Order not found")
-
-    if transaction.payment_id > 0:
-        db_payment = commerce_service.get_payment(db, payment_id=transaction.payment_id)
-
-        if not db_payment:
-            raise HTTPException(status_code=404, detail="Payment not found")
-
     try:
-        db_transaction = commerce_service.create_transaction(
-            db=db,
-            db_user=db_user,
-            db_order=db_order if db_order else None,
-            db_payment=db_payment if db_payment else None,
-            transaction=transaction,
+        return commerce_service.add_manual_transaction(
+            db=db, db_user=db_user, data=transaction, admin=admin.username
         )
-    except IntegrityError:
-        raise HTTPException(status_code=409, detail="Transaction already exists")
-
-    return db_transaction
-
-
-# TODO
-# @transaction_router.put(
-#     "/transactions/{transaction_id}",
-#     tags=["Transaction"],
-#     response_model=TransactionResponse,
-# )
-# def modify_transaction(
-#     transaction_id: int,
-#     transaction: TransactionModify,
-#     db: Session = Depends(get_db),
-#     admin: Admin = Depends(Admin.get_current),
-# ):
-#     db_transaction = commerce_service.get_transaction(db, transaction_id=transaction_id)
-#     if not db_transaction:
-#         raise HTTPException(status_code=404, detail="Transaction not found")
-#
-#     return commerce_service.update_transaction(
-#         db=db, db_transaction=db_transaction, modify=transaction
-#     )
+    except EloraApplicationError as error:
+        raise HTTPException(status_code=409, detail=error.message())
 
 
 @transaction_router.get(
@@ -601,27 +636,6 @@ def get_transaction(
         raise HTTPException(status_code=404, detail="Transaction not found")
 
     return db_transaction
-
-
-@transaction_router.delete("/transactions/{transaction_id}", tags=["Transaction"])
-def delete_transaction(
-    transaction_id: int,
-    db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
-):
-    db_transaction = commerce_service.get_transaction(db, transaction_id)
-    if not db_transaction:
-        raise HTTPException(status_code=404, detail="Transaction not found")
-
-    db_user = user_service.get_user(db, db_transaction.user_id)
-
-    if not db_user:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    commerce_service.remove_transaction(
-        db=db, db_user=db_user, db_transaction=db_transaction
-    )
-    return {}
 
 
 @transaction_router.get(
@@ -733,7 +747,10 @@ def delete_payment_account(
     if not db_account:
         raise HTTPException(status_code=404, detail="Payment account not found")
 
-    commerce_service.remove_payment_account(db=db, db_account=db_account)
+    try:
+        commerce_service.remove_payment_account(db=db, db_account=db_account)
+    except EloraApplicationError as error:
+        raise HTTPException(status_code=409, detail=error.message())
     return {}
 
 

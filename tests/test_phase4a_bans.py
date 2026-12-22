@@ -304,7 +304,9 @@ class BanOrderTest(_BanCase):
         user = self.db.get(User, 1)
         payload = PaymentWithOrderCreate(user_id=1, service_id=1)
         with self.assertRaises(HTTPException) as ctx:
-            commerce_router.add_payment_with_order(payload, db=self.db, admin=None)
+            commerce_router.add_payment_with_order(
+                payload, db=self.db, admin=SimpleNamespace(username="boss")
+            )
         self.assertEqual(ctx.exception.status_code, 409)
         self.assertIn("banned", ctx.exception.detail)
         self.assertEqual(self.db.query(Payment).count(), 0)
@@ -313,7 +315,7 @@ class BanOrderTest(_BanCase):
             commerce_router.add_order(
                 OrderCreate(user_id=user.id, service_id=1, status=OrderStatus.paid),
                 db=self.db,
-                admin=None,
+                admin=SimpleNamespace(username="boss"),
             )
         self.assertEqual(ctx.exception.status_code, 409)
 

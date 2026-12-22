@@ -91,6 +91,7 @@ class TestOrderDebit(_MoneyCase):
             Order(
                 id=1,
                 user_id=1,
+                service_id=1,
                 status=OrderStatus.open,
                 total=40000,
                 total_discount_amount=0,
@@ -163,31 +164,6 @@ class TestBalanceWrites(_MoneyCase):
 
         self.assertEqual(self._balance(), 0)
         self.assertEqual(self._count(Order), 0)
-
-    def _transaction(self):
-        self.db.add(
-            Transaction(id=1, user_id=1, amount=30000, type=TransactionType.bonus)
-        )
-        self.db.commit()
-        return self.db.get(Transaction, 1)
-
-    def test_removing_a_transaction_keeps_a_concurrent_credit(self):
-        transaction = self._transaction()
-        self._set_balance_elsewhere(150000)
-
-        commerce_service.remove_transaction(self.db, self.user, transaction)
-
-        self.assertEqual(self._balance(), 120000)
-
-    def test_removing_a_transaction_twice_subtracts_once(self):
-        transaction = self._transaction()
-        with self.Session() as stale:
-            stale_transaction = stale.get(Transaction, 1)
-            stale_user = stale.get(User, 1)
-            commerce_service.remove_transaction(self.db, self.user, transaction)
-            commerce_service.remove_transaction(stale, stale_user, stale_transaction)
-
-        self.assertEqual(self._balance(), 70000)
 
 
 class TestPaymentCredit(_MoneyCase):

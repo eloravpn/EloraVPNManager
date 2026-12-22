@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from 'react';
-import { DialogActions, Grid } from '@mui/material';
+import { DialogActions, Stack } from '@mui/material';
 import { Form, Formik } from 'formik';
 import TextField from 'components/formik/textfield';
 import * as yup from 'yup';
@@ -7,48 +7,51 @@ import HttpService from 'components/httpService';
 import api from 'components/httpService/api';
 import Http from 'components/httpService/Http';
 import Button from 'components/button';
+import { BalanceChange } from 'pages/components/correction';
 import UserSelect from 'pages/components/select/users';
 import useUsers from 'hooks/useUsers';
 import Select from 'components/formik/select';
-import UserInfo from 'pages/components/user_info';
-import GLOBAL from 'components/variables';
-import { formValues } from 'utils';
+import { uuidGenerator } from 'utils';
+
+export const KINDS = [
+  { id: 'CREDIT', name: 'Adjustment: add to the balance' },
+  { id: 'DEBIT', name: 'Adjustment: take from the balance' },
+  { id: 'BONUS', name: 'Bonus' }
+];
+
+export const signedAmount = ({ kind, amount }) =>
+  (Number(amount) || 0) * (kind === 'DEBIT' ? -1 : 1);
 
 const validationSchema = yup.object({
-  user_id: yup.number().required(),
-  payment_id: yup.number().required(),
-  order_id: yup.number().required()
+  user_id: yup.number().nullable().required('Select a customer').min(1, 'Select a customer'),
+  amount: yup
+    .number()
+    .typeError('Enter an amount')
+    .integer('Enter a whole number')
+    .moreThan(0, 'The amount must be above zero')
+    .required('Enter an amount'),
+  reason: yup.string().trim().min(3, 'Write a short reason').max(300).required('Write a reason')
 });
 
-const initialForm = {
-  user_id: 0,
-  order_id: 0,
-  payment_id: 0,
-  type: 'BONUS',
-  amount: '',
-  description: ''
-};
-
-const AddEdit = (props) => {
-  const { refrence, initial, createRow, editRow } = props;
+const AddEdit = ({ refrence, initial, createRow }) => {
   const [postDataLoading, setPostDataLoading] = useState(false);
-
-  const { getUser, user, isLoading: isLoadingUser } = useUsers();
-  // const { getPayments, payments, isLoading: isLoadingPayments } = usePayments();
-  // const { orders, isLoading: isLoadingOrders, getOrders } = useOrders();
+  // one per opened form: the server books a repeated click or retry only once
+  const [requestId] = useState(uuidGenerator);
+  const { getUser, user, setUser } = useUsers();
 
   useEffect(() => {
-    // getOrders();
-    // getPayments();
-    if (initial.user_id) getUser(initial.user_id);
-    return () => {};
+    if (initial?.user_id) getUser(initial.user_id);
   }, []);
 
   const handleCreate = (values) => {
     setPostDataLoading(true);
     HttpService()
       .post(api.transactions, {
-        ...values
+        user_id: values.user_id,
+        type: values.kind === 'BONUS' ? 'BONUS' : 'ADJUSTMENT',
+        amount: signedAmount(values),
+        reason: values.reason.trim(),
+        request_id: requestId
       })
       .then((res) => {
         Http.success(res);
@@ -61,107 +64,47 @@ const AddEdit = (props) => {
       });
   };
 
-  const handleEdit = (values) => {
-    setPostDataLoading(true);
-    HttpService()
-      .put(`${api.transactions}/${initial?.id}`, formValues(initialForm, values))
-      .then((res) => {
-        Http.success(res);
-        refrence.current.changeStatus();
-        editRow(res.data);
-      })
-      .catch((err) => Http.error(err))
-      .finally(() => {
-        setPostDataLoading(false);
-      });
-  };
-
   return (
-    <>
-      <Formik
-        enableReinitialize
-        initialValues={initial || initialForm}
-        validationSchema={validationSchema}
-        onSubmit={(values) => {
-          initial.id ? handleEdit(values) : handleCreate(values);
-        }}
-      >
-        {({ values }) => (
-          <Form>
-            {user && (
-              <UserInfo user={user} isLoading={isLoadingUser}>
-                {/* <Typography variant="h6" component={'div'}>
-                  Day:
-                  {user.accounts.find((i) => i.id === values.account_id).id}
-                </Typography>
-                <Typography variant="h6" component={'div'}>
-                  Usage:
-                  {convertByteToInt(
-                    user.accounts.find((i) => i.id === values.account_id).used_traffic
-                  )}
-                </Typography>
-                <Typography variant="h6" component={'div'}>
-                  Email:
-                  {user.accounts.find((i) => i.id === values.account_id).email}
-                </Typography> */}
-              </UserInfo>
-            )}
-            <Grid container spacing={12} rowSpacing={2} justifyContent={'center'}>
-              {!user && (
-                <Grid item xs={12}>
-                  <UserSelect name="user_id" label="Users" />
-                </Grid>
-              )}
-              {/* <Grid item xs={12}>
-                <Select
-                  label={'Orders'}
-                  name="order_id"
-                  labelName={'user_id'}
-                  options={orders}
-                  isLoading={isLoadingOrders}
-                />
-              </Grid>
-              <Grid item xs={12}>
-                <Select
-                  label={'Payments'}
-                  name="payment_id"
-                  labelName={'id'}
-                  options={payments}
-                  isLoading={isLoadingPayments}
-                />
-              </Grid> */}
-              <Grid item xs={12}>
-                <Select label={'Type'} name="type" options={GLOBAL.typeTransaction} />
-              </Grid>
-              <Grid item xs={12}>
-                <TextField label={'Amount'} name="amount" price />
-              </Grid>
-              <Grid item xs={12}>
-                <TextField label={'Description'} name="description" multiline rows={4} />
-              </Grid>
-            </Grid>
-            <DialogActions>
-              <Button
-                autoFocus
-                variant={'outlined'}
-                type="submit"
-                isLoading={postDataLoading}
-                color="primary"
-              >
-                Submit
-              </Button>
-              <Button
-                variant={'outlined'}
-                color="error"
-                onClick={() => refrence.current.changeStatus()}
-              >
-                Cancel
-              </Button>
-            </DialogActions>
-          </Form>
-        )}
-      </Formik>
-    </>
+    <Formik
+      initialValues={{
+        user_id: initial?.user_id || null,
+        kind: initial?.amount < 0 ? 'DEBIT' : 'CREDIT',
+        amount: initial?.amount ? Math.abs(initial.amount) : '',
+        reason: ''
+      }}
+      validationSchema={validationSchema}
+      onSubmit={handleCreate}
+    >
+      {({ values }) => (
+        <Form>
+          <Stack spacing={2}>
+            <UserSelect name="user_id" label="Customer" onChange={(picked) => setUser(picked)} />
+            <Select label="Type" name="kind" options={KINDS} />
+            <TextField label="Amount" name="amount" price />
+            <TextField
+              label="Reason (the customer sees it)"
+              name="reason"
+              multiline
+              rows={3}
+              inputProps={{ maxLength: 300 }}
+            />
+            {user && <BalanceChange balance={user.balance || 0} change={signedAmount(values)} />}
+          </Stack>
+          <DialogActions>
+            <Button variant="outlined" type="submit" isLoading={postDataLoading} color="primary">
+              Submit
+            </Button>
+            <Button
+              variant="outlined"
+              color="error"
+              onClick={() => refrence.current.changeStatus()}
+            >
+              Close
+            </Button>
+          </DialogActions>
+        </Form>
+      )}
+    </Formik>
   );
 };
 

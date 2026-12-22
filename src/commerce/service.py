@@ -14,6 +14,12 @@ from src import config, messages
 from src.logger import logger
 from src.accounts.models import Account
 from src.commerce.exc import (
+    DuplicateRequestError,
+    HasHistoryError,
+    InvalidDiscountError,
+    OrderInDeliveryError,
+    OrderNeedsServiceError,
+    PaymentNotReversibleError,
     MaxOpenOrderError,
     MaxPendingOrderError,
     NoEnoughBalanceError,
@@ -30,6 +36,7 @@ from src.commerce.exc import (
 )
 from src.commerce.models import Transaction, Order, Payment, Service, PaymentAccount
 from src.commerce.schemas import (
+    ManualTransactionCreate,
     TransactionCreate,
     ServiceCreate,
     OrderCreate,
@@ -134,6 +141,9 @@ def create_transaction(
     db_payment: Optional[Payment] = None,
     require_funds: bool = False,
     notify: bool = True,
+    admin: Optional[str] = None,
+    reason: Optional[str] = None,
+    request_id: Optional[str] = None,
 ):
     db_transaction = Transaction(
         user_id=db_user.id,
@@ -142,6 +152,9 @@ def create_transaction(
         description=transaction.description,
         amount=transaction.amount,
         type=transaction.type,
+        created_by=admin,
+        reason=reason,
+        request_id=request_id,
     )
 
     amount = db_transaction.amount
@@ -197,30 +210,75 @@ def _change_balance(
     return db.execute(statement).rowcount == 1
 
 
-# TODO
-# def update_transaction(db: Session, db_transaction: Transaction, modify: TransactionModify):
-#     db_transaction.description = modify.description
-#     db_transaction.amount = modify.amount
-#
-#     db.commit()
-#     db.refresh(db_transaction)
-#
-#     user_service.update_user_balance(db=db, db_user=db_user, new_balance=balance + db_transaction.amount)
-#
-#     return db_transaction
+def add_manual_transaction(
+    db: Session, db_user: User, data: ManualTransactionCreate, admin: str
+) -> Transaction:
+    """A bonus or a correction by hand. It may leave a debt: the admin confirmed it."""
+    description = (
+        messages.BONUS_DESCRIPTION
+        if data.type == TransactionType.bonus
+        else messages.ADJUSTMENT_DESCRIPTION
+    ).format(reason=html.escape(data.reason))
+    try:
+        return create_transaction(
+            db,
+            db_user=db_user,
+            transaction=TransactionCreate(
+                user_id=db_user.id,
+                description=description,
+                amount=data.amount,
+                type=data.type,
+            ),
+            admin=admin,
+            reason=data.reason,
+            request_id=data.request_id,
+        )
+    except IntegrityError as error:
+        db.rollback()
+        if (
+            db.query(Transaction.id).filter_by(request_id=data.request_id).first()
+            is None
+        ):
+            raise
+        raise DuplicateRequestError() from error
 
 
-def remove_transaction(db: Session, db_user: User, db_transaction: Transaction):
-    amount = db_transaction.amount
+def get_recent_adjustments(db: Session, user_id: int) -> List[Transaction]:
+    """Credits and debits booked by hand; before adjustments existed they were bonuses."""
+    referral = messages.REFERRAL_BONUS_DESCRIPTION.split("{")[0].strip()
+    return (
+        db.query(Transaction)
+        .filter(
+            Transaction.user_id == user_id,
+            Transaction.type.in_([TransactionType.adjustment, TransactionType.bonus]),
+            Transaction.order_id.is_(None),
+            Transaction.payment_id.is_(None),
+            Transaction.reverses_transaction_id.is_(None),
+            # automatic rewards would push the manual rows out of the list
+            func.coalesce(Transaction.description, "").notlike(f"%{referral}%"),
+        )
+        .order_by(Transaction.id.desc())
+        .limit(10)
+        .all()
+    )
 
-    # only the request that really deletes the row takes the money back
-    deleted = db.query(Transaction).filter(Transaction.id == db_transaction.id).delete()
-    if deleted == 1:
-        _change_balance(db, db_user.id, -amount)
-    db.commit()
-    _refresh_committed(db, db_user)
 
-    return db_transaction
+def get_balance_differences(db: Session) -> List[Tuple[int, int, int]]:
+    """(user id, balance, sum of transactions) of every customer where they differ."""
+    ledger = func.coalesce(func.sum(Transaction.amount), 0)
+    balance = func.coalesce(User.balance, 0)
+    return [
+        tuple(row)
+        for row in db.query(User.id, balance, ledger)
+        .outerjoin(Transaction, Transaction.user_id == User.id)
+        .group_by(User.id, User.balance)
+        .having(balance != ledger)
+        .order_by(User.id)
+    ]
+
+
+def _has_rows(db: Session, model, **where) -> bool:
+    return db.query(model.id).filter_by(**where).first() is not None
 
 
 def get_transactions(
@@ -359,6 +417,8 @@ def update_service(db: Session, db_service: Service, modify: ServiceCreate):
 
 
 def remove_service(db: Session, db_service: Service):
+    if _has_rows(db, Order, service_id=db_service.id):
+        raise HasHistoryError("This service has orders. Disable it instead")
     db.delete(db_service)
     db.commit()
 
@@ -412,6 +472,7 @@ def create_order(
     discount_code_id: Optional[int] = None,
     channel_ok: Optional[bool] = None,
     max_payable: Optional[int] = None,
+    admin: Optional[str] = None,
 ):
     """Create (and for paid orders, pay) an order.
 
@@ -441,7 +502,10 @@ def create_order(
                 data_limit=db_service.data_limit,
                 ip_limit=db_service.ip_limit,
                 total=db_service.price,
-                total_discount_amount=db_service.discount
+                # a plan discounted below zero is free, as the bot shows it
+                total_discount_amount=min(
+                    db_service.discount or 0, db_service.price or 0
+                )
                 + order.extra_discount
                 + code_discount,
             )
@@ -454,8 +518,8 @@ def create_order(
                 duration=order.duration,
                 data_limit=order.data_limit,
                 ip_limit=order.ip_limit,
-                total=order.total,
-                total_discount_amount=order.total_discount_amount
+                total=order.total or 0,
+                total_discount_amount=(order.total_discount_amount or 0)
                 + order.extra_discount,
             )
 
@@ -478,6 +542,7 @@ def create_order(
             db_order=db_order,
             db_service=db_service,
             require_funds=not order.is_debt,
+            admin=admin,
         )
     except IntegrityError as error:
         db.rollback()
@@ -490,7 +555,9 @@ def create_order(
     return db_order
 
 
-def update_order(db: Session, db_order: Order, modify: OrderModify):
+def update_order(
+    db: Session, db_order: Order, modify: OrderModify, admin: Optional[str] = None
+):
     db_user = user_service.get_user(db, db_order.user_id)
     db_service = get_service(db, db_order.service_id)
 
@@ -507,13 +574,15 @@ def update_order(db: Session, db_order: Order, modify: OrderModify):
         db.rollback()
         raise OrderStatusConflictError
 
+    was_paid = db_order.status == OrderStatus.paid
     db_order.status = modify.status
     db_order.account_id = modify.account_id
     db_order.duration = modify.duration
     db_order.data_limit = modify.data_limit
     db_order.ip_limit = modify.ip_limit
-    db_order.total = modify.total
-    db_order.total_discount_amount = modify.total_discount_amount
+    if not was_paid:  # already charged: the price must match its transaction
+        db_order.total = modify.total
+        db_order.total_discount_amount = modify.total_discount_amount
 
     try:
         db.flush()
@@ -523,6 +592,7 @@ def update_order(db: Session, db_order: Order, modify: OrderModify):
             db_order=db_order,
             db_service=db_service,
             require_funds=True,
+            admin=admin,
         )
     except IntegrityError as error:
         db.rollback()
@@ -536,41 +606,90 @@ def update_order(db: Session, db_order: Order, modify: OrderModify):
 
 
 def get_order_refund(db: Session, db_order: Order) -> int:
-    """What canceling the order gives back: never more than was really taken."""
-    debited = -(
+    """What canceling the order gives back: never more than is still charged on it."""
+    charged = -(
         db.query(func.coalesce(func.sum(Transaction.amount), 0))
-        .filter(Transaction.order_id == db_order.id, Transaction.amount < 0)
+        .filter(Transaction.order_id == db_order.id)
         .scalar()
     )
-    return min((db_order.total or 0) - (db_order.total_discount_amount or 0), debited)
+    price = (db_order.total or 0) - (db_order.total_discount_amount or 0)
+    return max(0, min(price, charged))
 
 
-def cancel_paid_order(db: Session, db_order: Order, admin: str = "") -> Order:
-    """Cancel a paid order and give back what the customer paid, in one commit."""
-    if db_order.status != OrderStatus.paid:
+CANCELABLE = (OrderStatus.open, OrderStatus.pending, OrderStatus.paid)
+# a delivery takes seconds; an older mark was left by a crash
+DELIVERY_LIMIT = datetime.timedelta(minutes=5)
+
+
+def start_delivery(db: Session, db_order: Order) -> bool:
+    """Mark a paid order before touching the account; False if it was canceled."""
+    claimed = db.execute(
+        update(Order)
+        .where(Order.id == db_order.id, Order.status == OrderStatus.paid)
+        .values(delivery_started_at=datetime.datetime.utcnow())
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    db.commit()
+    return claimed == 1
+
+
+def stop_delivery(db: Session, order_id: int) -> None:
+    """The delivery failed: the order can be canceled again."""
+    db.execute(
+        update(Order)
+        .where(Order.id == order_id)
+        .values(delivery_started_at=None)
+        .execution_options(synchronize_session=False)
+    )
+    db.commit()
+
+
+def cancel_order(
+    db: Session, db_order: Order, admin: str = "", reason: Optional[str] = None
+) -> Order:
+    """Cancel an undelivered order, give back what it charged, tell the customer once."""
+    status = db_order.status
+    if status not in CANCELABLE:
         raise OrderStatusConflictError
 
     # claim the status first, so two requests (or the job) cannot both win
     claimed = db.execute(
         update(Order)
-        .where(Order.id == db_order.id, Order.status == OrderStatus.paid)
-        .values(status=OrderStatus.canceled)
+        .where(
+            Order.id == db_order.id,
+            Order.status == status,
+            or_(
+                Order.delivery_started_at.is_(None),
+                Order.delivery_started_at < datetime.datetime.utcnow() - DELIVERY_LIMIT,
+            ),
+        )
+        .values(
+            status=OrderStatus.canceled,
+            canceled_by=admin or None,
+            cancel_reason=reason,
+        )
         .execution_options(synchronize_session=False)
     ).rowcount
     if claimed != 1:
         db.rollback()
+        db.refresh(db_order)
+        if db_order.status == status:
+            raise OrderInDeliveryError()
         raise OrderStatusConflictError
 
-    db_order.status = OrderStatus.canceled
-    refund = get_order_refund(db, db_order)
-    logger.info(
-        f"Order {db_order.id} canceled by {admin or 'unknown'}, refund {refund}"
-    )
     try:
+        db.refresh(db_order)
+        db_user = user_service.get_user(db, db_order.user_id)
+        # a customer deleted by an older version leaves nobody to refund
+        refund = 0 if db_user is None else get_order_refund(db, db_order)
+        title = html.escape(db_order.service.name or "") if db_order.service else ""
+        logger.info(
+            f"Order {db_order.id} canceled by {admin or 'unknown'}, refund {refund}"
+        )
         if refund > 0:
             create_transaction(
                 db,
-                db_user=user_service.get_user(db, db_order.user_id),
+                db_user=db_user,
                 db_order=db_order,
                 transaction=TransactionCreate(
                     user_id=db_order.user_id,
@@ -580,13 +699,41 @@ def cancel_paid_order(db: Session, db_order: Order, admin: str = "") -> Order:
                     amount=refund,
                     type=TransactionType.order,
                 ),
+                notify=False,  # the one message below carries the refund
+                admin=admin or None,
+                reason=reason,
             )
         else:
             db.commit()
     except Exception:
         db.rollback()
         raise
-    _refresh_committed(db, db_order)
+    _refresh_committed(db, db_order, *([db_user] if db_user else []))
+
+    if db_user is not None:
+        _send_notification(
+            db=db,
+            db_user=db_user,
+            type_=NotificationType.order,
+            message=messages.ORDER_CANCELED_NOTIFICATION.format(
+                title=title,
+                id=db_order.id,
+                refund=(
+                    messages.ORDER_CANCELED_REFUND_LINE.format(amount=f"{refund:,}")
+                    if refund > 0
+                    else ""
+                ),
+                reason=(
+                    messages.ORDER_CANCELED_REASON_LINE.format(
+                        reason=html.escape(reason)
+                    )
+                    if reason
+                    else ""
+                ),
+                balance=db_user.balance_readable,
+            ),
+            send_to_admin=True,
+        )
 
     return db_order
 
@@ -624,7 +771,7 @@ def cancel_own_reserve(
 
     refund = get_order_refund(db, db_order)
     try:
-        cancel_paid_order(db, db_order, admin=f"customer {db_user.id}")
+        cancel_order(db, db_order, admin=f"customer {db_user.id}")
     except OrderStatusConflictError as error:  # canceled or started in the meantime
         raise ReserveNotFoundError() from error
     return refund
@@ -648,13 +795,6 @@ def update_order_status(
     )
 
     return update_order(db=db, db_order=db_order, modify=order_modify)
-
-
-def remove_order(db: Session, db_order: Order):
-    db.delete(db_order)
-    db.commit()
-
-    return db_order
 
 
 def get_orders(
@@ -749,6 +889,7 @@ def _process_order(
     db_user: User,
     db_service: Service,
     require_funds: bool,
+    admin: Optional[str] = None,
 ):
     sub_total = db_order.total - db_order.total_discount_amount
 
@@ -773,6 +914,7 @@ def _process_order(
             transaction=transaction,
             require_funds=require_funds,
             notify=False,  # the one paid message below carries the charge
+            admin=admin,
         )
     else:
         db.commit()
@@ -875,6 +1017,16 @@ def _validate_order(
     ):
         raise OrderStatusConflictError
 
+    if modify and modify.status == OrderStatus.canceled:
+        # cancel_order also refunds and tells the customer
+        raise OrderStatusConflictError
+
+    if modify is None or db_order.status in [OrderStatus.open, OrderStatus.pending]:
+        # not for paid orders: old rows must stay completable
+        source = db_order if modify is None else modify
+        if not 0 <= (source.total_discount_amount or 0) <= (source.total or 0):
+            raise InvalidDiscountError()
+
     if db_order.status in [OrderStatus.open, OrderStatus.pending]:
         open_orders, count_open = get_orders(
             db=db, user_id=db_user.id, status=OrderStatus.open
@@ -895,6 +1047,9 @@ def _validate_order(
     if (db_order.status == OrderStatus.paid and modify is None) or (
         modify and modify.status == OrderStatus.paid
     ):
+        if not db_order.service_id:
+            raise OrderNeedsServiceError()
+
         if account_id:
             existing = get_reserved_order(db, account_id, exclude_order_id=db_order.id)
             if existing:
@@ -944,6 +1099,7 @@ def create_payment(
     payment: PaymentCreate,
     db_order: Optional[Order] = None,
     db_payment_account: Optional[PaymentAccount] = None,
+    admin: Optional[str] = None,
 ):
     db_payment = Payment(
         user_id=db_user.id,
@@ -963,7 +1119,7 @@ def create_payment(
 
     try:
         # commits the payment together with its credit
-        process_payment(db=db, db_payment=db_payment, db_user=db_user)
+        process_payment(db=db, db_payment=db_payment, db_user=db_user, admin=admin)
         db.commit()
     except Exception as error:
         db.rollback()
@@ -981,6 +1137,7 @@ def create_payment_with_order(
     db_payment_account: Optional[PaymentAccount] = None,
     db_account: Optional[Account] = None,
     db_service: Optional[Service] = None,
+    admin: Optional[str] = None,
 ) -> Tuple[Payment, Order]:
     if db_service:
         gross_total = db_service.price
@@ -1063,6 +1220,7 @@ def create_payment_with_order(
                     description=payment_tx_desc,
                     amount=db_payment.total,
                     type=TransactionType.payment,
+                    created_by=admin,
                 )
             )
 
@@ -1077,6 +1235,7 @@ def create_payment_with_order(
                     description=order_tx_desc,
                     amount=-sub_total,
                     type=TransactionType.order,
+                    created_by=admin,
                 )
             )
 
@@ -1136,7 +1295,12 @@ class PaymentDecisionError(EloraApplicationError):
 
 
 def _decide_bot_topup(
-    db: Session, db_payment: Payment, db_user: User, modify: PaymentModify, account
+    db: Session,
+    db_payment: Payment,
+    db_user: User,
+    modify: PaymentModify,
+    account,
+    admin: Optional[str] = None,
 ):
     """Panel decision on a pending bot top-up: same credit as the payment bot, one message."""
     try:
@@ -1150,15 +1314,20 @@ def _decide_bot_topup(
                 payment_account_id=None if account is None else account.id,
                 verify=modify.verify,
                 paid_at=modify.paid_at,
+                created_by=admin,
             )
             text = topup_service.approved_text(payment)
         else:
-            payment = topup_service.reject_topup(db, payment_id=db_payment.id, admin_id=None)
+            payment = topup_service.reject_topup(
+                db, payment_id=db_payment.id, admin_id=None
+            )
             text = topup_service.rejected_text(payment)
     except topup_service.AlreadyProcessed:
         raise PaymentPaidStatusError
     except topup_service.InvalidAmount:
-        raise PaymentDecisionError("Total must be greater than zero to approve a top-up")
+        raise PaymentDecisionError(
+            "Total must be greater than zero to approve a top-up"
+        )
     except topup_service.NotFound:
         raise PaymentDecisionError("Payment or payment account not found")
 
@@ -1181,7 +1350,12 @@ def _decide_bot_topup(
     return payment
 
 
-def update_payment(db: Session, db_payment: Payment, modify: PaymentModify):
+def update_payment(
+    db: Session,
+    db_payment: Payment,
+    modify: PaymentModify,
+    admin: Optional[str] = None,
+):
     db_user = user_service.get_user(db=db, user_id=db_payment.user_id)
     db_payment_account = get_payment_account(db, modify.payment_account_id)
 
@@ -1192,7 +1366,9 @@ def update_payment(db: Session, db_payment: Payment, modify: PaymentModify):
         and db_payment.status == PaymentStatus.pending
         and modify.status in (PaymentStatus.paid, PaymentStatus.canceled)
     ):
-        return _decide_bot_topup(db, db_payment, db_user, modify, db_payment_account)
+        return _decide_bot_topup(
+            db, db_payment, db_user, modify, db_payment_account, admin
+        )
 
     # claim the row as it was read: a stale request must not credit it twice,
     # or move a paid payment back to a status that can be approved again
@@ -1217,7 +1393,7 @@ def update_payment(db: Session, db_payment: Payment, modify: PaymentModify):
     if db_payment.status == PaymentStatus.paid:
         try:
             db.flush()
-            process_payment(db=db, db_payment=db_payment, db_user=db_user)
+            process_payment(db=db, db_payment=db_payment, db_user=db_user, admin=admin)
         except Exception as error:
             db.rollback()
             traceback.print_exception(type(error), error, error.__traceback__)
@@ -1237,9 +1413,86 @@ def set_payment_verify(db: Session, db_payment: Payment, verify: bool) -> Paymen
     return db_payment
 
 
-def remove_payment(db: Session, db_payment: Payment):
-    db.delete(db_payment)
-    db.commit()
+def _payment_credits(db: Session, db_payment: Payment) -> List[Transaction]:
+    """What the payment put on the balance: its amount and its top-up bonus."""
+    return (
+        db.query(Transaction)
+        .filter(Transaction.payment_id == db_payment.id)
+        .order_by(Transaction.id)
+        .all()
+    )
+
+
+def get_payment_reversal(db: Session, db_payment: Payment) -> int:
+    """How much reversing the payment takes off the balance."""
+    return sum(row.amount or 0 for row in _payment_credits(db, db_payment))
+
+
+def reverse_payment(
+    db: Session, db_payment: Payment, admin: str, reason: str
+) -> Payment:
+    """Undo a paid payment: one opposite row per credit, bonus included.
+
+    The balance may go below zero; the admin saw that before confirming.
+    """
+    if db_payment.status != PaymentStatus.paid:
+        raise PaymentNotReversibleError()
+
+    claimed = db.execute(
+        update(Payment)
+        .where(Payment.id == db_payment.id, Payment.status == PaymentStatus.paid)
+        .values(status=PaymentStatus.canceled, reject_reason=reason)
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    if claimed != 1:
+        db.rollback()
+        raise PaymentNotReversibleError()
+
+    try:
+        taken = 0
+        for row in _payment_credits(db, db_payment):
+            taken += row.amount or 0
+            db.add(
+                Transaction(
+                    user_id=db_payment.user_id,
+                    payment_account_id=db_payment.payment_account_id,
+                    description=messages.PAYMENT_REVERSED_DESCRIPTION.format(
+                        id=db_payment.id
+                    ),
+                    amount=-(row.amount or 0),
+                    type=TransactionType.adjustment,
+                    created_by=admin,
+                    reason=reason,
+                    reverses_transaction_id=row.id,
+                )
+            )
+        if taken:
+            _change_balance(db, db_payment.user_id, -taken)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    logger.info(f"Payment {db_payment.id} reversed by {admin}, taken {taken}")
+
+    db_user = user_service.get_user(db, db_payment.user_id)
+    _refresh_committed(db, db_payment, *([db_user] if db_user else []))
+    if db_user is not None:
+        _send_notification(
+            db=db,
+            db_user=db_user,
+            type_=NotificationType.transaction,
+            message=messages.PAYMENT_REVERSED_NOTIFICATION.format(
+                id=db_payment.id,
+                change=(
+                    messages.PAYMENT_REVERSED_CHANGE.format(amount=f"{taken:,}")
+                    if taken
+                    else ""
+                ),
+                reason=html.escape(reason),
+                balance=db_user.balance_readable,
+            ),
+            send_to_admin=True,
+        )
 
     return db_payment
 
@@ -1299,7 +1552,9 @@ def get_payment(db: Session, payment_id: int):
     return db.query(Payment).filter(Payment.id == payment_id).first()
 
 
-def process_payment(db: Session, db_payment: Payment, db_user: User):
+def process_payment(
+    db: Session, db_payment: Payment, db_user: User, admin: Optional[str] = None
+):
     if db_payment.status == PaymentStatus.paid:
         transaction = TransactionCreate(
             user_id=db_user.id,
@@ -1311,12 +1566,16 @@ def process_payment(db: Session, db_payment: Payment, db_user: User):
         )
 
         create_transaction(
-            db, db_payment=db_payment, db_user=db_user, transaction=transaction
+            db,
+            db_payment=db_payment,
+            db_user=db_user,
+            transaction=transaction,
+            admin=admin,
         )
 
 
 def _validate_payment(db_payment: Payment, payment: Optional[PaymentModify] = None):
-    if db_payment.status == PaymentStatus.paid:
+    if db_payment.status != PaymentStatus.pending:
         raise PaymentPaidStatusError
 
 
@@ -1411,6 +1670,10 @@ def get_payment_accounts(
 
 
 def remove_payment_account(db: Session, db_account: PaymentAccount):
+    if _has_rows(db, Payment, payment_account_id=db_account.id) or _has_rows(
+        db, Transaction, payment_account_id=db_account.id
+    ):
+        raise HasHistoryError("This bank account has payments. Disable it instead")
     db.delete(db_account)
     db.commit()
     return db_account

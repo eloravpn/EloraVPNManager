@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum
 from typing import List, Optional
 
-from pydantic import BaseModel, Field, constr
+from pydantic import BaseModel, Field, constr, validator
 
 from src.accounts.schemas import AccountResponse
 from src.hosts.schemas import HostZoneResponse
@@ -13,6 +13,7 @@ class TransactionType(str, Enum):
     payment = "PAYMENT"
     order = "ORDER"
     bonus = "BONUS"
+    adjustment = "ADJUSTMENT"
 
 
 class PaymentMethod(str, Enum):
@@ -58,6 +59,41 @@ class TransactionCreate(TransactionBase):
 
 class TransactionModify(TransactionBase):
     pass
+
+
+# far above any real amount, far below what BIGINT holds
+MAX_MANUAL_AMOUNT = 10**12
+
+Reason = constr(strip_whitespace=True, min_length=3, max_length=300)
+
+
+class ReasonRequest(BaseModel):
+    reason: Reason
+
+
+class ManualTransactionCreate(BaseModel):
+    """A balance change booked by hand. Orders and payments have their own actions."""
+
+    user_id: int
+    type: TransactionType = TransactionType.adjustment
+    amount: int = Field(..., ge=-MAX_MANUAL_AMOUNT, le=MAX_MANUAL_AMOUNT)
+    reason: Reason
+    # made once per form, so a second click or a retry is not booked again
+    request_id: constr(strip_whitespace=True, min_length=8, max_length=64)
+
+    @validator("type")
+    def only_manual_types(cls, value):
+        if value not in (TransactionType.adjustment, TransactionType.bonus):
+            raise ValueError("Only ADJUSTMENT and BONUS can be added by hand")
+        return value
+
+    @validator("amount")
+    def amount_moves_money(cls, value, values):
+        if value == 0:
+            raise ValueError("Amount cannot be zero")
+        if value < 0 and values.get("type") == TransactionType.bonus:
+            raise ValueError("A bonus must be above zero, use an adjustment")
+        return value
 
 
 class PaymentBase(BaseModel):
@@ -136,7 +172,7 @@ class OrderBase(BaseModel):
 
 
 class OrderCreate(OrderBase):
-    extra_discount: Optional[int] = 0
+    extra_discount: int = Field(default=0, ge=0)
     is_debt: Optional[bool] = False
     pass
 
@@ -152,6 +188,8 @@ class OrderResponse(OrderBase):
     user: Optional[UserResponse]
     account: Optional[AccountResponse]
     service: Optional[ServiceResponse]
+    canceled_by: Optional[str] = None
+    cancel_reason: Optional[str] = None
     created_at: datetime
     modified_at: datetime
 
@@ -167,6 +205,9 @@ class TransactionResponse(TransactionBase):
     user: Optional[UserResponse]
     order: Optional[OrderResponse]
     service: Optional[ServiceResponse]
+    created_by: Optional[str] = None
+    reason: Optional[str] = None
+    reverses_transaction_id: Optional[int] = None
     created_at: datetime
     modified_at: datetime
 
@@ -195,6 +236,22 @@ class PaymentResponse(PaymentBase):
 class TransactionsResponse(BaseModel):
     transactions: List[TransactionResponse]
     total: int
+
+
+class AdjustmentRow(BaseModel):
+    id: int
+    amount: int
+    reason: Optional[str]
+    created_at: datetime
+
+
+class CorrectionPreview(BaseModel):
+    """What canceling an order or reversing a payment does to the balance."""
+
+    change: int
+    balance: int
+    # already booked by hand: the admin must not give the same money back twice
+    recent_adjustments: List[AdjustmentRow] = []
 
 
 class OrdersResponse(BaseModel):

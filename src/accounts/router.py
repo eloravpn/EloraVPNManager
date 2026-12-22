@@ -24,6 +24,7 @@ from src.accounts.schemas import (
 )
 from src.admins.schemas import Admin
 from src.database import get_db
+from src.exc import EloraApplicationError
 from src.hosts.service import get_host_zone
 from src.notification.schemas import NotificationCreate, NotificationType
 from src.notification.service import create_notification
@@ -314,7 +315,10 @@ def delete_account(
     if not db_account:
         raise HTTPException(status_code=404, detail="Account not found")
 
-    service.remove_account(db=db, db_account=db_account)
+    try:
+        service.remove_account(db=db, db_account=db_account)
+    except EloraApplicationError as error:
+        raise HTTPException(status_code=409, detail=error.message())
     return {}
 
 

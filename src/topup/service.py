@@ -147,6 +147,7 @@ def approve_topup(
     payment_account_id: Optional[int] = None,
     verify: Optional[bool] = None,
     paid_at: Optional[datetime] = None,
+    created_by: Optional[str] = None,
 ) -> Payment:
     """Approve and credit exactly once. final_amount=None approves as submitted.
 
@@ -198,14 +199,14 @@ def approve_topup(
     db.add(Transaction(
         user_id=payment.user_id, payment_id=payment_id,
         payment_account_id=payment_account_id,
-        amount=amount, type=TransactionType.payment,
+        amount=amount, type=TransactionType.payment, created_by=created_by,
         description=f"شارژ #{payment_id}",
     ))
     if bonus:
         db.add(Transaction(
             user_id=payment.user_id, payment_id=payment_id,
             payment_account_id=payment_account_id,
-            amount=bonus, type=TransactionType.bonus,
+            amount=bonus, type=TransactionType.bonus, created_by=created_by,
             description=f"بونس شارژ #{payment_id}",
         ))
     # Atomic balance update in SQL, not read-modify-write in Python.

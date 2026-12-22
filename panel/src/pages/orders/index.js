@@ -5,8 +5,6 @@ import Button from 'components/button';
 import CustomDrawer from 'components/drawer';
 import Grid from 'components/grid';
 import CustomGrid from 'components/grid_data';
-import HttpService from 'components/httpService';
-import Http from 'components/httpService/Http';
 import api from 'components/httpService/api';
 import GLOBAL from 'components/variables';
 import { Form, Formik } from 'formik';
@@ -15,7 +13,7 @@ import UserSelect from 'pages/components/select/users';
 import { memo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { convertByteToInt } from 'utils';
-import { Danger } from '../components/alert';
+import { CancelOrder, canCancelOrder } from '../components/correction';
 import AddEdit from './add_edit';
 import columns from './columns';
 
@@ -25,18 +23,12 @@ const Orders = () => {
   const createRef = useRef();
   const gridRef = useRef();
   const filterRef = useRef();
-  const deleteRef = useRef();
+  const cancelRef = useRef();
 
   const { orders } = useOrders();
   let [searchParams] = useSearchParams();
 
   const [item, setItem] = useState([]);
-  const [isLoadingDelete, setIsLoadingDelete] = useState(false);
-
-  const handleAlert = ({ row }, nameRef) => {
-    setItem(row);
-    nameRef.current.open();
-  };
 
   const handleEdit = ({ row }) => {
     createRef.current.changeStatus();
@@ -51,22 +43,6 @@ const Orders = () => {
   const editRow = (data) => {
     gridRef.current.editRow(data);
     setItem({});
-  };
-
-  const handleDelete = () => {
-    setIsLoadingDelete(true);
-    HttpService()
-      .delete(`${api.orders}/${item?.id}`)
-      .then(() => {
-        gridRef.current.deleteRow(item);
-        deleteRef.current.close();
-      })
-      .catch((err) => {
-        Http.error(err);
-      })
-      .finally(() => {
-        setIsLoadingDelete(false);
-      });
   };
 
   return (
@@ -101,12 +77,7 @@ const Orders = () => {
           </Form>
         </CustomDrawer>
       </Formik>
-      <Danger
-        refrence={deleteRef}
-        onDelete={handleDelete}
-        onDeleteLoading={isLoadingDelete}
-        title={`Are you sure want Delete "${item?.full_name ?? 'No Name'}" ?`}
-      />
+      <CancelOrder ref={cancelRef} onDone={editRow} />
 
       <AddEdit
         pageName={pageName}
@@ -145,10 +116,11 @@ const Orders = () => {
           }}
           moreActions={[
             {
-              onClick: (data) => handleAlert(data, deleteRef),
-              icon: 'delete',
+              onClick: ({ row }) => cancelRef.current.open(row.id),
+              hidden: ({ row }) => !canCancelOrder(row),
+              icon: 'cancel',
               color: 'red',
-              name: 'Delete'
+              name: 'Cancel order'
             },
             {
               onClick: handleEdit,

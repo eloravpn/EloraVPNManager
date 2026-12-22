@@ -59,6 +59,14 @@ class Transaction(Base):
 
     amount = Column(BigInteger, default=0)
 
+    # Who booked a row by hand, and why; the correction rows point at what they undo.
+    created_by = Column(String(128), nullable=True)
+    reason = Column(String(300), nullable=True)
+    reverses_transaction_id = Column(
+        Integer, ForeignKey("transaction.id"), nullable=True, unique=True
+    )
+    request_id = Column(String(64), nullable=True, unique=True)
+
     type = Column(
         Enum(TransactionType), nullable=False, default=TransactionType.payment
     )
@@ -161,6 +169,11 @@ class Order(Base):
 
     total = Column(BigInteger, default=0)
     total_discount_amount = Column(BigInteger, default=0)
+
+    # set by the order job while it delivers, so a cancel cannot refund meanwhile
+    delivery_started_at = Column(DateTime, nullable=True)
+    canceled_by = Column(String(128), nullable=True)
+    cancel_reason = Column(String(300), nullable=True)
 
     created_at = Column(DateTime, default=datetime.utcnow)
     modified_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

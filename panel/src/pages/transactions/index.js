@@ -3,13 +3,11 @@ import CustomGrid from 'components/grid_data';
 import { Box } from '@mui/system';
 import { Stack, Typography } from '@mui/material';
 import columns from './columns';
-import HttpService from 'components/httpService';
+import { CancelOrder, ReversePayment, canCancelOrder } from '../components/correction';
 import AddEdit from './add_edit';
 import CustomDrawer from 'components/drawer';
 import { Form, Formik } from 'formik';
 import api from 'components/httpService/api';
-import { Danger } from '../components/alert';
-import Http from 'components/httpService/Http';
 import { Add } from '@mui/icons-material';
 import Button from 'components/button';
 import UserSelect from 'pages/components/select/users';
@@ -24,13 +22,13 @@ const Transactions = () => {
   const createRef = useRef();
   const gridRef = useRef();
   const filterRef = useRef();
-  const deleteRef = useRef();
+  const cancelRef = useRef();
+  const reverseRef = useRef();
   const infoRef = useRef();
 
   let [searchParams] = useSearchParams();
 
   const [item, setItem] = useState([]);
-  const [isLoadingDelete, setIsLoadingDelete] = useState(false);
 
   const handleAlert = ({ row }, nameRef) => {
     setItem(row);
@@ -42,26 +40,14 @@ const Transactions = () => {
     setItem({});
   };
 
-  const editRow = (data) => {
-    gridRef.current.editRow(data);
-    setItem({});
+  // the opposite of a manual row, ready to check and send
+  const handleAdjust = ({ row }) => {
+    setItem({ user_id: row.user_id, amount: -row.amount });
+    createRef.current.changeStatus();
   };
 
-  const handleDelete = () => {
-    setIsLoadingDelete(true);
-    HttpService()
-      .delete(`${api.transactions}/${item?.id}`)
-      .then(() => {
-        gridRef.current.deleteRow(item);
-        deleteRef.current.close();
-      })
-      .catch((err) => {
-        Http.error(err);
-      })
-      .finally(() => {
-        setIsLoadingDelete(false);
-      });
-  };
+  // canceling and reversing add rows to this list
+  const refresh = () => gridRef.current.refresh();
 
   return (
     <>
@@ -96,20 +82,10 @@ const Transactions = () => {
           </Form>
         </CustomDrawer>
       </Formik>
-      <Danger
-        refrence={deleteRef}
-        onDelete={handleDelete}
-        onDeleteLoading={isLoadingDelete}
-        title={`Are you sure want Delete Transaction ?`}
-      />
+      <CancelOrder ref={cancelRef} onDone={refresh} />
+      <ReversePayment ref={reverseRef} onDone={refresh} />
 
-      <AddEdit
-        pageName={pageName}
-        refrence={createRef}
-        initial={item}
-        createRow={createRow}
-        editRow={editRow}
-      />
+      <AddEdit pageName={pageName} refrence={createRef} initial={item} createRow={createRow} />
       <Info pageName={pageName} refrence={infoRef} initial={item} />
       <>
         <Box>
@@ -146,17 +122,27 @@ const Transactions = () => {
               name: 'Info'
             },
             {
-              onClick: (data) => handleAlert(data, deleteRef),
-              icon: 'delete',
+              onClick: ({ row }) => cancelRef.current.open(row.order_id),
+              hidden: ({ row }) => !canCancelOrder(row.order),
+              icon: 'cancel',
               color: 'red',
-              name: 'Delete'
+              name: 'Cancel order'
+            },
+            {
+              onClick: ({ row }) => reverseRef.current.open(row.payment_id),
+              hidden: ({ row }) => !row.payment_id,
+              icon: 'undo',
+              color: 'red',
+              name: 'Reverse payment'
+            },
+            {
+              onClick: handleAdjust,
+              hidden: ({ row }) =>
+                !!(row.order_id || row.payment_id || row.reverses_transaction_id || !row.user_id),
+              icon: 'edit_note',
+              color: 'red',
+              name: 'Adjust'
             }
-            // {
-            //   onClick: handleEdit,
-            //   icon: 'edit',
-            //   color: 'primary',
-            //   name: 'Edit'
-            // }
           ]}
           paginateServ={true}
           showFilter={() => filterRef.current.onChange()}

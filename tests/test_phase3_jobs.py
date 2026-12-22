@@ -165,6 +165,23 @@ class TestAccountEmailTest(_Case):
         self.assertEqual(self.modified, ["plainname"])
         self.assertEqual(self.created, [])
 
+    def test_an_order_canceled_at_the_last_moment_is_not_delivered(self):
+        self.paid_order(service_id=1)
+        self.paid_order(account=self.account(enable=False, email="old"), service_id=1)
+        with patch.object(order_jobs, "start_delivery", return_value=False) as start:
+            order_jobs.process_paid_orders()
+        self.assertEqual(start.call_count, 2)
+        self.assertEqual((self.created, self.modified), ([], []))
+        order_jobs.reset_traffic.assert_not_called()
+
+    def test_a_failed_delivery_can_be_canceled(self):
+        order = self.paid_order(service_id=1)
+        order_jobs.create_account.side_effect = RuntimeError
+        order_jobs.process_paid_orders()
+        self.db.refresh(order)
+        self.assertEqual(order.status, OrderStatus.paid)
+        self.assertIsNone(order.delivery_started_at)
+
     def test_the_x_ui_name_round_trips(self):
         email = self.run_with_test_service(2, 2)
         client_name = MHSANAEI.get_account_email_prefix(7, email)
@@ -646,13 +663,13 @@ class TestPurchaseMessages(_Case):
         for text in texts:
             self.assertIn("💰", text)
 
-    def test_a_refund_keeps_its_message(self):
+    def test_a_cancel_sends_one_message_with_the_refund(self):
         order = self.buy()
         before = len(self.texts())
-        commerce_service.cancel_paid_order(self.db, order)
+        commerce_service.cancel_order(self.db, order)
         texts = self.texts()
         self.assertEqual(len(texts), before + 1)
-        self.assertTrue(texts[-1].lstrip().startswith("➕"))
+        self.assertTrue(texts[-1].lstrip().startswith("❌"))
         self.assertIn("250,000", texts[-1])
 
 

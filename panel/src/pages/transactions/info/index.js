@@ -35,6 +35,8 @@ const InfoTransaction = ({ refrence, pageName, initial }) => {
         <div
           dangerouslySetInnerHTML={{ __html: sanitizeTelegramHtml(initial.description || '') }}
         />
+        {initial.reason && <Typography>Reason: {initial.reason}</Typography>}
+        {initial.created_by && <Typography>By: {initial.created_by}</Typography>}
       </UserInfo>
     </Modal>
   );

@@ -16,6 +16,39 @@ ORDER_CANCELED_REFUND_DESCRIPTION = """
 ↩️ بازگشت وجه سفارش با شناسه <code>{id}</code>
 """
 
+ADJUSTMENT_DESCRIPTION = "✏️ اصلاح موجودی: {reason}"
+
+BONUS_DESCRIPTION = "🎁 هدیه: {reason}"
+
+PAYMENT_REVERSED_DESCRIPTION = """
+↩️ لغو پرداخت با شناسه <code>{id}</code>
+"""
+
+PAYMENT_REVERSED_NOTIFICATION = """
+❌ پرداخت با شناسه <code>{id}</code> لغو شد.
+{change}
+📝 دلیل: {reason}
+💰 موجودی حساب: <code>{balance}</code> تومان
+"""
+
+PAYMENT_REVERSED_CHANGE = """
+➖ برداشت از موجودی حساب: <code>{amount}</code> تومان
+"""
+
+ORDER_CANCELED_NOTIFICATION = """
+❌ سفارش {title} با شناسه <code>{id}</code> لغو شد.
+{refund}{reason}
+💰 موجودی حساب: <code>{balance}</code> تومان
+"""
+
+ORDER_CANCELED_REFUND_LINE = """
+➕ بازگشت به موجودی حساب: <code>{amount}</code> تومان
+"""
+
+ORDER_CANCELED_REASON_LINE = """
+📝 دلیل: {reason}
+"""
+
 REFERRAL_BONUS_DESCRIPTION = """
 🎁 هدیه دعوت از کاربر {full_name} برای پیوستن به جمع ما.
 

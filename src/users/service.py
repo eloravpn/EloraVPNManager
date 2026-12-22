@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, selectinload
 from src import messages, config
 from src.accounts.models import Account
 from src.commerce.models import Order, Payment, Transaction
+from src.commerce.exc import HasHistoryError
 from src.commerce.schemas import OrderStatus, PaymentStatus
 from src.commerce.schemas import TransactionCreate, TransactionType
 from src.commerce.service import create_transaction
@@ -381,6 +382,14 @@ def get_users(
 
 
 def remove_user(db: Session, db_user: User):
+    # deleting would detach these rows and drop the balance without a trace
+    if any(
+        db.query(model.id).filter(model.user_id == db_user.id).first()
+        for model in (Transaction, Payment, Order)
+    ):
+        raise HasHistoryError(
+            "This customer has orders, payments or transactions. Disable them instead"
+        )
     db.query(Referral).filter(
         or_(Referral.inviter_id == db_user.id, Referral.friend_id == db_user.id)
     ).delete(synchronize_session=False)
