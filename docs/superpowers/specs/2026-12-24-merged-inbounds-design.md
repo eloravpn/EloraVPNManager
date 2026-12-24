@@ -15,9 +15,10 @@ Admins type the same connection settings twice (Inbound, then Inbound Config), a
 3. Only the name is typed. Everything else follows x-ui unless a link overrides it. **[owner]**
 4. A change in x-ui reaches customers' links within about a minute.
 5. Subscription links keep working while a host is down, and during the upgrade. **[owner]**
-6. The current x-ui connection types and options are supported.
-7. The host form and the connection test are redesigned. **[owner]**
-8. The host is the parent of its inbounds: turning it off turns all of them off. **[owner]**
+6. Every inbound type that x-ui can create is supported. **[owner]**
+7. Elora saves only the parameters that a subscription link needs, and nothing more. **[owner]**
+8. The host form and the connection test are redesigned. **[owner]**
+9. The host is the parent of its inbounds: turning it off turns all of them off. **[owner]**
 
 **Non-goals:** creating or editing inbounds in x-ui from Elora; reading x-ui's own "Hosts" or external proxy entries; new subscription formats (Clash, sing-box JSON); custom link order; the unused `X-UI-FRANZKAFKAYU` host type.
 
@@ -68,6 +69,7 @@ Today an edited flow changes the links but not the customers already on the serv
 Each inbound has any number of links. A new inbound starts with one, all blank.
 
 - Fields: name, address, port, security, SNI, request host, path, fingerprint, ALPN, shown (`enable`), test only (`develop`). **Blank means follow x-ui**; a blank name uses the inbound's name.
+- The form shows only the fields that the inbound's type uses. WireGuard, AmneziaWG, MTProto, HTTP and Mixed have only name, address and port.
 - Network, public key, short ID and SpiderX can also hold a value, because existing configs have them. The form shows them only when set.
 - A blank field cannot mean "force this empty". Fingerprint has an explicit "none". **[call]**
 - `domain` is kept as "Search label": it never reaches a link, but `/sub/...?q=` searches it. **[call]**
@@ -86,7 +88,7 @@ A link is shown when the link, its inbound and its host are all on, and it is no
 
 ## Reading x-ui
 
-- `sync_new_accounts` already downloads each enabled inbound every `SYNC_ACCOUNTS_INTERVAL` (60 seconds). The same reply now also refreshes the saved settings, so there are no extra requests, except one small list request when a host has inbounds on x-ui nodes (it holds the node address). It writes only when something changed.
+- `sync_new_accounts` already downloads each enabled inbound every `SYNC_ACCOUNTS_INTERVAL` (60 seconds). The same reply now also refreshes the saved settings, so there are no extra requests, except one small list request when a host has inbounds on x-ui nodes or WireGuard inbounds (it holds the node address and the WireGuard public key). It writes only when something changed.
 - A **Refresh** button on a host, the connection check and saving the host refresh at once.
 - Failure to reach a host, sign in or read the reply keeps the last good copy.
 - If one inbound cannot be read while the host answers, read the inbound list. Only a successful list without that id marks it missing.
@@ -105,18 +107,46 @@ The first successful read takes over x-ui's protocol, even where it differs from
 
 Nothing is ever removed from Elora automatically.
 
-### What is saved
+### Parameters saved per type
 
-The reply is reduced to the values a link needs. Everything else is dropped before saving, by an allow list:
+This is the complete list. A value that is not in these tables is dropped before saving. Saved values are only those that end up in a link, plus three that decide whether and how to write one: type, on/off in x-ui, and "listens only on the server itself".
 
-- Protocol, port, on/off, public address, network, security.
-- Transport: WebSocket, HTTPUpgrade, XHTTP (with its shareable extras), gRPC (service name, authority, mode), TCP HTTP header, KCP, and shareable `finalmask` values.
-- TLS: SNI, ALPN, fingerprint, ECH, certificate pins. REALITY: server names, public key, short IDs, fingerprint, SpiderX, `mldsa65Verify`.
-- VLESS client `encryption`; Shadowsocks method and, for 2022, the server password that is part of every customer's link; Hysteria2 obfuscation; TUIC congestion control and relay mode.
+**Every type with a link:** address, port.
 
-**Never saved, returned or logged:** REALITY private key, `mldsa65Seed`, TLS keys and certificates, VLESS `decryption`, clients.
+| Type | Own parameters | Transport | Security |
+|---|---|---|---|
+| VLESS | `encryption`; flow (chosen in Elora) | yes | none, TLS, REALITY |
+| VMess | - | yes | none, TLS, REALITY |
+| Trojan | flow (chosen in Elora) | yes | none, TLS, REALITY |
+| Shadowsocks | method; server password only for 2022 methods | yes | none, TLS |
+| Hysteria 1 and 2 | version; obfuscation type, password and packet size; port-hopping range | - | TLS |
+| TUIC | congestion control, UDP relay mode, SNI, ALPN | - | - |
+| MASQUE | path | `finalmask` only | TLS |
+| WireGuard | server public key, MTU, DNS | `finalmask` only | - |
+| AmneziaWG | server public key, MTU, both DNS, client allowed IPs, Jc, Jmin, Jmax, S1-S4, H1-H4, I1-I5, header protection key, content padding, rekey after, rekey timeout, reject after, keepalive timeout, max handshake attempts, random trailers, disable cookies | - | - |
+| MTProto | FakeTLS domain | - | - |
+| HTTP, Mixed | sign-in on/off, first account's user and password | - | - |
+| Tunnel, TUN | none: these have no customers and no link | - | - |
 
-The protocol is stored as text with the saved settings, and jobs and links read it there. The old type column is only used until the first read, and as a filler. Networks, fingerprints and security are also stored as text, not database enums: an unknown new value must not break reading. When old enum values are converted, the stored *names* differ from the values (`default` means `tls` for security, `none` for fingerprint, `vless` for type).
+| Transport | Parameters |
+|---|---|
+| TCP | header type, and for HTTP: path, host |
+| WebSocket, HTTPUpgrade | path, host |
+| gRPC | service name, authority, multi mode |
+| KCP | header type, seed, MTU, TTI |
+| XHTTP | path, host, mode, and the `extra` values x-ui shares: padding, session, sequence and uplink options, post size and interval, chunk size, no-gRPC header, `xmux`, `downloadSettings`, headers except host. Values equal to Xray's defaults are left out, as x-ui does |
+| All of these | `finalmask`, without the server-only parts (`filter`, `proxy-protocol`, the player list of `xmc`) |
+
+| Security | Parameters |
+|---|---|
+| TLS | SNI, ALPN, fingerprint, ECH list, pinned certificates, certificate name to verify, cipher suites |
+| REALITY | first server name, public key, first short ID, fingerprint, SpiderX, `mldsa65Verify` |
+
+**Never saved, returned or logged:** any server private key (REALITY, WireGuard, AmneziaWG, TUIC), `mldsa65Seed`, TLS keys and certificates, VLESS `decryption`, customers, sniffing, listen address, traffic limits, subnets.
+
+x-ui itself makes no link for the `xdrive` transport or for Shadowsocks with REALITY. Elora shows such inbounds with the reason, and no link. The same rule covers a type or transport that a later x-ui version adds: it is listed by name with "no link yet" and never breaks the page or a subscription.
+
+The type is stored as text with the saved settings, and jobs and links read it there. The old type column is only used until the first read, and as a filler. Networks, fingerprints and security are also stored as text, not database enums: an unknown new value must not break reading. When old enum values are converted, the stored *names* differ from the values (`default` means `tls` for security, `none` for fingerprint, `vless` for type).
 
 ### Address of a link
 
@@ -137,18 +167,27 @@ An inbound that listens only on the server itself (loopback or socket, for examp
 - One broken link is left out and logged by its id, without its content. The others are still sent.
 - `plain`, `resolve`, `develop`, `address`, `q`, `info`, `size`, the headers, the status row and the browser page work as today.
 
-### Types and keys
+### Customer keys
 
-No new customer data is stored; each key comes from the account's UUID.
+Each key comes from the account's UUID, so replacing a subscription link replaces every key. The one new value saved per customer is the tunnel address that x-ui assigns for WireGuard and AmneziaWG.
 
-| Type | Key on the server |
-|---|---|
-| VLESS, VMess | UUID |
-| Trojan, Shadowsocks | Password = UUID, as today |
-| Shadowsocks 2022 AES | SHA-256 of the UUID text, cut to the key length (16 or 32 bytes), in base64 |
-| Hysteria2 | Auth = UUID |
-| TUIC | ID and password = UUID. An old account whose ID is not a real UUID is skipped, with a warning on the inbound |
-| WireGuard, AmneziaWG, MASQUE, MTProto, Hysteria 1, Shadowsocks 2022 ChaCha, HTTP, Mixed, Tunnel, TUN | Not supported. Listed in the picker with the reason, cannot be ticked. **[call]** |
+| Type | Key on the server | Link |
+|---|---|---|
+| VLESS, VMess | UUID | `vless://`, `vmess://` |
+| Trojan, Shadowsocks | Password = UUID, as today | `trojan://`, `ss://` |
+| Shadowsocks 2022 | SHA-256 of the UUID text, cut to the key length (16 or 32 bytes), in base64 | `ss://` |
+| Hysteria 1 and 2 | Auth = UUID | `hysteria://`, `hysteria2://` |
+| TUIC | ID and password = UUID. An old account whose ID is not a real UUID is skipped, with a warning on the inbound | `tuic://` |
+| MASQUE | Password = UUID; the user is the account's name on the server | `masque://` |
+| MTProto | FakeTLS secret from the SHA-256 of the UUID text and the inbound's domain | `tg://proxy`, which has no place for a name |
+| WireGuard, AmneziaWG | Private key from the SHA-256 of the UUID text with a fixed label; x-ui works out the public key and assigns the address | `wireguard://`, `vpn://` |
+| HTTP, Mixed | The inbound's own shared account | `http://`, `socks5://` |
+| Tunnel, TUN | None | None |
+
+- **WireGuard and AmneziaWG:** x-ui chooses the customer's address, so the sync job reads it back from the reply it already downloads and saves it per account and inbound. The link appears for a new customer on the next run, about a minute later. The server's public key comes from x-ui's inbound options, so this needs an x-ui version that offers it.
+- **HTTP and Mixed:** x-ui has no customers on these types, only accounts shared by everyone. Elora therefore cannot count traffic per customer or cut off an expired one. Their link is created hidden, and showing it asks for confirmation with this warning. The link is left out for a customer whose service is off or has ended, but someone who already saved it can go on using it. The jobs skip these inbounds. **[call]**
+- **Tunnel and TUN:** can be added and are listed with their state, but have nothing to put in a subscription. The jobs skip them.
+- **Apps:** not every VPN app reads every link type, and apps normally skip lines they do not know. The form says which types usually need their own app: MTProto (Telegram), WireGuard and AmneziaWG. An admin can hide the link.
 
 The cleanup job changes with this (H-09): it finds the account by email and zone, then compares the key with the one expected for that type. A different key is updated. Only an unknown email or a wrong zone is deleted. A masked or absent key changes nothing.
 
@@ -169,14 +208,14 @@ New host
      ok    Signed in, x-ui 3.13.0, Xray running
      ok    5 inbounds found
 
- 2 Inbounds                       [x] Select all    2 of 5 selected
+ 2 Inbounds                       [x] Select all    3 of 5 selected
    [x] VLESS  ws   TLS      443    Name [Germany fast ]
    [x] VLESS  tcp  REALITY  8443   Name [Germany direct] Flow [vision v]
    [ ] Trojan tcp  TLS      2087   Name [             ]
-    -  WireGuard            51820  Not supported
+   [x] WireGuard            51820  Name [Germany WG   ]
 
    1,240 active accounts in zone Germany will be created on
-   2 inbounds within about a minute.
+   3 inbounds within about a minute.
 
  3 Options
    Address for customer links [blank = panel address]   IP [optional]
@@ -224,7 +263,7 @@ One check serves the form (unsaved values) and the Hosts page (saved host). It s
 | Inbounds | Warns: a selected one is missing or off | Names |
 | Customer addresses | Warns: address and port of a shown link do not answer | Which link |
 
-- The last step runs from Elora's server, so the text says that it does not prove customers can connect. UDP types (Hysteria2, TUIC, KCP) show "not checked".
+- The last step runs from Elora's server, so the text says that it does not prove customers can connect. UDP types (Hysteria, TUIC, MASQUE, WireGuard, AmneziaWG, KCP) show "not checked".
 - Each step has a short time limit, and the whole check ends within 30 seconds.
 - Messages never contain the password, token or x-ui's raw reply.
 - The Hosts page shows the last contact ("1 min ago", "Not reached since 14:05") from the sync job, and gets a working zone filter (H-08).
@@ -237,8 +276,8 @@ One check serves the form (unsaved values) and the Hosts page (saved host). It s
 
 ## Data and upgrade
 
-- Additive migration: new table `inbound_link`, filled from `inbound_config`; new nullable columns on `inbound` (saved settings, missing-since, unfinished turn-off or flow change) and `host` (address for customer links, last contact, last error, unfinished turn-off). A host with an empty domain gets its IP as panel address.
-- The IP becomes optional in the form. Until phase 6 the old column gets the panel address as a filler when it is blank, because the previous version cannot read an empty one.
+- Additive migration: new table `inbound_link`, filled from `inbound_config`; in phase 6 a small table with the tunnel address per account and inbound; new nullable columns on `inbound` (saved settings, missing-since, unfinished turn-off or flow change) and `host` (address for customer links, last contact, last error, unfinished turn-off). A host with an empty domain gets its IP as panel address.
+- The IP becomes optional in the form. Until phase 7 the old column gets the panel address as a filler when it is blank, because the previous version cannot read an empty one.
 - The old table and columns stay until the last phase. Up to phase 4, going back to the previous version works without a database change; only edits made after the upgrade are lost. New rows must therefore still fill the old required columns. From phase 5, inbounds of the new types must be removed first, because the previous version would treat them as VLESS.
 - `/api/inbound-configs` goes in the same release as the merged page, so nothing can write to the old table unnoticed.
 - Refreshing must not change `modified_at`.
@@ -254,10 +293,13 @@ Each phase is its own pull request, can be released alone, and gets a security r
 | 2. One entity | Migration, merged page, pinned links, refresh in the sync job, pause for missing or changed inbounds, last contact. Adding stays manual as today: an inbound by its x-ui id, and links with all values (pinned) | `/sub` output is byte-for-byte the same for every option. Refresh, unreachable, missing and off are tested |
 | 3. Correct links | Blank link fields, new writer for VLESS, VMess, Trojan and Shadowsocks with all transports, "Switch to x-ui" with preview | Fixed examples match x-ui's format per type and transport. Nothing changes until an admin switches |
 | 4. New host form | Picker (replaces adding by id), saving in one step, copy, turn off and remove with server cleanup, flow changes | Add (several inbounds at once), edit, copy, unreachable, turn off and remove are tested, on desktop and phone widths. Host off and on again: every inbound goes off, and only those that were on come back |
-| 5. New types | Shadowsocks 2022, Hysteria2, TUIC; keys and cleanup job | Two runs of the jobs in a row change nothing for every type. A replaced subscription link still updates |
-| 6. Clean up and live checks | Drop the old table and columns, at least one release after phase 2. Live check on a real host | The owner confirms one link per used type connects |
+| 5. More types with a customer key | Shadowsocks 2022, Hysteria 1 and 2, TUIC, MASQUE, MTProto; keys and cleanup job | Two runs of the jobs in a row change nothing for every type. A replaced subscription link still updates |
+| 6. Tunnels and shared types | WireGuard and AmneziaWG with saved addresses; HTTP, Mixed, Tunnel, TUN | All 14 x-ui types can be added. For each, a test checks the link against x-ui's format and that nothing outside the parameter tables is saved |
+| 7. Clean up and live checks | Drop the old table and columns, at least one release after phase 2. Live check on a real host | The owner confirms one link per used type connects |
 
-Phase 6 drops data, so it needs the owner's go-ahead and a backup first. If pinned links remain then, their writer stays.
+Until its phase is released, the picker lists a type as "coming later" and it cannot be ticked.
+
+Phase 7 drops data, so it needs the owner's go-ahead and a backup first. If pinned links remain then, their writer stays.
 
 ## Left to the builder
 
@@ -267,4 +309,5 @@ File layout, names in code, the exact oldest x-ui version (from the calls used),
 
 - Production data: how many configs per inbound, which types are used, and whether accounts exist whose ID is not a real UUID.
 - The x-ui versions on the owner's servers. Elora already needs v3's client API; a newer type appears only if the server offers it.
-- That multi-user Shadowsocks 2022 ChaCha is unavailable in Xray; phase 5 verifies it.
+- Whether Xray allows several customers on Shadowsocks 2022 ChaCha. Phase 5 verifies it; if not, that method is treated like HTTP and Mixed, with one shared key.
+- Which customer apps read `masque://`, `vpn://` and `tuic://` from a subscription; the live check covers the types the owner uses.
