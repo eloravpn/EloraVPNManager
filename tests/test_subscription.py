@@ -8,8 +8,8 @@ from unittest.mock import patch
 from src.subscription import router as sub_router
 from src.subscription import service as sub_service
 
-GB = 1024 ** 3
-MB = 1024 ** 2
+GB = 1024**3
+MB = 1024**2
 
 
 def _make_account(**overrides):
@@ -73,9 +73,13 @@ class TestClientDetection(unittest.TestCase):
 class TestSubscriptionHeaders(unittest.TestCase):
     def test_normal_account_headers(self):
         acc = _make_account()
-        with patch.object(sub_service.config, "SUBSCRIPTION_PROFILE_UPDATE_INTERVAL", 12), \
-             patch.object(sub_service.config, "SUBSCRIPTION_SUPPORT_URL", ""), \
-             patch.object(sub_service.config, "BOT_USER_NAME", "@EloraBot"):
+        with (
+            patch.object(
+                sub_service.config, "SUBSCRIPTION_PROFILE_UPDATE_INTERVAL", 12
+            ),
+            patch.object(sub_service.config, "SUBSCRIPTION_SUPPORT_URL", ""),
+            patch.object(sub_service.config, "BOT_USER_NAME", "@EloraBot"),
+        ):
             headers = sub_service.build_subscription_headers(acc)
 
         expected_expire = int(
@@ -98,8 +102,10 @@ class TestSubscriptionHeaders(unittest.TestCase):
 
     def test_unlimited_traffic_and_no_expiry(self):
         acc = _make_account(data_limit=0, expired_at=None, user_title=None)
-        with patch.object(sub_service.config, "SUBSCRIPTION_SUPPORT_URL", ""), \
-             patch.object(sub_service.config, "BOT_USER_NAME", ""):
+        with (
+            patch.object(sub_service.config, "SUBSCRIPTION_SUPPORT_URL", ""),
+            patch.object(sub_service.config, "BOT_USER_NAME", ""),
+        ):
             headers = sub_service.build_subscription_headers(acc)
 
         self.assertEqual(
@@ -114,8 +120,12 @@ class TestSubscriptionHeaders(unittest.TestCase):
 
     def test_support_url_rejects_invalid_scheme_and_strips_crlf(self):
         acc = _make_account()
-        with patch.object(sub_service.config, "SUBSCRIPTION_SUPPORT_URL", "javascript:alert(1)"), \
-             patch.object(sub_service.config, "BOT_USER_NAME", ""):
+        with (
+            patch.object(
+                sub_service.config, "SUBSCRIPTION_SUPPORT_URL", "javascript:alert(1)"
+            ),
+            patch.object(sub_service.config, "BOT_USER_NAME", ""),
+        ):
             headers = sub_service.build_subscription_headers(acc)
         self.assertNotIn("Support-Url", headers)
 
@@ -130,7 +140,9 @@ class TestSubscriptionHeaders(unittest.TestCase):
 
     def test_update_interval_clamped_to_positive(self):
         acc = _make_account()
-        with patch.object(sub_service.config, "SUBSCRIPTION_PROFILE_UPDATE_INTERVAL", -5):
+        with patch.object(
+            sub_service.config, "SUBSCRIPTION_PROFILE_UPDATE_INTERVAL", -5
+        ):
             headers = sub_service.build_subscription_headers(acc)
         self.assertEqual(headers["Profile-Update-Interval"], "1")
 
@@ -205,7 +217,9 @@ class TestLegacyStatusFormatting(unittest.TestCase):
         acc = _make_account(expired_at=self.now + timedelta(days=14))
         link = sub_service.build_legacy_status_link(acc, now=self.now)
         self.assertTrue(
-            link.startswith("vless://00000000-0000-0000-0000-000000000000@127.0.0.1:443?")
+            link.startswith(
+                "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:443?"
+            )
         )
         fragment = link.split("#", 1)[1]
         decoded = urllib.parse.unquote(fragment)
@@ -219,8 +233,12 @@ class TestSubscriptionRouter(unittest.TestCase):
 
     def test_modern_client_gets_headers_without_top_node(self):
         acc = _make_account()
-        with patch.object(sub_router.account_service, "get_account_by_uuid", return_value=acc), \
-             patch.object(sub_router, "get_inbound_configs", return_value=([], 0)):
+        with (
+            patch.object(
+                sub_router.account_service, "get_account_by_uuid", return_value=acc
+            ),
+            patch.object(sub_router, "get_inbound_configs", return_value=([], 0)),
+        ):
             resp = sub_router.sub(
                 uuid=acc.uuid,
                 request=self._mock_request("V2Box/5.14.2"),
@@ -234,8 +252,12 @@ class TestSubscriptionRouter(unittest.TestCase):
 
     def test_legacy_client_gets_headers_and_top_node(self):
         acc = _make_account()
-        with patch.object(sub_router.account_service, "get_account_by_uuid", return_value=acc), \
-             patch.object(sub_router, "get_inbound_configs", return_value=([], 0)):
+        with (
+            patch.object(
+                sub_router.account_service, "get_account_by_uuid", return_value=acc
+            ),
+            patch.object(sub_router, "get_inbound_configs", return_value=([], 0)),
+        ):
             resp = sub_router.sub(
                 uuid=acc.uuid,
                 request=self._mock_request("v2rayNG/1.8.5"),
@@ -245,12 +267,20 @@ class TestSubscriptionRouter(unittest.TestCase):
 
         self.assertIn("subscription-userinfo", resp.headers)
         body = resp.body.decode("utf-8")
-        self.assertTrue(body.startswith("vless://00000000-0000-0000-0000-000000000000@127.0.0.1:443"))
+        self.assertTrue(
+            body.startswith(
+                "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:443"
+            )
+        )
 
     def test_info_query_override_works(self):
         acc = _make_account()
-        with patch.object(sub_router.account_service, "get_account_by_uuid", return_value=acc), \
-             patch.object(sub_router, "get_inbound_configs", return_value=([], 0)):
+        with (
+            patch.object(
+                sub_router.account_service, "get_account_by_uuid", return_value=acc
+            ),
+            patch.object(sub_router, "get_inbound_configs", return_value=([], 0)),
+        ):
             resp = sub_router.sub(
                 uuid=acc.uuid,
                 request=self._mock_request("Happ/2.3.1"),
@@ -263,8 +293,12 @@ class TestSubscriptionRouter(unittest.TestCase):
 
     def test_base64_default_response_for_legacy_client(self):
         acc = _make_account()
-        with patch.object(sub_router.account_service, "get_account_by_uuid", return_value=acc), \
-             patch.object(sub_router, "get_inbound_configs", return_value=([], 0)):
+        with (
+            patch.object(
+                sub_router.account_service, "get_account_by_uuid", return_value=acc
+            ),
+            patch.object(sub_router, "get_inbound_configs", return_value=([], 0)),
+        ):
             resp = sub_router.sub(
                 uuid=acc.uuid,
                 request=self._mock_request("v2rayN/6.45"),
@@ -273,12 +307,20 @@ class TestSubscriptionRouter(unittest.TestCase):
             )
 
         decoded = base64.b64decode(resp.body).decode("utf-8")
-        self.assertTrue(decoded.startswith("vless://00000000-0000-0000-0000-000000000000@127.0.0.1:443"))
+        self.assertTrue(
+            decoded.startswith(
+                "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:443"
+            )
+        )
 
     def test_info_false_hides_top_node_on_legacy_client(self):
         acc = _make_account()
-        with patch.object(sub_router.account_service, "get_account_by_uuid", return_value=acc), \
-             patch.object(sub_router, "get_inbound_configs", return_value=([], 0)):
+        with (
+            patch.object(
+                sub_router.account_service, "get_account_by_uuid", return_value=acc
+            ),
+            patch.object(sub_router, "get_inbound_configs", return_value=([], 0)),
+        ):
             resp = sub_router.sub(
                 uuid=acc.uuid,
                 request=self._mock_request("v2rayN/6.45"),
@@ -292,7 +334,9 @@ class TestSubscriptionRouter(unittest.TestCase):
     def test_missing_account_raises_404(self):
         from fastapi import HTTPException
 
-        with patch.object(sub_router.account_service, "get_account_by_uuid", return_value=None):
+        with patch.object(
+            sub_router.account_service, "get_account_by_uuid", return_value=None
+        ):
             with self.assertRaises(HTTPException) as ctx:
                 sub_router.sub(
                     uuid="00000000-0000-4000-8000-000000000000",

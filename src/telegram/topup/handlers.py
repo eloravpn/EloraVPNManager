@@ -31,7 +31,15 @@ admin_messenger = TelebotMessenger(payment_bot) if payment_bot else None
 ADMIN_IDS = {config.TELEGRAM_ADMIN_ID}
 CANCEL_WORDS = {"/cancel", "انصراف"}
 REPROMPT_CONTENT_TYPES = [
-    "text", "sticker", "video", "audio", "voice", "animation", "video_note", "contact", "location",
+    "text",
+    "sticker",
+    "video",
+    "audio",
+    "voice",
+    "animation",
+    "video_note",
+    "contact",
+    "location",
 ]
 
 
@@ -47,11 +55,13 @@ def _fmt(amount):
 
 admin = (
     topup_admin.TopupAdmin(GetDB, ADMIN_IDS, messenger, admin_messenger)
-    if admin_messenger is not None else None
+    if admin_messenger is not None
+    else None
 )
 accounts = (
     topup_accounts.AccountAdmin(GetDB, ADMIN_IDS, admin_messenger)
-    if admin_messenger is not None else None
+    if admin_messenger is not None
+    else None
 )
 
 
@@ -70,8 +80,13 @@ def post_admin_card(payment):
         # the customer was already told "submitted": the admin must hear about it another way
         logger.exception("could not post top-up card %s", payment.id)
         try:
-            utils.send_message_to_admin(messages.ADMIN_CARD_FAILED.format(
-                id=payment.id, user_id=payment.user_id, amount=_fmt(payment.submitted_amount)))
+            utils.send_message_to_admin(
+                messages.ADMIN_CARD_FAILED.format(
+                    id=payment.id,
+                    user_id=payment.user_id,
+                    amount=_fmt(payment.submitted_amount),
+                )
+            )
         except Exception:
             logger.exception("could not alert the admin about top-up %s", payment.id)
 
@@ -96,8 +111,10 @@ def _waiting_at(message, step):
 
 def _ids(data, prefix, count):
     """`count` numbers after `prefix`, or None. Button data can be forged: never raise."""
-    parts = data[len(prefix):].split(":")
-    if len(parts) != count or not all(p.isascii() and p.isdecimal() and len(p) <= 12 for p in parts):
+    parts = data[len(prefix) :].split(":")
+    if len(parts) != count or not all(
+        p.isascii() and p.isdecimal() and len(p) <= 12 for p in parts
+    ):
         return None
     return [int(p) for p in parts]
 
@@ -112,25 +129,36 @@ def _begin_topup(chat_id, telegram_user):
             return _show_open_request(chat_id, open_topup)
     accounts = utils.get_available_payment_accounts(user_id=user.id)
     if not accounts:
-        return messenger.send_html(chat_id, messages.no_destination(config.TELEGRAM_ADMIN_USER_NAME))
+        return messenger.send_html(
+            chat_id, messages.no_destination(config.TELEGRAM_ADMIN_USER_NAME)
+        )
     with GetDB() as db:
         flow.set_step(db, chat_id, "customer", "CHOOSE_DEST")
-    buttons = [[Button(label=messages.destination_label(a), token=f"tu:dest:{a.id}")]
-               for a in accounts]
+    buttons = [
+        [Button(label=messages.destination_label(a), token=f"tu:dest:{a.id}")]
+        for a in accounts
+    ]
     messenger.send_text(chat_id, messages.CHOOSE_DEST, buttons)
 
 
 def _show_open_request(chat_id, payment):
-    when = utils.get_jalali_datetime(payment.paid_at.replace(tzinfo=timezone.utc).timestamp())
-    messenger.send_text(chat_id, messages.OPEN_REQUEST.format(
-        id=payment.id, amount=_fmt(payment.submitted_amount), time=when),
-        [[Button(messages.CANCEL_REQUEST, f"tu:cx:{payment.id}")]])
+    when = utils.get_jalali_datetime(
+        payment.paid_at.replace(tzinfo=timezone.utc).timestamp()
+    )
+    messenger.send_text(
+        chat_id,
+        messages.OPEN_REQUEST.format(
+            id=payment.id, amount=_fmt(payment.submitted_amount), time=when
+        ),
+        [[Button(messages.CANCEL_REQUEST, f"tu:cx:{payment.id}")]],
+    )
 
 
 @bot.message_handler(
     regexp=captions.PAYMENT,
     # while a service name is awaited, only the exact button starts a top-up
-    func=lambda m: m.text == captions.PAYMENT or _step(m.chat.id) != purchase.RENAME_STEP,
+    func=lambda m: m.text == captions.PAYMENT
+    or _step(m.chat.id) != purchase.RENAME_STEP,
     is_subscribed_user=True,
 )
 def topup_start(message):
@@ -139,7 +167,9 @@ def topup_start(message):
     _begin_topup(message.chat.id, message.from_user)
 
 
-@bot.callback_query_handler(func=lambda c: c.data.startswith(resume.START_PREFIX), is_subscribed_user=True)
+@bot.callback_query_handler(
+    func=lambda c: c.data.startswith(resume.START_PREFIX), is_subscribed_user=True
+)
 def topup_start_for_plan(call):
     bot.answer_callback_query(call.id)
     ids = _ids(call.data, resume.START_PREFIX, 2)
@@ -163,7 +193,9 @@ def _plan(telegram_user, service_id, account_id):
     return found
 
 
-@bot.callback_query_handler(func=lambda c: c.data.startswith(resume.BUY_PREFIX), is_subscribed_user=True)
+@bot.callback_query_handler(
+    func=lambda c: c.data.startswith(resume.BUY_PREFIX), is_subscribed_user=True
+)
 def topup_continue_purchase(call):
     bot.answer_callback_query(call.id)
     ids = _ids(call.data, resume.BUY_PREFIX, 2)
@@ -173,10 +205,15 @@ def topup_continue_purchase(call):
     if found is None:  # checked now, never taken from the button
         return messenger.send_text(call.message.chat.id, messages.PLAN_UNAVAILABLE)
     text, keyboard = purchase.confirmation(call.from_user.id, found, ids[1])
-    bot.send_message(call.message.chat.id, text, reply_markup=keyboard, parse_mode="html")
+    bot.send_message(
+        call.message.chat.id, text, reply_markup=keyboard, parse_mode="html"
+    )
 
 
-@bot.callback_query_handler(func=lambda c: c.data.startswith(("tu:cx:", "tu:cy:", "tu:cn:")), is_subscribed_user=True)
+@bot.callback_query_handler(
+    func=lambda c: c.data.startswith(("tu:cx:", "tu:cy:", "tu:cn:")),
+    is_subscribed_user=True,
+)
 def topup_cancel_request(call):
     bot.answer_callback_query(call.id)
     action = call.data[:6]
@@ -187,27 +224,48 @@ def topup_cancel_request(call):
     if action == "tu:cn:":
         return messenger.send_text(chat_id, messages.CANCEL_KEPT)
     if action == "tu:cx:":
-        return messenger.send_text(chat_id, messages.CANCEL_ASK.format(id=payment_id), [[
-            Button(messages.CANCEL_YES, f"tu:cy:{payment_id}"), Button(messages.CANCEL_NO, f"tu:cn:{payment_id}")]])
+        return messenger.send_text(
+            chat_id,
+            messages.CANCEL_ASK.format(id=payment_id),
+            [
+                [
+                    Button(messages.CANCEL_YES, f"tu:cy:{payment_id}"),
+                    Button(messages.CANCEL_NO, f"tu:cn:{payment_id}"),
+                ]
+            ],
+        )
     user = utils.add_or_get_user(telegram_user=call.from_user)
     with GetDB() as db:
         try:
             payment = service.cancel_topup(db, payment_id=payment_id, user_id=user.id)
-        except service.AlreadyProcessed as error:  # the admin decided first: show the real result
+        except (
+            service.AlreadyProcessed
+        ) as error:  # the admin decided first: show the real result
             return messenger.send_text(
-                chat_id, messages.ALREADY_PROCESSED.format(status=messages.status_label(error.status)))
+                chat_id,
+                messages.ALREADY_PROCESSED.format(
+                    status=messages.status_label(error.status)
+                ),
+            )
         except service.NotFound:
             return messenger.send_text(chat_id, messages.NOT_FOUND)
         amount = _fmt(payment.submitted_amount)
     messenger.send_text(chat_id, messages.CANCELLED_BY_CUSTOMER.format(id=payment_id))
     for admin_id in ADMIN_IDS if admin_messenger else ():
         try:
-            admin_messenger.send_text(admin_id, messages.ADMIN_CUSTOMER_CANCELLED.format(id=payment_id, amount=amount))
+            admin_messenger.send_text(
+                admin_id,
+                messages.ADMIN_CUSTOMER_CANCELLED.format(id=payment_id, amount=amount),
+            )
         except Exception:
-            logger.exception("could not tell the admin about the cancelled top-up %s", payment_id)
+            logger.exception(
+                "could not tell the admin about the cancelled top-up %s", payment_id
+            )
 
 
-@bot.callback_query_handler(func=lambda c: c.data.startswith("tu:dest:"), is_subscribed_user=True)
+@bot.callback_query_handler(
+    func=lambda c: c.data.startswith("tu:dest:"), is_subscribed_user=True
+)
 def topup_pick(call):
     ids = _ids(call.data, "tu:dest:", 1)
     if ids is None:
@@ -220,7 +278,13 @@ def topup_pick(call):
     if account is None:
         return bot.answer_callback_query(call.id)
     with GetDB() as db:
-        flow.set_step(db, call.message.chat.id, "customer", "ENTER_AMOUNT", {"account_id": account_id})
+        flow.set_step(
+            db,
+            call.message.chat.id,
+            "customer",
+            "ENTER_AMOUNT",
+            {"account_id": account_id},
+        )
     bot.answer_callback_query(call.id)
     lines = [messages.ASK_AMOUNT]
     minimum = account.min_payment_amount or 0  # NULL or 0: no minimum
@@ -251,22 +315,38 @@ def topup_amount(message):
         state = flow.get_step(db, message.chat.id, "customer")
         account_id = state.payload.get("account_id") if state else None
     # the account may have been switched off since it was offered
-    account = next((a for a in utils.get_available_payment_accounts(user_id=user.id) if a.id == account_id), None)
+    account = next(
+        (
+            a
+            for a in utils.get_available_payment_accounts(user_id=user.id)
+            if a.id == account_id
+        ),
+        None,
+    )
     if account is None:
         with GetDB() as db:
             flow.clear(db, message.chat.id, "customer")
         return messenger.send_text(message.chat.id, messages.ACCOUNT_UNAVAILABLE)
     minimum = account.min_payment_amount or 0
     if amount < minimum:  # equal is accepted; the step stays open
-        return messenger.send_html(message.chat.id, messages.amount_too_low(minimum, config.TELEGRAM_ADMIN_USER_NAME))
+        return messenger.send_html(
+            message.chat.id,
+            messages.amount_too_low(minimum, config.TELEGRAM_ADMIN_USER_NAME),
+        )
     with GetDB() as db:
-        flow.set_step(db, message.chat.id, "customer", "UPLOAD_RECEIPT", {"amount": amount})
+        flow.set_step(
+            db, message.chat.id, "customer", "UPLOAD_RECEIPT", {"amount": amount}
+        )
     messenger.send_html(message.chat.id, messages.account_details(account))
-    messenger.send_text(message.chat.id, messages.AMOUNT_ACCEPTED.format(amount=_fmt(amount)))
+    messenger.send_text(
+        message.chat.id, messages.AMOUNT_ACCEPTED.format(amount=_fmt(amount))
+    )
 
 
-@bot.message_handler(content_types=["photo", "document"],
-                     func=lambda m: _step(m.chat.id) == "UPLOAD_RECEIPT")
+@bot.message_handler(
+    content_types=["photo", "document"],
+    func=lambda m: _step(m.chat.id) == "UPLOAD_RECEIPT",
+)
 def topup_receipt(message):
     ref = receipt_ref_from_message(message)
     if ref is None:
@@ -278,7 +358,9 @@ def topup_receipt(message):
         data = messenger.download_receipt(ref)
     except Exception:
         logger.exception("could not download the receipt of chat %s", message.chat.id)
-        return messenger.send_text(message.chat.id, messages.RECEIPT_DOWNLOAD_FAILED)  # step stays open
+        return messenger.send_text(
+            message.chat.id, messages.RECEIPT_DOWNLOAD_FAILED
+        )  # step stays open
     if len(data) > MAX_RECEIPT_BYTES:  # the declared size may be missing or wrong
         return messenger.send_text(message.chat.id, messages.RECEIPT_TOO_LARGE)
     if declared_pdf(message) and not is_pdf(data):
@@ -291,9 +373,13 @@ def topup_receipt(message):
             return messenger.send_text(message.chat.id, messages.EXPIRED)
         try:
             payment = service.submit_topup(
-                db, chat_id=message.chat.id, user_id=user.id,
-                account_id=state.payload["account_id"], submitted_amount=state.payload["amount"],
-                receipt_file_id=ref, receipt_fingerprint=fingerprint,
+                db,
+                chat_id=message.chat.id,
+                user_id=user.id,
+                account_id=state.payload["account_id"],
+                submitted_amount=state.payload["amount"],
+                receipt_file_id=ref,
+                receipt_fingerprint=fingerprint,
             )
         except service.StaleStep:
             return  # duplicate update: the first submit already consumed the step
@@ -301,27 +387,39 @@ def topup_receipt(message):
             return _refuse_banned(message.chat.id)
         except service.OpenTopupExists:
             return messenger.send_text(message.chat.id, messages.ALREADY_OPEN)
-    messenger.send_text(message.chat.id, messages.SUBMITTED.format(
-        id=payment.id, amount=_fmt(payment.submitted_amount)))
+    messenger.send_text(
+        message.chat.id,
+        messages.SUBMITTED.format(id=payment.id, amount=_fmt(payment.submitted_amount)),
+    )
     post_admin_card(payment)
 
 
-@bot.message_handler(content_types=REPROMPT_CONTENT_TYPES,
-                     func=lambda m: _waiting_at(m, "UPLOAD_RECEIPT"))
+@bot.message_handler(
+    content_types=REPROMPT_CONTENT_TYPES,
+    func=lambda m: _waiting_at(m, "UPLOAD_RECEIPT"),
+)
 def topup_receipt_reprompt(message):
     messenger.send_text(message.chat.id, messages.BAD_RECEIPT)
 
 
 # A receipt with no open top-up (expired, or never started): say how to start one.
-@bot.message_handler(content_types=["photo", "document"],
-                     func=lambda m: m.chat.type == "private" and _step(m.chat.id) != "UPLOAD_RECEIPT",
-                     is_subscribed_user=True)
+@bot.message_handler(
+    content_types=["photo", "document"],
+    func=lambda m: m.chat.type == "private" and _step(m.chat.id) != "UPLOAD_RECEIPT",
+    is_subscribed_user=True,
+)
 def topup_receipt_without_topup(message):
-    bot.send_message(message.chat.id, messages.no_open_topup(config.TELEGRAM_ADMIN_USER_NAME),
-                     parse_mode="HTML", reply_markup=BotUserKeyboard.main_menu())
+    bot.send_message(
+        message.chat.id,
+        messages.no_open_topup(config.TELEGRAM_ADMIN_USER_NAME),
+        parse_mode="HTML",
+        reply_markup=BotUserKeyboard.main_menu(),
+    )
 
 
-@bot.message_handler(func=lambda m: m.text in CANCEL_WORDS and _step(m.chat.id) is not None)
+@bot.message_handler(
+    func=lambda m: m.text in CANCEL_WORDS and _step(m.chat.id) is not None
+)
 def topup_cancel(message):
     with GetDB() as db:
         step = _step(message.chat.id)
@@ -336,8 +434,12 @@ def topup_cancel(message):
 
 # Admin cards are posted by the payment bot, so admin callbacks arrive there.
 def topup_admin_callback(call):
-    text = admin.handle_callback(user_id=call.from_user.id, chat_id=call.message.chat.id, data=call.data,
-                                 message_id=call.message.message_id)
+    text = admin.handle_callback(
+        user_id=call.from_user.id,
+        chat_id=call.message.chat.id,
+        data=call.data,
+        message_id=call.message.message_id,
+    )
     payment_bot.answer_callback_query(call.id, text=text or None)
 
 
@@ -363,15 +465,19 @@ def topup_admin_help(message):
 
 def register_payment_bot_commands():
     """Fill the Telegram command menu: full list for admins, start/help for everyone else."""
+
     def to_commands(pairs):
         return [types.BotCommand(name, description) for name, description in pairs]
 
     try:
-        payment_bot.set_my_commands(to_commands(messages.PUBLIC_COMMANDS),
-                                    scope=types.BotCommandScopeDefault())
+        payment_bot.set_my_commands(
+            to_commands(messages.PUBLIC_COMMANDS), scope=types.BotCommandScopeDefault()
+        )
         for admin_id in ADMIN_IDS:
-            payment_bot.set_my_commands(to_commands(messages.ADMIN_COMMANDS),
-                                        scope=types.BotCommandScopeChat(admin_id))
+            payment_bot.set_my_commands(
+                to_commands(messages.ADMIN_COMMANDS),
+                scope=types.BotCommandScopeChat(admin_id),
+            )
     except Exception:
         logger.exception("could not set payment bot command menu")
 
@@ -380,7 +486,9 @@ def topup_account_callback(call):
     if call.data == "ta:pend":
         admin.list_pending(call.from_user.id, call.message.chat.id)
     else:
-        accounts.handle_callback(user_id=call.from_user.id, chat_id=call.message.chat.id, data=call.data)
+        accounts.handle_callback(
+            user_id=call.from_user.id, chat_id=call.message.chat.id, data=call.data
+        )
     payment_bot.answer_callback_query(call.id)
 
 
@@ -397,15 +505,27 @@ def topup_admin_reject_text(message):
 
 
 if payment_bot is not None and admin is not None:
-    payment_bot.callback_query_handler(func=lambda c: c.data.startswith("tu:"))(topup_admin_callback)
-    payment_bot.message_handler(func=lambda m: _admin_step(m.chat.id) == "ADJUST_AMOUNT" and not (m.text or "").startswith("/"))(topup_admin_adjust_text)
-    payment_bot.message_handler(func=lambda m: _admin_step(m.chat.id) == "REJECT_REASON" and not (m.text or "").startswith("/"))(topup_admin_reject_text)
+    payment_bot.callback_query_handler(func=lambda c: c.data.startswith("tu:"))(
+        topup_admin_callback
+    )
+    payment_bot.message_handler(
+        func=lambda m: _admin_step(m.chat.id) == "ADJUST_AMOUNT"
+        and not (m.text or "").startswith("/")
+    )(topup_admin_adjust_text)
+    payment_bot.message_handler(
+        func=lambda m: _admin_step(m.chat.id) == "REJECT_REASON"
+        and not (m.text or "").startswith("/")
+    )(topup_admin_reject_text)
     payment_bot.message_handler(commands=["start"])(topup_admin_start)
     payment_bot.message_handler(commands=["help"])(topup_admin_help)
     payment_bot.message_handler(commands=["pending"])(topup_admin_pending)
     payment_bot.message_handler(commands=["admin"])(topup_admin_menu)
     payment_bot.message_handler(commands=["cancel"])(topup_admin_cancel)
-    payment_bot.callback_query_handler(func=lambda c: c.data.startswith("ta:"))(topup_account_callback)
-    payment_bot.message_handler(func=lambda m: _admin_step(m.chat.id) in topup_accounts.EDIT_STEPS
-                                and (m.text or "")[:1] != "/")(topup_account_text)
+    payment_bot.callback_query_handler(func=lambda c: c.data.startswith("ta:"))(
+        topup_account_callback
+    )
+    payment_bot.message_handler(
+        func=lambda m: _admin_step(m.chat.id) in topup_accounts.EDIT_STEPS
+        and (m.text or "")[:1] != "/"
+    )(topup_account_text)
     register_payment_bot_commands()

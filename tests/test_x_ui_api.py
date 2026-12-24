@@ -402,12 +402,13 @@ class TestMHSANAEIEndpoints(unittest.TestCase):
 class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
     def test_router_test_connection_returns_error_on_auth_failure(self):
         fake_host = _make_host_response()
-        with patch.object(
-            middleware_router.service, "get_host", return_value=fake_host
-        ), patch.object(
-            middleware_router,
-            "XUI",
-            side_effect=XUIAuthenticationError("Wrong username or password"),
+        with (
+            patch.object(middleware_router.service, "get_host", return_value=fake_host),
+            patch.object(
+                middleware_router,
+                "XUI",
+                side_effect=XUIAuthenticationError("Wrong username or password"),
+            ),
         ):
             res = middleware_router.test_host_connection(
                 host_id=1, db=MagicMock(), admin=MagicMock()
@@ -482,19 +483,14 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         fake_db_ctx.__enter__.return_value = MagicMock()
         fake_db_ctx.__exit__.return_value = False
 
-        with patch.object(
-            account_jobs, "GetDB", return_value=fake_db_ctx
-        ), patch.object(
-            account_jobs, "get_accounts", return_value=accounts
-        ), patch.object(
-            account_jobs, "get_inbounds", return_value=([inb1, inb2], 2)
-        ), patch.object(
-            account_jobs, "get_host", return_value=host_obj
-        ), patch.object(
-            account_jobs.HostResponse, "from_orm", return_value=host_obj
-        ), patch.object(
-            account_jobs, "XUI", return_value=fake_xui
-        ) as mock_xui_cls:
+        with (
+            patch.object(account_jobs, "GetDB", return_value=fake_db_ctx),
+            patch.object(account_jobs, "get_accounts", return_value=accounts),
+            patch.object(account_jobs, "get_inbounds", return_value=([inb1, inb2], 2)),
+            patch.object(account_jobs, "get_host", return_value=host_obj),
+            patch.object(account_jobs.HostResponse, "from_orm", return_value=host_obj),
+            patch.object(account_jobs, "XUI", return_value=fake_xui) as mock_xui_cls,
+        ):
             account_jobs.sync_new_accounts()
 
         # Host was authenticated only ONCE across both inbounds!
@@ -552,18 +548,15 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         fake_db_ctx.__enter__.return_value = MagicMock()
         fake_db_ctx.__exit__.return_value = False
 
-        with patch.object(
-            account_jobs, "GetDB", return_value=fake_db_ctx
-        ), patch.object(
-            account_jobs, "get_inbounds", return_value=([inb], 1)
-        ), patch.object(
-            account_jobs, "get_host", return_value=host_obj
-        ), patch.object(
-            account_jobs.HostResponse, "from_orm", return_value=host_obj
-        ), patch.object(
-            account_jobs, "XUI", return_value=fake_xui
-        ), patch.object(
-            account_jobs, "get_account_by_uuid_and_email", side_effect=_lookup_acc
+        with (
+            patch.object(account_jobs, "GetDB", return_value=fake_db_ctx),
+            patch.object(account_jobs, "get_inbounds", return_value=([inb], 1)),
+            patch.object(account_jobs, "get_host", return_value=host_obj),
+            patch.object(account_jobs.HostResponse, "from_orm", return_value=host_obj),
+            patch.object(account_jobs, "XUI", return_value=fake_xui),
+            patch.object(
+                account_jobs, "get_account_by_uuid_and_email", side_effect=_lookup_acc
+            ),
         ):
             account_jobs.clean_up_inbounds()
 
@@ -597,14 +590,17 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         fake_xui.__enter__.return_value = SimpleNamespace(api=fake_api)
         fake_xui.__exit__.return_value = False
 
-        with patch.object(
-            middleware_router.inbounds_service, "get_inbound", return_value=fake_inbound
-        ), patch.object(
-            middleware_router.service, "get_host", return_value=fake_host
-        ), patch.object(
-            middleware_router.HostResponse, "from_orm", return_value=fake_host
-        ), patch.object(
-            middleware_router, "XUI", return_value=fake_xui
+        with (
+            patch.object(
+                middleware_router.inbounds_service,
+                "get_inbound",
+                return_value=fake_inbound,
+            ),
+            patch.object(middleware_router.service, "get_host", return_value=fake_host),
+            patch.object(
+                middleware_router.HostResponse, "from_orm", return_value=fake_host
+            ),
+            patch.object(middleware_router, "XUI", return_value=fake_xui),
         ):
             ok_res = middleware_router.delete_all_inbound_clients(
                 inbound_id=5, db=MagicMock(), admin=MagicMock()

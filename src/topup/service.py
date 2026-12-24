@@ -134,7 +134,9 @@ def preview_approval(db: Session, *, payment_id: int, amount: int) -> dict:
     _, account = _load_pending(db, payment_id)
     if account is None:
         raise NotFound()
-    bonus = calculate_bonus(amount, BonusRule(account.bonus_threshold, account.bonus_percent))
+    bonus = calculate_bonus(
+        amount, BonusRule(account.bonus_threshold, account.bonus_percent)
+    )
     return {"amount": amount, "bonus": bonus, "credited": amount + bonus}
 
 
@@ -197,19 +199,29 @@ def approve_topup(
         db.refresh(payment)  # it may have been verified since it was read
         payment.set_verify(verify, created_by)
 
-    db.add(Transaction(
-        user_id=payment.user_id, payment_id=payment_id,
-        payment_account_id=payment_account_id,
-        amount=amount, type=TransactionType.payment, created_by=created_by,
-        description=f"شارژ #{payment_id}",
-    ))
-    if bonus:
-        db.add(Transaction(
-            user_id=payment.user_id, payment_id=payment_id,
+    db.add(
+        Transaction(
+            user_id=payment.user_id,
+            payment_id=payment_id,
             payment_account_id=payment_account_id,
-            amount=bonus, type=TransactionType.bonus, created_by=created_by,
-            description=f"بونس شارژ #{payment_id}",
-        ))
+            amount=amount,
+            type=TransactionType.payment,
+            created_by=created_by,
+            description=f"شارژ #{payment_id}",
+        )
+    )
+    if bonus:
+        db.add(
+            Transaction(
+                user_id=payment.user_id,
+                payment_id=payment_id,
+                payment_account_id=payment_account_id,
+                amount=bonus,
+                type=TransactionType.bonus,
+                created_by=created_by,
+                description=f"بونس شارژ #{payment_id}",
+            )
+        )
     # Atomic balance update in SQL, not read-modify-write in Python.
     db.execute(
         update(User)
@@ -228,11 +240,17 @@ def adjust_and_approve(
     """Adjust = approve with a corrected amount. Bonus is recomputed on it."""
     if new_amount <= 0:
         raise InvalidAmount()
-    return approve_topup(db, payment_id=payment_id, admin_id=admin_id, final_amount=new_amount)
+    return approve_topup(
+        db, payment_id=payment_id, admin_id=admin_id, final_amount=new_amount
+    )
 
 
 def reject_topup(
-    db: Session, *, payment_id: int, admin_id: Optional[int], reason: Optional[str] = None,
+    db: Session,
+    *,
+    payment_id: int,
+    admin_id: Optional[int],
+    reason: Optional[str] = None,
     user_id: Optional[int] = None,
 ) -> Payment:
     """user_id (customer cancel) adds the owner to the claim: nobody cancels another's payment."""
@@ -268,7 +286,10 @@ def cancel_topup(db: Session, *, payment_id: int, user_id: int) -> Payment:
     if payment is None or payment.source != BOT_SOURCE or payment.user_id != user_id:
         raise NotFound()
     return reject_topup(
-        db, payment_id=payment_id, admin_id=None, reason=messages.CUSTOMER_CANCEL_REASON,
+        db,
+        payment_id=payment_id,
+        admin_id=None,
+        reason=messages.CUSTOMER_CANCEL_REASON,
         user_id=user_id,
     )
 
@@ -282,15 +303,20 @@ def approved_text(payment: Payment) -> str:
     """Customer message for an approved top-up (adjusted wording if the amount changed)."""
     bonus = payment.bonus_amount or 0
     values = dict(
-        id=payment.id, amount=f"{payment.total:,}", credited=f"{payment.total + bonus:,}",
+        id=payment.id,
+        amount=f"{payment.total:,}",
+        credited=f"{payment.total + bonus:,}",
         bonus_line=messages.BONUS_LINE.format(bonus=f"{bonus:,}") if bonus else "",
     )
     if payment.total != payment.submitted_amount:
-        return messages.ADJUSTED.format(submitted=f"{payment.submitted_amount:,}", **values)
+        return messages.ADJUSTED.format(
+            submitted=f"{payment.submitted_amount:,}", **values
+        )
     return messages.APPROVED.format(**values)
 
 
 def rejected_text(payment: Payment, reason: Optional[str] = None) -> str:
     return messages.REJECTED.format(
-        id=payment.id, reason=messages.REJECT_REASON.format(reason=reason) if reason else ""
+        id=payment.id,
+        reason=messages.REJECT_REASON.format(reason=reason) if reason else "",
     )

@@ -133,14 +133,19 @@ class SecondReserveTest(ReserveBotCase):
         self.db.commit()
         call = self.call(f"buy_service_step_2:{plan.id}:{self.account.id}")
 
-        with patch.object(
-            utils,
-            "add_or_get_user",
-            return_value=SimpleNamespace(balance_readable="1,000", id=self.customer.id),
-        ), patch.object(
-            utils,
-            "place_paid_order_once",
-            side_effect=ReserveAlreadyExistsError(1),
+        with (
+            patch.object(
+                utils,
+                "add_or_get_user",
+                return_value=SimpleNamespace(
+                    balance_readable="1,000", id=self.customer.id
+                ),
+            ),
+            patch.object(
+                utils,
+                "place_paid_order_once",
+                side_effect=ReserveAlreadyExistsError(1),
+            ),
         ):
             self.user.buy_service_step_2(call)
 

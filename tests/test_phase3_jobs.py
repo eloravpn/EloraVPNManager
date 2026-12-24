@@ -588,9 +588,7 @@ class TestPurchaseMessages(_Case):
             self.assertIn(expected, paid[0])
 
         account = self.account()
-        commerce_service.complete_order(
-            db=self.db, db_order=order, db_account=account
-        )
+        commerce_service.complete_order(db=self.db, db_order=order, db_account=account)
         texts = self.texts()
         self.assertEqual(len(texts), 2)
         self.assertIn("انجام شد", texts[1])

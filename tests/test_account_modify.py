@@ -68,9 +68,10 @@ class AccountModifyInputTest(unittest.TestCase):
 
 class AccountModifyRouteTest(unittest.TestCase):
     def test_unknown_host_zone_is_404(self):
-        with patch.object(
-            router.service, "get_account", return_value=object()
-        ), patch.object(router, "get_host_zone", return_value=None):
+        with (
+            patch.object(router.service, "get_account", return_value=object()),
+            patch.object(router, "get_host_zone", return_value=None),
+        ):
             with self.assertRaises(HTTPException) as ctx:
                 router.modify_account(
                     1, AccountModify(**VALID), db=MagicMock(), admin=None
@@ -108,13 +109,13 @@ class BulkExtendTest(unittest.TestCase):
         def capture(db, db_account, modify, db_host_zone):
             saved[db_account.id] = modify
 
-        with patch.object(
-            router.service, "get_accounts", return_value=(accounts, len(accounts))
-        ), patch.object(
-            router.service, "update_account", side_effect=capture
-        ), patch.object(
-            router, "create_notification"
-        ) as self.notify:
+        with (
+            patch.object(
+                router.service, "get_accounts", return_value=(accounts, len(accounts))
+            ),
+            patch.object(router.service, "update_account", side_effect=capture),
+            patch.object(router, "create_notification") as self.notify,
+        ):
             router.bulk_extend_accounts(
                 db=MagicMock(),
                 admin=None,
