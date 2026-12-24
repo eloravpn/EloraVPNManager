@@ -25,3 +25,16 @@ Spec: [Orders, payments and accounting review](superpowers/specs/2026-12-22-orde
 | 2 | Complete order handling: take payment, edit, refund completed orders | O-03 to O-08, O-10 to O-12, U-01 to U-04 | Released in v1.25.0; [plan](superpowers/plans/2026-12-22-order-handling.md) |
 | 3 | Accounting views: statement, money report | P-02, P-03, P-05 to P-07 | Merged, not released; [plan](superpowers/plans/2026-12-22-accounting-views.md) |
 | 4 | One consistent panel | U-06 to U-08 | Merged, not released; [plan](superpowers/plans/2026-12-22-one-consistent-panel.md) |
+
+## Hosts and inbounds
+
+Spec: [Merged inbounds and host setup](superpowers/specs/2026-12-24-merged-inbounds-design.md)
+
+| Phase | Outcome | Findings | Status |
+|---|---|---|---|
+| 1 | Safe reading from x-ui and a connection test that says what is wrong | H-05, H-06, H-08 | Waiting for approval |
+| 2 | Inbounds and Inbound Configs are one entity; customers' links stay the same | H-01 | Waiting for approval |
+| 3 | Correct links for every type, following x-ui | H-02, H-03 | Waiting for approval |
+| 4 | New host form: connect, pick inbounds, save; safe turn-off and removal | H-04, H-07 | Waiting for approval |
+| 5 | New types: Shadowsocks 2022, Hysteria2, TUIC | H-09 | Waiting for approval |
+| 6 | Old table and columns dropped; live checks | - | Waiting for approval |
