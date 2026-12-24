@@ -165,7 +165,9 @@ const AutoMessages = () => {
 
   return (
     <Stack spacing={2}>
-      <Typography variant="h4">Automatic Messages</Typography>
+      <Typography variant="h4" component="h1">
+        Auto Messages
+      </Typography>
       {!data.jobs_enabled && (
         <Alert severity="warning">
           The notification jobs are switched off on the server, so no automatic message is sent.

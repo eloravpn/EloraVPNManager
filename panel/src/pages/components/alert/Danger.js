@@ -1,4 +1,4 @@
-import { DialogContentText, IconButton, Stack, Typography } from '@mui/material';
+import { DialogContentText, Stack } from '@mui/material';
 import ErrorRoundedIcon from '@mui/icons-material/ErrorRounded';
 import Modal from 'components/modal_v2';
 import Button from 'components/button';
@@ -14,9 +14,16 @@ const Alert = ({ refrence, onDelete, title, cancelBtn, onDeleteLabel, onDeleteLo
         ref={refrence}
         dialogActions={
           <>
+            <Button
+              variant="text"
+              color="inherit"
+              onClick={() => (cancelBtn ? cancelBtn() : refrence?.current?.close())}
+            >
+              Cancel
+            </Button>
             {onDelete && (
               <Button
-                variant={'text'}
+                variant="contained"
                 color="error"
                 isLoading={onDeleteLoading}
                 onClick={(data) => handleDelete(data)}
@@ -24,25 +31,14 @@ const Alert = ({ refrence, onDelete, title, cancelBtn, onDeleteLabel, onDeleteLo
                 {onDeleteLabel ? onDeleteLabel : 'Delete'}
               </Button>
             )}
-
-            <Button
-              variant={'text'}
-              onClick={() => (cancelBtn ? cancelBtn() : refrence?.current?.close())}
-            >
-              Cancel
-            </Button>
           </>
         }
         popup={true}
         maxWidth={'sm'}
         title={
-          <Stack direction={'row'} alignItems="center">
-            <IconButton size="lg" disableRipple>
-              <ErrorRoundedIcon color="error" sx={{ fontSize: 30 }} />
-            </IconButton>
-            <Typography variant="h5" color={'socondary'}>
-              Danger{' '}
-            </Typography>
+          <Stack direction="row" alignItems="center" spacing={1}>
+            <ErrorRoundedIcon color="error" />
+            <span>Are you sure?</span>
           </Stack>
         }
       >

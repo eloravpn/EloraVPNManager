@@ -183,7 +183,7 @@ test('the details page shows an order without a service or an account', async ()
       </Routes>
     </MemoryRouter>
   );
-  expect(await screen.findByText('CANCELED')).toBeInTheDocument();
+  expect(await screen.findByText('Canceled')).toBeInTheDocument();
   expect(get).toHaveBeenCalledWith('orders/9/details');
   expect(screen.getByText(/NEW10 \(/)).toBeInTheDocument();
   // text, never HTML

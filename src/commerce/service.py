@@ -1813,7 +1813,11 @@ def get_payments(
         query = query.filter(Payment.status == status)
 
     if verify is not None:
-        query = query.filter(Payment.verify == verify)
+        # as in the panel: a bot top-up starts with verify on, before anybody looked at it
+        confirmed = Payment.verify.is_(True) & (
+            Payment.verified_by.isnot(None) | (Payment.status == PaymentStatus.paid)
+        )
+        query = query.filter(confirmed if verify else ~confirmed)
 
     if start_date:
         query = query.filter(Payment.paid_at >= start_date)

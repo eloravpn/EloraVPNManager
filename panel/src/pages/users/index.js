@@ -12,10 +12,11 @@ import { Danger } from '../components/alert';
 import Http from 'components/httpService/Http';
 import { convertByteToInt, emailGenerator, getExpireTime, uuidGenerator } from 'utils';
 import Button from 'components/button';
+import PageHeader from 'components/page_header';
 import { Add } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import SelectBadge from 'components/formik/badge';
-import Grid from 'components/grid';
+import { FilterButtons } from 'components/filter_drawer';
 import GLOBAL from 'components/variables';
 import AddEditAccount from 'pages/accounts/add_edit';
 import NewOrder from 'pages/orders/add_edit';
@@ -150,6 +151,9 @@ const Users = () => {
     gridRef.current.mergeFilters(toParams(values));
   };
 
+  // Not the form's onReset: enableReinitialize resets the form too, right after a filter is applied.
+  const clearFilters = () => applyDrawerFilters(EMPTY_FILTERS);
+
   const activeFilterChips = describeFilters(drawerFilters);
 
   const handleAlert = ({ row }, nameRef) => {
@@ -229,7 +233,6 @@ const Users = () => {
           applyDrawerFilters(values);
           filterRef.current.onChange();
         }}
-        onReset={() => applyDrawerFilters(EMPTY_FILTERS)}
       >
         <CustomDrawer ref={filterRef}>
           <Form>
@@ -264,18 +267,7 @@ const Users = () => {
                 />
               </Stack>
             </Stack>
-            <Grid container spacing={1}>
-              <Grid item xs={8}>
-                <Button fullWidth type={'submit'}>
-                  Apply filters
-                </Button>
-              </Grid>
-              <Grid item xs={4}>
-                <Button fullWidth color="error" type={'reset'}>
-                  Clear
-                </Button>
-              </Grid>
-            </Grid>
+            <FilterButtons onClear={clearFilters} />
           </Form>
         </CustomDrawer>
       </Formik>
@@ -283,7 +275,7 @@ const Users = () => {
         refrence={deleteRef}
         onDelete={handleDelete}
         onDeleteLoading={isLoadingDelete}
-        title={`Are you sure want Delete "${item?.full_name ?? 'No Name'}" ?`}
+        title={`Delete "${item?.full_name ?? 'No Name'}"? This can't be undone.`}
       />
 
       <AddEdit
@@ -312,19 +304,17 @@ const Users = () => {
       />
       <AddEditAccount pageName={pageName} refrence={createAccountRef} initial={item} />
       <Box>
-        <Typography variant="h4" gutterBottom>
-          {pageName}
-        </Typography>
-        <Button
-          sx={{ mb: 1 }}
-          onClick={() => {
-            createRef.current.changeStatus();
-            setItem('');
-          }}
-          icon={<Add />}
-        >
-          Create
-        </Button>
+        <PageHeader title={pageName}>
+          <Button
+            onClick={() => {
+              createRef.current.changeStatus();
+              setItem('');
+            }}
+            icon={<Add />}
+          >
+            New user
+          </Button>
+        </PageHeader>
         <CustomGrid
           name="users"
           url={api.users}
@@ -347,12 +337,7 @@ const Users = () => {
                     }
                   />
                 ))}
-                <MuiChip
-                  size="small"
-                  variant="outlined"
-                  label="Clear all"
-                  onClick={() => applyDrawerFilters(EMPTY_FILTERS)}
-                />
+                <MuiChip size="small" variant="outlined" label="Clear all" onClick={clearFilters} />
               </Stack>
             )
           }

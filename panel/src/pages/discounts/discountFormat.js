@@ -1,5 +1,8 @@
 import dayjs from 'dayjs';
+import { parseServerTime } from 'utils';
 import * as Yup from 'yup';
+
+export { parseServerTime };
 
 // Same alphabet the server uses for personal codes: no 0 O 1 I L.
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -44,12 +47,6 @@ const fmt = (value) => Number(value).toLocaleString('en-US');
 // Empty means "not set" (null). 0 is a real value: max_purchases 0 is first purchase only.
 const numberOrNull = (value) =>
   value === '' || value === null || value === undefined ? null : Number(value);
-
-// The server stores naive UTC and sends no zone, so read it as UTC.
-export const parseServerTime = (value) => {
-  if (!value) return null;
-  return dayjs(/(Z|[+-]\d\d:?\d\d)$/.test(value) ? value : `${value}Z`);
-};
 
 const toServerTime = (value) =>
   value && dayjs(value).isValid() ? dayjs(value).toISOString() : null;

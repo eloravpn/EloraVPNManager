@@ -46,7 +46,7 @@ const Modal = forwardRef(({ title, children, onBackClose, maxWidth, popup, icon 
             justifyContent: 'space-between'
           }}
         >
-          <Grid container alignItems={'center'}>
+          <Grid container alignItems="center" gap={1}>
             {!!icon && (
               <Icon size="35px" color="primary">
                 {icon}

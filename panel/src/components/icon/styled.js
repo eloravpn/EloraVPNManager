@@ -66,6 +66,7 @@ const colorContainer = {
 };
 
 export const color = {
+  inherit: 'inherit',
   secondary: '#17999c',
   primary: 'rgb(118, 53, 220)',
 

@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import CustomGrid from 'components/grid_data';
 import { Box } from '@mui/system';
 import { Add } from '@mui/icons-material';
-import { Stack, Typography } from '@mui/material';
 import columns from './columns';
 import HttpService from 'components/httpService';
 import AddEdit from './add_edit';
-import CustomDrawer from 'components/drawer';
+import FilterDrawer from 'components/filter_drawer';
+import PageHeader from 'components/page_header';
 import { Form, Formik } from 'formik';
 import api from 'components/httpService/api';
 import { Danger } from '../components/alert';
@@ -15,11 +15,11 @@ import Button from 'components/button';
 import SelectBadge from 'components/formik/badge';
 import useHosts from 'hooks/useHosts';
 import Select from 'components/formik/select';
-import Grid from 'components/grid';
 import GLOBAL from 'components/variables';
 import FormObserver from 'components/formik/observer';
 
 const pageName = 'Inbounds';
+const EMPTY_FILTERS = { enable: -1 };
 
 const Inbounds = () => {
   const createRef = useRef();
@@ -96,46 +96,20 @@ const Inbounds = () => {
 
   return (
     <>
-      <Formik
-        initialValues={{
-          enable: -1
-        }}
-        onSubmit={(values) => {
-          gridRef.current.filters(values);
-          filterRef.current.onChange();
-        }}
-      >
-        <CustomDrawer ref={filterRef}>
-          <Form>
-            <Stack display={'block'} spacing={2}>
-              <SelectBadge name="enable" options={GLOBAL.allEnableStatus} label={'Status'} />
-            </Stack>
-            <Grid container spacing={1}>
-              <Grid item xs={9}>
-                <Button fullWidth type={'submit'}>
-                  Search
-                </Button>
-              </Grid>
-              <Grid item xs={3}>
-                <Button color="error" type={'reset'}>
-                  reset
-                </Button>
-              </Grid>
-            </Grid>
-          </Form>
-        </CustomDrawer>
-      </Formik>
+      <FilterDrawer ref={filterRef} gridRef={gridRef} initialValues={EMPTY_FILTERS}>
+        <SelectBadge name="enable" options={GLOBAL.allEnableStatus} label="Status" />
+      </FilterDrawer>
       <Danger
         refrence={deleteRef}
         onDelete={handleDelete}
         onDeleteLoading={isLoadingDelete}
-        title={`Are you sure want Delete "${item?.remark ?? 'No Name'}" ?`}
+        title={`Delete "${item?.remark ?? 'No Name'}"? This can't be undone.`}
       />
       <Danger
         refrence={deleteClientsRef}
         onDelete={handleDeleteClients}
         onDeleteLoading={isLoadingDelete}
-        title={`Are you sure want Delete all clients in remote "${item?.remark ?? 'No Name'}" ?`}
+        title={`Delete all clients of "${item?.remark ?? 'No Name'}" on the server? This can't be undone.`}
       />
       <AddEdit
         pageName={pageName}
@@ -145,20 +119,17 @@ const Inbounds = () => {
         editRow={editRow}
       />
       <Box>
-        <Typography variant="h4" gutterBottom>
-          {pageName}
-        </Typography>
-
-        <Button
-          sx={{ mb: 1 }}
-          onClick={() => {
-            createRef.current.changeStatus();
-            setItem('');
-          }}
-          icon={<Add />}
-        >
-          Create
-        </Button>
+        <PageHeader title={pageName}>
+          <Button
+            onClick={() => {
+              createRef.current.changeStatus();
+              setItem('');
+            }}
+            icon={<Add />}
+          >
+            New inbound
+          </Button>
+        </PageHeader>
 
         <CustomGrid
           propsFilter={{ host_id: 0 }}
@@ -166,7 +137,7 @@ const Inbounds = () => {
             <Formik initialValues={{ host_id: '0' }}>
               {() => (
                 <Form>
-                  <FormObserver onChange={(values) => gridRef.current.filters(values)} />
+                  <FormObserver onChange={(values) => gridRef.current.mergeFilters(values)} />
                   <Box mx={1} width={1}>
                     <Select
                       fullWidth={true}

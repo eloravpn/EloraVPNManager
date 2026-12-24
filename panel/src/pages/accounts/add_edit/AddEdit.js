@@ -25,7 +25,14 @@ import useUsers from 'hooks/useUsers';
 import UserSelect from 'pages/components/select/users';
 import UserInfo from 'pages/components/user_info';
 import { memo, useEffect, useMemo, useState } from 'react';
-import { convertToByte, emailGenerator, getDayPersian, getExpireTime, uuidGenerator } from 'utils';
+import {
+  convertToByte,
+  emailGenerator,
+  getDayPersian,
+  getExpireTime,
+  parseServerTime,
+  uuidGenerator
+} from 'utils';
 import * as yup from 'yup';
 import useHostZones from '../../../hooks/useHostZones';
 
@@ -87,7 +94,7 @@ const AddEdit = (props) => {
   const initialValues = useMemo(
     () =>
       isEdit
-        ? initial
+        ? { ...initial, expired_at: parseServerTime(initial.expired_at) }
         : {
             ...initialForm,
             ...initial,
@@ -100,8 +107,8 @@ const AddEdit = (props) => {
 
   // Presets extend a still-running subscription from its current expiry, so remaining days aren't lost.
   const now = dayjs();
-  const currentExpiry = dayjs(initial?.expired_at);
-  const extendsCurrent = isEdit && currentExpiry.isValid() && currentExpiry.isAfter(now);
+  const currentExpiry = parseServerTime(initial?.expired_at);
+  const extendsCurrent = isEdit && !!currentExpiry?.isAfter(now);
   const presetBase = extendsCurrent ? currentExpiry : now;
 
   useEffect(() => {
@@ -159,9 +166,7 @@ const AddEdit = (props) => {
     >
       {({ values, setFieldValue }) => {
         const expiry = dayjs(values.expired_at);
-        const jalaliExpiry = expiry.isValid()
-          ? getDayPersian(expiry.format('YYYY-MM-D HH:mm'))
-          : null;
+        const jalaliExpiry = expiry.isValid() ? getDayPersian(expiry.toISOString()) : null;
         const daysLeft = expiry.diff(dayjs(), 'day');
         const expiryCaption = !expiry.isValid()
           ? 'Never'

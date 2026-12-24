@@ -1,6 +1,12 @@
+import dayjs from 'dayjs';
+import timezone from 'dayjs/plugin/timezone';
+import utc from 'dayjs/plugin/utc';
 import html2canvas from 'html2canvas';
 import { round, forEach } from 'lodash';
 import Moment from 'moment-jalaali';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
 
 const formValues = (obj, values) => {
   const newData = {};
@@ -10,14 +16,41 @@ const formValues = (obj, values) => {
   });
   return newData;
 };
-const getDayPersian = (date) => {
+
+// The server stores naive UTC and sends no zone, so read it as UTC.
+export const parseServerTime = (value) => {
+  if (!value) return null;
+  return dayjs(/(Z|[+-]\d\d:?\d\d)$/.test(value) ? value : `${value}Z`);
+};
+
+// Server times (they carry a "T") are shown in Tehran time, whatever zone the browser is in.
+// Anything else was already converted by the caller.
+const getDayPersian = (date, format = 'jYYYY/jM/jD HH:mm') => {
   if (!date) return 'No Date';
   if (date === 'Invalid Date') {
     return false;
   }
   Moment.loadPersian({ usePersianDigits: false });
 
-  return Moment(date, 'YYYY-MM-D HH:mm').format('jYYYY/jM/jD HH:mm');
+  const local = /T/.test(date)
+    ? parseServerTime(date).tz('Asia/Tehran').format('YYYY-MM-DD HH:mm')
+    : date;
+  return Moment(local, 'YYYY-MM-D HH:mm').format(format);
+};
+
+// Same answer for the table and the phone card.
+export const timeLeft = ({ expired_at, started_at, modified_at }, now = dayjs()) => {
+  if (!expired_at) return { label: 'No expiry', value: 0 };
+  const end = parseServerTime(expired_at);
+  if (!end.isAfter(now)) return { label: 'Expired', value: 100 };
+  const days = Math.ceil(end.diff(now, 'day', true));
+  const start = parseServerTime(started_at || modified_at);
+  const total = start ? end.diff(start) : 0;
+  const used = total > 0 ? (100 * dayjs(now).diff(start)) / total : 0;
+  return {
+    label: `${days} day${days === 1 ? '' : 's'}`,
+    value: Math.min(100, Math.max(0, used))
+  };
 };
 
 const dataForm = (data) => {

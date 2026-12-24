@@ -1,4 +1,4 @@
-import { Fade, IconButton, ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material';
+import { Divider, Fade, ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material';
 import React, { forwardRef, useId, useImperativeHandle } from 'react';
 import Icon from '../icon';
 
@@ -31,8 +31,7 @@ const MenuCustom = forwardRef(({ items }, ref) => {
         onClose={handleClose}
         PaperProps={{
           style: {
-            maxHeight: 48 * 4.5,
-            width: '200px',
+            minWidth: 200,
             boxShadow:
               'rgba(145, 158, 171, 0.24) 0px 0px 2px 0px, rgba(145, 158, 171, 0.24) -20px 20px 40px -4px',
             borderRadius: '12px'
@@ -41,16 +40,21 @@ const MenuCustom = forwardRef(({ items }, ref) => {
         TransitionComponent={Fade}
       >
         {!!items &&
-          items?.map(({ name, icon, color, onClick }, idx) => (
+          items?.flatMap(({ name, icon, color, disabled, onClick }, idx) => [
+            // sets the destructive actions apart
+            idx > 0 && color === 'red' && items[idx - 1].color !== 'red' && (
+              <Divider key={`divider-${idx}`} />
+            ),
             <MenuItem
               key={idx}
+              disabled={disabled}
               onClick={(e) => {
                 onClick(e);
                 handleClose();
               }}
               sx={{
-                marginX: 2,
-                marginY: 1,
+                marginX: 1,
+                marginY: 0.5,
                 borderRadius: '6px',
                 minHeight: 'auto'
               }}
@@ -62,7 +66,7 @@ const MenuCustom = forwardRef(({ items }, ref) => {
               </ListItemIcon>
               <ListItemText>{name}</ListItemText>
             </MenuItem>
-          ))}
+          ])}
       </Menu>
     </>
   );

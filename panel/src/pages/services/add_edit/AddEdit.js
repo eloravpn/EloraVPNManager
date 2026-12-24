@@ -132,21 +132,11 @@ const AddEdit = (props) => {
             </Grid>
           </Grid>
           <DialogActions>
-            <Button
-              autoFocus
-              variant={'outlined'}
-              type="submit"
-              isLoading={postDataLoading}
-              color="primary"
-            >
-              Submit
-            </Button>
-            <Button
-              variant={'outlined'}
-              color="error"
-              onClick={() => refrence.current.changeStatus()}
-            >
+            <Button variant="text" color="inherit" onClick={() => refrence.current.changeStatus()}>
               Cancel
+            </Button>
+            <Button type="submit" isLoading={postDataLoading} color="primary">
+              Save
             </Button>
           </DialogActions>
         </Form>

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import CustomGrid from 'components/grid_data';
 import { Add } from '@mui/icons-material';
-import { Box, Grid, Stack, Typography } from '@mui/material';
+import { Box, Typography } from '@mui/material';
 import columns from './columns';
 import HttpService from 'components/httpService';
 import AddEdit from './add_edit';
-import CustomDrawer from 'components/drawer';
+import FilterDrawer from 'components/filter_drawer';
+import PageHeader from 'components/page_header';
 import { Form, Formik } from 'formik';
 import api from 'components/httpService/api';
 import { Alert, Danger } from 'pages/components/alert';
@@ -18,6 +19,7 @@ import Select from 'components/formik/select';
 import FormObserver from 'components/formik/observer';
 
 const pageName = 'Hosts';
+const EMPTY_FILTERS = { enable: -1 };
 
 const Hosts = () => {
   const createRef = useRef();
@@ -147,8 +149,8 @@ const Hosts = () => {
     if (!testResult) return 'Connection Test';
 
     return testResult.success
-      ? `✅ Connection Successful - ${testResult.host_name}`
-      : `❌ Connection Failed - ${testResult.host_name}`;
+      ? `Connection Successful - ${testResult.host_name}`
+      : `Connection Failed - ${testResult.host_name}`;
   };
 
   const getTestResultContent = () => {
@@ -169,46 +171,21 @@ const Hosts = () => {
 
   return (
     <>
-      <Formik
-        initialValues={{
-          enable: -1,
-          host_id: ''
-        }}
-        onSubmit={(values) => {
-          gridRef.current.filters(values);
-          filterRef.current.onChange();
-        }}
-      >
-        <CustomDrawer ref={filterRef}>
-          <Form>
-            <Stack spacing={1}>
-              <SelectBadge name="enable" options={GLOBAL.allEnableStatus} label={'Status'} />
-              <Grid container spacing={1}>
-                <Grid item xs={9}>
-                  <Button fullWidth type={'submit'}>
-                    Search
-                  </Button>
-                </Grid>
-                <Grid item xs={3}>
-                  <Button color="error" type={'reset'}>
-                    reset
-                  </Button>
-                </Grid>
-              </Grid>
-            </Stack>
-          </Form>
-        </CustomDrawer>
-      </Formik>
+      <FilterDrawer ref={filterRef} gridRef={gridRef} initialValues={EMPTY_FILTERS}>
+        <SelectBadge name="enable" options={GLOBAL.allEnableStatus} label="Status" />
+      </FilterDrawer>
 
       <Alert
         refrence={copyRef}
         onSubmit={handleCopy}
-        onDeleteLoading={isLoadingCopy}
-        title={`Are you sure to copy this inbound config?`}
+        isLoadingSubmit={isLoadingCopy}
+        title={`Make a copy of ${item?.name}?`}
       />
 
       <Alert
         refrence={testResultRef}
+        heading="Connection test"
+        hideCancel
         onSubmit={() => testResultRef.current.close()}
         onSubmitLabel="Close"
       >
@@ -234,7 +211,7 @@ const Hosts = () => {
         refrence={deleteRef}
         onDelete={handleDelete}
         onDeleteLoading={isLoadingDelete}
-        title={`Are you sure want Delete "${item?.name}" ?`}
+        title={`Delete "${item?.name}"? This can't be undone.`}
       />
       <AddEdit
         pageName={pageName}
@@ -245,19 +222,17 @@ const Hosts = () => {
       />
       <>
         <Box>
-          <Typography variant="h4" gutterBottom>
-            {pageName}
-          </Typography>
-          <Button
-            sx={{ mb: 1 }}
-            onClick={() => {
-              createRef.current.changeStatus();
-              setItem('');
-            }}
-            icon={<Add />}
-          >
-            Create
-          </Button>
+          <PageHeader title={pageName}>
+            <Button
+              onClick={() => {
+                createRef.current.changeStatus();
+                setItem('');
+              }}
+              icon={<Add />}
+            >
+              New host
+            </Button>
+          </PageHeader>
         </Box>
         <CustomGrid
           name="hosts"
@@ -268,12 +243,13 @@ const Hosts = () => {
             <Formik initialValues={{ zone_id: '0' }}>
               {() => (
                 <Form>
-                  <FormObserver onChange={(values) => gridRef.current.filters(values)} />
+                  <FormObserver onChange={(values) => gridRef.current.mergeFilters(values)} />
                   <Select
                     size="small"
                     options={[{ id: '0', name: 'All' }, ...hostZones]}
                     isLoading={isLoadingZones}
-                    name={'zone_id'}
+                    name="zone_id"
+                    label="Zone"
                   />
                 </Form>
               )}

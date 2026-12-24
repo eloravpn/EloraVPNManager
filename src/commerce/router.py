@@ -754,8 +754,8 @@ def get_payments(
         method=method,
         verify=verify,
         payment_account_id=payment_account_id,
-        start_date=start_date,
-        end_date=end_date,
+        start_date=naive_utc(start_date),
+        end_date=naive_utc(end_date),
         user_id=user_id,
         q=q,
     )

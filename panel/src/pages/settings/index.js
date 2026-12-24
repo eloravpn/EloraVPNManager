@@ -118,12 +118,8 @@ const Settings = () => {
         <span>
           {' '}
           {/* Wrapper needed for disabled button tooltip */}
-          <Button
-            onClick={handleRestart}
-            className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600"
-            disabled={countdown > 0}
-          >
-            {countdown > 0 ? `Restarting (${countdown}s)` : 'Restart Server'}
+          <Button onClick={handleRestart} variant="outlined" disabled={countdown > 0}>
+            {countdown > 0 ? `Restarting (${countdown}s)` : 'Restart server'}
           </Button>
         </span>
       </Tooltip>

@@ -1,13 +1,16 @@
 import { Fragment, memo, useEffect, useRef, useState } from 'react';
 import CustomGrid from 'components/grid_data';
 import { Box } from '@mui/system';
-import { Chip, Divider, Stack, Typography } from '@mui/material';
-import columns from './columns';
+import { Chip, Divider, Stack } from '@mui/material';
+import columns, { isConfirmed } from './columns';
 import HttpService from 'components/httpService';
+import { Alert, Danger } from '../components/alert';
 import { ReversePayment } from '../components/correction';
 import NewOrder from 'pages/orders/add_edit';
 import AddEdit from './add_edit';
 import CustomDrawer from 'components/drawer';
+import { FilterButtons } from 'components/filter_drawer';
+import PageHeader from 'components/page_header';
 import { Form, Formik } from 'formik';
 import api from 'components/httpService/api';
 import Http from 'components/httpService/Http';
@@ -16,8 +19,7 @@ import { Add } from '@mui/icons-material';
 import Button from 'components/button';
 import UserSelect from 'pages/components/select/users';
 import { useSearchParams } from 'react-router-dom';
-import Grid from 'components/grid';
-import GLOBAL from 'components/variables';
+import GLOBAL, { enumLabel } from 'components/variables';
 import Select from 'components/formik/select';
 import Autocomplete from 'components/formik/autocomplete';
 import DatePicker from 'components/formik/date_picker';
@@ -33,9 +35,8 @@ const VERIFY_FILTER_OPTIONS = [
   { id: 'false', name: 'Unverified' }
 ];
 
-const INITIAL_FILTERS = {
+const EMPTY_FILTERS = {
   method: null,
-  status: null,
   verify: '',
   payment_account_id: null,
   user_id: null,
@@ -43,22 +44,28 @@ const INITIAL_FILTERS = {
   end_date: null
 };
 
-const normalizeFilters = (values) => {
-  const params = {};
-  if (values.method) params.method = values.method;
-  if (values.status) params.status = values.status;
-  if (values.verify === 'true') params.verify = true;
-  if (values.verify === 'false') params.verify = false;
-  if (values.payment_account_id) params.payment_account_id = values.payment_account_id;
-  if (values.user_id) params.user_id = values.user_id;
-  if (values.start_date && dayjs(values.start_date).isValid()) {
-    params.start_date = dayjs(values.start_date).startOf('day').toISOString();
-  }
-  if (values.end_date && dayjs(values.end_date).isValid()) {
-    params.end_date = dayjs(values.end_date).endOf('day').toISOString();
-  }
-  return params;
-};
+const edgeOfDay = (value, edge) =>
+  value && dayjs(value).isValid() ? dayjs(value)[edge]('day').toISOString() : null;
+
+// null drops the param; every key is here, so a cleared field leaves the grid too
+export const toParams = (values) => ({
+  method: values.method || null,
+  verify: values.verify || null,
+  payment_account_id: values.payment_account_id || null,
+  user_id: values.user_id || null,
+  start_date: edgeOfDay(values.start_date, 'startOf'),
+  end_date: edgeOfDay(values.end_date, 'endOf')
+});
+
+const describeFilters = (values) =>
+  [
+    values.method && `Method: ${enumLabel(values.method)}`,
+    values.verify && (values.verify === 'true' ? 'Verified' : 'Unverified'),
+    values.payment_account_id && `Bank account #${values.payment_account_id}`,
+    values.user_id && `Customer #${values.user_id}`,
+    values.start_date && `From ${dayjs(values.start_date).format('YYYY-MM-DD')}`,
+    values.end_date && `To ${dayjs(values.end_date).format('YYYY-MM-DD')}`
+  ].filter(Boolean);
 
 const Payments = () => {
   const createRef = useRef();
@@ -66,11 +73,19 @@ const Payments = () => {
   const filterRef = useRef();
   const reverseRef = useRef();
   const orderRef = useRef();
+  const verifyRef = useRef();
+  const unverifyRef = useRef();
 
   let [searchParams] = useSearchParams();
 
   const [item, setItem] = useState({});
-  const [activeFilters, setActiveFilters] = useState({});
+  // the customer of the link stays in the filter
+  const [filters, setFilters] = useState({
+    ...EMPTY_FILTERS,
+    user_id: Number(searchParams.get('userId')) || null
+  });
+  const [verifyTarget, setVerifyTarget] = useState(null);
+  const [isSavingVerify, setIsSavingVerify] = useState(false);
   const {
     paymentAccounts,
     isLoading: isLoadingPaymentAccounts,
@@ -87,17 +102,31 @@ const Payments = () => {
     setItem({ ...row, data_limit: convertByteToInt(row.data_limit) });
   };
 
-  const handleToggleVerify = ({ row }) => {
+  const askVerify = (row, ref) => {
+    setVerifyTarget(row);
+    ref.current.open();
+  };
+
+  const saveVerify = (verify, ref) => {
+    setIsSavingVerify(true);
     HttpService()
-      .patch(`${api.payments}/${row.id}/verify`, { verify: !row.verify })
+      .patch(`${api.payments}/${verifyTarget.id}/verify`, { verify })
       .then((res) => {
         Http.success(res);
         gridRef.current.editRow(res.data);
+        ref.current.close();
       })
-      .catch((err) => {
-        Http.error(err);
-      });
+      .catch((err) => Http.error(err))
+      .finally(() => setIsSavingVerify(false));
   };
+
+  const applyFilters = (values) => {
+    setFilters(values);
+    gridRef.current.mergeFilters(toParams(values));
+  };
+
+  // Not the form's onReset: enableReinitialize resets the form too, right after a filter is applied.
+  const clearFilters = () => applyFilters(EMPTY_FILTERS);
 
   const refresh = () => gridRef.current.refresh();
 
@@ -106,77 +135,70 @@ const Payments = () => {
     setItem({});
   };
 
+  const activeFilters = describeFilters(filters);
+
   return (
     <>
       <Formik
-        initialValues={INITIAL_FILTERS}
+        initialValues={filters}
+        enableReinitialize
         onSubmit={(values) => {
-          const normalized = normalizeFilters(values);
-          setActiveFilters(normalized);
-          gridRef.current.filters(normalized);
+          applyFilters(values);
           filterRef.current.onChange();
         }}
       >
-        {({ resetForm }) => (
-          <CustomDrawer ref={filterRef}>
-            <Form>
-              <Stack spacing={1.5} paddingLeft={1} mb={2}>
-                <Select name="method" label="Method" options={GLOBAL.methods} />
-                <Select name="verify" label="Verification" options={VERIFY_FILTER_OPTIONS} />
-                <Autocomplete
-                  name="payment_account_id"
-                  label="Payment Account"
-                  options={paymentAccounts}
-                  isLoading={isLoadingPaymentAccounts}
-                  getOptionLabel={(option) => formatPaymentAccountLabel(option)}
-                  renderOption={(optionProps, option) => (
-                    <Fragment key={option.id}>
-                      <li {...optionProps}>
-                        <Box>{formatPaymentAccountLabel(option)}</Box>
-                      </li>
-                      <Divider />
-                    </Fragment>
-                  )}
-                />
-                <UserSelect name="user_id" label="Users" />
-                <DatePicker name="start_date" label="Paid From" />
-                <DatePicker name="end_date" label="Paid To" />
-              </Stack>
-              <Grid container spacing={1}>
-                <Grid item xs={8}>
-                  <Button fullWidth type="submit">
-                    Search
-                  </Button>
-                </Grid>
-                <Grid item xs={4}>
-                  <Button
-                    fullWidth
-                    color="error"
-                    type="button"
-                    onClick={() => {
-                      resetForm();
-                      setActiveFilters({});
-                      gridRef.current.filters({});
-                      filterRef.current.onChange();
-                    }}
-                  >
-                    Reset
-                  </Button>
-                </Grid>
-              </Grid>
-            </Form>
-          </CustomDrawer>
-        )}
+        <CustomDrawer ref={filterRef}>
+          <Form>
+            <Stack spacing={2} mb={2}>
+              <Select name="method" label="Method" options={GLOBAL.methods} />
+              <Select name="verify" label="Verification" options={VERIFY_FILTER_OPTIONS} />
+              <Autocomplete
+                name="payment_account_id"
+                label="Bank account"
+                options={paymentAccounts}
+                isLoading={isLoadingPaymentAccounts}
+                getOptionLabel={(option) => formatPaymentAccountLabel(option)}
+                renderOption={(optionProps, option) => (
+                  <Fragment key={option.id}>
+                    <li {...optionProps}>
+                      <Box>{formatPaymentAccountLabel(option)}</Box>
+                    </li>
+                    <Divider />
+                  </Fragment>
+                )}
+              />
+              <UserSelect name="user_id" label="Customer" />
+              <DatePicker name="start_date" label="Paid from" />
+              <DatePicker name="end_date" label="Paid to" />
+            </Stack>
+            <FilterButtons onClear={clearFilters} />
+          </Form>
+        </CustomDrawer>
       </Formik>
+      <Alert
+        refrence={verifyRef}
+        heading={`Verify payment #${verifyTarget?.id}`}
+        title="This records your name as the one who checked that the money arrived. The status and the customer's balance do not change."
+        onSubmit={() => saveVerify(true, verifyRef)}
+        onSubmitLabel="Mark verified"
+        isLoadingSubmit={isSavingVerify}
+      />
+      <Danger
+        refrence={unverifyRef}
+        title={`Remove the verification of payment #${verifyTarget?.id}? The name and time saved with it are deleted. The status and the customer's balance do not change.`}
+        onDelete={() => saveVerify(false, unverifyRef)}
+        onDeleteLabel="Remove verification"
+        onDeleteLoading={isSavingVerify}
+      />
       <ReversePayment ref={reverseRef} onDone={editRow} />
 
       <AddEdit pageName={pageName} refrence={createRef} initial={item} onDone={refresh} />
       <NewOrder refrence={orderRef} onDone={refresh} withPayment />
       <>
-        <Typography variant="h4" gutterBottom>
-          {pageName}
-        </Typography>
-        <Box display="flex" alignItems="center" flexWrap="wrap" gap={1} mb={1}>
+        <PageHeader title={pageName}>
+          <Button variant="outlined" onClick={() => orderRef.current.changeStatus()} icon={<Add />}>
+            New order with payment
+          </Button>
           <Button
             onClick={() => {
               createRef.current.changeStatus();
@@ -186,58 +208,7 @@ const Payments = () => {
           >
             New payment
           </Button>
-          <Button onClick={() => orderRef.current.changeStatus()} icon={<Add />}>
-            New order with payment
-          </Button>
-          {Object.keys(activeFilters).length > 0 && (
-            <>
-              {activeFilters.method && (
-                <Chip size="small" label={`Method: ${activeFilters.method}`} color="primary" />
-              )}
-              {activeFilters.verify !== undefined && (
-                <Chip
-                  size="small"
-                  label={`Verification: ${activeFilters.verify ? 'Verified' : 'Unverified'}`}
-                  color="primary"
-                />
-              )}
-              {activeFilters.payment_account_id && (
-                <Chip
-                  size="small"
-                  label={`Account #${activeFilters.payment_account_id}`}
-                  color="primary"
-                />
-              )}
-              {activeFilters.user_id && (
-                <Chip size="small" label={`User #${activeFilters.user_id}`} color="primary" />
-              )}
-              {activeFilters.start_date && (
-                <Chip
-                  size="small"
-                  label={`From: ${activeFilters.start_date.slice(0, 10)}`}
-                  color="primary"
-                />
-              )}
-              {activeFilters.end_date && (
-                <Chip
-                  size="small"
-                  label={`To: ${activeFilters.end_date.slice(0, 10)}`}
-                  color="primary"
-                />
-              )}
-              <Chip
-                size="small"
-                variant="outlined"
-                color="error"
-                label="Clear filters"
-                onClick={() => {
-                  setActiveFilters({});
-                  gridRef.current.filters({});
-                }}
-              />
-            </>
-          )}
-        </Box>
+        </PageHeader>
 
         <CustomGrid
           tabsName="status"
@@ -247,20 +218,44 @@ const Payments = () => {
           refrence={gridRef}
           columns={columns}
           propsFilter={{
-            user_id: searchParams.get('userId')
+            user_id: searchParams.get('userId'),
+            status: searchParams.get('status')
           }}
+          searchChildren={
+            activeFilters.length > 0 && (
+              <Box display="flex" flexWrap="wrap" alignItems="center" gap={0.5}>
+                {activeFilters.map((label) => (
+                  <Chip key={label} size="small" label={label} />
+                ))}
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label="Clear filters"
+                  onClick={clearFilters}
+                />
+              </Box>
+            )
+          }
           moreActions={[
             {
-              onClick: handleToggleVerify,
+              onClick: ({ row }) => askVerify(row, verifyRef),
+              hidden: ({ row }) => row.verify && !!row.verified_by,
               icon: 'verified',
-              color: 'success',
-              name: 'Toggle Verify'
+              color: 'primary',
+              name: 'Mark verified'
             },
             {
               onClick: handleEdit,
               icon: 'edit',
               color: 'primary',
               name: 'Edit'
+            },
+            {
+              onClick: ({ row }) => askVerify(row, unverifyRef),
+              hidden: ({ row }) => !isConfirmed(row),
+              icon: 'remove_done',
+              color: 'red',
+              name: 'Remove verification'
             },
             {
               onClick: ({ row }) => reverseRef.current.open(row.id),

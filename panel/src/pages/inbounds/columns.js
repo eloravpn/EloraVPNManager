@@ -33,7 +33,7 @@ const columns = [
     width: 85
   },
   {
-    headerName: 'Enable',
+    headerName: 'Enabled',
     field: 'enable',
     renderCell: 'status',
     width: 85

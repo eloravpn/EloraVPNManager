@@ -339,15 +339,15 @@ const AddEdit = ({ refrence, initial, onDone, withPayment = false }) => {
               )}
             </Grid>
             <DialogActions>
-              <Button variant="outlined" type="submit" isLoading={isSaving} disabled={isSaving}>
-                {isEdit ? 'Save' : 'Create order'}
-              </Button>
               <Button
-                variant="outlined"
-                color="error"
+                variant="text"
+                color="inherit"
                 onClick={() => refrence.current.changeStatus()}
               >
-                Close
+                Cancel
+              </Button>
+              <Button type="submit" isLoading={isSaving} disabled={isSaving}>
+                {isEdit ? 'Save' : 'Create order'}
               </Button>
             </DialogActions>
           </Form>

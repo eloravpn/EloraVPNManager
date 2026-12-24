@@ -1,4 +1,4 @@
-import { Divider, Drawer, List, ListItem, ListItemText } from '@mui/material';
+import { Divider, Drawer, IconButton, List, ListItem, ListItemText } from '@mui/material';
 import { forwardRef, useImperativeHandle, useState } from 'react';
 import CloseIcon from '@mui/icons-material/Close';
 import { Box } from '@mui/system';
@@ -28,11 +28,13 @@ const CustomDrawer = forwardRef(({ children }, ref) => {
             }}
           >
             <ListItemText primary="Filters" />
-            <CloseIcon onClick={handleChangeStatus} />
+            <IconButton aria-label="Close filters" edge="end" onClick={handleChangeStatus}>
+              <CloseIcon />
+            </IconButton>
           </ListItem>
         </List>
         <Divider />
-        <Box mx={1} mt={3}>
+        <Box mx={2} my={2}>
           {children}
         </Box>
       </Box>

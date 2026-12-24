@@ -33,13 +33,16 @@ const theme = createTheme({
     ].join(','),
     fontSize: 20,
     fontWeight: 500,
-    h4: {
-      fontWeight: 700
-    },
-    body1: {
-      fontWeight: 500,
-      color: tokens.inkMuted
-    }
+    // Whole sizes; the root is 10px, see index.css.
+    h4: { fontSize: '2.4rem', lineHeight: 1.3, fontWeight: 600 },
+    h5: { fontSize: '2rem', lineHeight: 1.3, fontWeight: 600 },
+    h6: { fontSize: '1.6rem', lineHeight: 1.4, fontWeight: 600 },
+    subtitle2: { fontSize: '1.3rem', fontWeight: 500 },
+    body1: { fontSize: '1.4rem' },
+    body2: { fontSize: '1.3rem' },
+    caption: { fontSize: '1.2rem', lineHeight: 1.5 },
+    overline: { fontSize: '1.3rem', fontWeight: 600, textTransform: 'none', letterSpacing: 0 },
+    button: { fontSize: '1.4rem', fontWeight: 600, textTransform: 'none', letterSpacing: 0 }
   },
   palette: {
     mode: 'light',
@@ -50,7 +53,9 @@ const theme = createTheme({
     success: { main: tokens.success },
     // #f7474a was 3.2:1 on white, too light for error text and helper messages.
     error: { main: tokens.error },
-    danger: { main: '#f5ae16E6' },
+    warning: { main: tokens.warning },
+    info: { main: tokens.info },
+    danger: { main: tokens.attention },
     text: { primary: tokens.ink, secondary: tokens.inkMuted },
     background: { default: tokens.canvas, paper: tokens.surface },
     divider: tokens.border
@@ -63,7 +68,8 @@ const theme = createTheme({
           style: {
             borderRadius: 6,
             padding: '0px 6px',
-            height: '24px'
+            height: '24px',
+            fontSize: '1.2rem'
           }
         },
         {
@@ -77,21 +83,28 @@ const theme = createTheme({
           props: { variant: 'chip', color: 'success' },
           style: {
             background: 'rgba(34, 197, 94, 0.16)',
-            color: 'rgb(17, 141, 87)'
+            color: tokens.success
           }
         },
         {
           props: { variant: 'chip', color: 'secondary' },
           style: {
             background: 'rgba(145, 158, 171, 0.16)',
-            color: 'rgb(99, 115, 129)'
+            color: '#4F5D69'
           }
         },
         {
-          props: { variant: 'chip', color: 'danger' },
+          props: { variant: 'chip', color: 'primary' },
+          style: {
+            background: tokens.primaryTint,
+            color: tokens.primaryDark
+          }
+        },
+        {
+          props: { variant: 'chip', color: 'warning' },
           style: {
             background: 'rgba(255, 171, 0, 0.16)',
-            color: 'rgb(183, 110, 0)'
+            color: '#7A4A00'
           }
         },
         {

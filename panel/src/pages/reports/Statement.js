@@ -13,10 +13,10 @@ import {
   Typography
 } from '@mui/material';
 import Button from 'components/button';
-import { parseServerTime } from 'pages/discounts/discountFormat';
 import { useState } from 'react';
+import { enumLabel } from 'components/variables';
 import { useParams } from 'react-router-dom';
-import { getDayPersian, separateNum } from 'utils';
+import { getDayPersian, parseServerTime, separateNum } from 'utils';
 import PeriodView from './PeriodView';
 import { downloadCsv } from './periodUtils';
 
@@ -24,7 +24,8 @@ const PAGE = 50;
 const ALL_TIME = { start_date: null, end_date: null };
 const HEADERS = ['Date', 'Type', 'Reason', 'Plus', 'Minus', 'Balance', 'By'];
 const money = (value) => separateNum(value, ',', '');
-const localTime = (row) => parseServerTime(row.created_at)?.format('YYYY-MM-DD HH:mm') ?? '';
+const localTime = (row) =>
+  parseServerTime(row.created_at)?.tz('Asia/Tehran').format('YYYY-MM-DD HH:mm') ?? '';
 
 export const statementCsv = ({ opening, rows, closing }) => [
   HEADERS,
@@ -88,7 +89,7 @@ const Rows = ({ statement }) => {
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>
                     {getDayPersian(localTime(row))}
                   </TableCell>
-                  <TableCell>{row.type}</TableCell>
+                  <TableCell>{enumLabel(row.type)}</TableCell>
                   <TableCell dir="auto" sx={{ minWidth: 200 }}>
                     {row.reason}
                   </TableCell>
@@ -125,7 +126,7 @@ const Statement = () => {
 
   return (
     <>
-      <Typography variant="h4" gutterBottom>
+      <Typography variant="h4" component="h1" gutterBottom>
         Statement
       </Typography>
       {/* the key starts over for another customer */}

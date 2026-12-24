@@ -9,7 +9,7 @@ const columns = [
     description: 'Name, then Telegram username or chat ID',
     field: 'full_name',
     renderCell: 'user',
-    minWidth: 170,
+    minWidth: 150,
     flex: 1.6
   },
   {
@@ -71,7 +71,7 @@ const columns = [
     sortable: false
   },
   {
-    headerName: 'Enable',
+    headerName: 'Enabled',
     field: 'enable',
     renderCell: 'status',
     width: 72,
@@ -84,7 +84,7 @@ const columns = [
     headerName: 'Joined',
     field: 'created_at',
     renderCell: 'date',
-    width: 128,
+    width: 145,
     sortable: false
   }
 ];

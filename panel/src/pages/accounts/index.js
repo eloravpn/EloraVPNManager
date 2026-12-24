@@ -1,12 +1,12 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import CustomGrid from 'components/grid_data';
 import { Box } from '@mui/system';
-import { Stack, Typography } from '@mui/material';
+import { Typography } from '@mui/material';
 import columns from './columns';
 import HttpService from 'components/httpService';
 import AddEdit from './add_edit';
-import CustomDrawer from 'components/drawer';
-import { Form, Formik } from 'formik';
+import FilterDrawer from 'components/filter_drawer';
+import PageHeader from 'components/page_header';
 import api from 'components/httpService/api';
 import { Alert, Danger } from '../components/alert';
 import Http from 'components/httpService/Http';
@@ -19,7 +19,6 @@ import UsageAccount from './usages';
 import UserSelect from 'pages/components/select/users';
 import { useSearchParams } from 'react-router-dom';
 import SelectBadge from 'components/formik/badge';
-import Grid from 'components/grid';
 import GLOBAL from 'components/variables';
 import Notification from 'components/toast';
 
@@ -39,6 +38,7 @@ const Accounts = () => {
   const [isLoadingCopy, setIsLoadingCopy] = useState(false);
   const [report, setReport] = useState({ active: 0, total: 0 });
   let [searchParams] = useSearchParams();
+  const initialFilters = { user_id: Number(searchParams.get('userId')) || null, enable: null };
 
   const getReport = useCallback(async () => {
     try {
@@ -123,37 +123,10 @@ const Accounts = () => {
 
   return (
     <>
-      <Formik
-        initialValues={{
-          user_id: searchParams.get('userId') || null,
-          enable: null
-        }}
-        onSubmit={(values) => {
-          gridRef.current.filters(values);
-          filterRef.current.onChange();
-        }}
-      >
-        <CustomDrawer ref={filterRef}>
-          <Form>
-            <Stack spacing={1} paddingLeft={1}>
-              <UserSelect name="user_id" label={'Users'} />
-              <SelectBadge name="enable" options={GLOBAL.enableStatus} label={'Status'} />
-            </Stack>
-            <Grid container spacing={1}>
-              <Grid item xs={9}>
-                <Button fullWidth type={'submit'}>
-                  Search
-                </Button>
-              </Grid>
-              <Grid item xs={3}>
-                <Button variant="text" color="inherit" type={'reset'}>
-                  Clear
-                </Button>
-              </Grid>
-            </Grid>
-          </Form>
-        </CustomDrawer>
-      </Formik>
+      <FilterDrawer ref={filterRef} gridRef={gridRef} initialValues={initialFilters}>
+        <UserSelect name="user_id" label="Customer" />
+        <SelectBadge name="enable" options={GLOBAL.enableStatus} label="Status" />
+      </FilterDrawer>
       <Danger
         refrence={deleteRef}
         onDelete={handleDelete}
@@ -163,7 +136,7 @@ const Accounts = () => {
       <Alert
         refrence={resetRef}
         onSubmit={handleReset}
-        onDeleteLoading={isLoadingCopy}
+        isLoadingSubmit={isLoadingCopy}
         title={`Reset traffic for "${item?.full_name ?? 'No Name'}"? Used traffic goes back to 0.`}
       />
       <AddEdit
@@ -176,10 +149,7 @@ const Accounts = () => {
       <UsageAccount pageName={pageName} refrence={usageRef} initial={item} />
       <>
         <Box>
-          <Box display={'flex'} justifyContent={'space-between'} alignItems={'center'} mb={1}>
-            <Typography variant="h4" gutterBottom>
-              {pageName}
-            </Typography>
+          <PageHeader title={pageName}>
             <Button
               onClick={() => {
                 createRef.current.changeStatus();
@@ -187,17 +157,20 @@ const Accounts = () => {
               }}
               icon={<Add />}
             >
-              Create
+              New account
             </Button>
-          </Box>
-          <Box display={'flex'}>
+          </PageHeader>
+          <Box display="flex" flexWrap="wrap" alignItems="center" mb={1}>
             <Chip variant="chip" color="success" label={`Active: ${report.active}`} />
             <Chip
               variant="chip"
-              color="error"
+              color="secondary"
               label={`Disabled: ${report.total - report.active}`}
             />
             <Chip variant="chip" color="info" label={`Total: ${report.total}`} />
+            <Typography variant="caption" color="text.secondary">
+              Test accounts are not counted
+            </Typography>
           </Box>
         </Box>
 

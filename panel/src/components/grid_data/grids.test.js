@@ -1,0 +1,93 @@
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import HttpService from 'components/httpService';
+import { createRef } from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { menuItems } from './cells';
+import Desktop from './GridDesktop';
+import Phone from './GridMobileV3';
+
+jest.mock('components/httpService', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('components/httpService/Http', () => ({
+  __esModule: true,
+  default: { error: jest.fn() }
+}));
+
+beforeAll(() => {
+  window.IntersectionObserver = class {
+    observe() {}
+    disconnect() {}
+  };
+});
+
+const tabs = [
+  { id: null, name: 'All' },
+  { id: 'PENDING', name: 'Pending' }
+];
+
+describe.each([
+  ['desktop', Desktop],
+  ['phone', Phone]
+])('%s list', (_, Grid) => {
+  const setup = (get) => {
+    HttpService.mockReturnValue({ get });
+    const ref = createRef();
+    render(
+      <MemoryRouter>
+        <Grid
+          ref={ref}
+          url="payments"
+          name="payments"
+          columns={[{ field: 'note', headerName: 'Note' }]}
+          paginateServ
+          propsFilter={{ user_id: '7' }}
+          defaultSort={{ value: 'created', ASC: false }}
+          tabsName="status"
+          tabs={tabs}
+        />
+      </MemoryRouter>
+    );
+    return ref;
+  };
+
+  test('a failed load says so, and Retry loads the rows', async () => {
+    const get = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValue({ data: { payments: [], total: 0 } });
+    setup(get);
+    expect(await screen.findByText('This list could not be loaded.')).toBeInTheDocument();
+    expect(screen.queryByText('Nothing to show')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() =>
+      expect(screen.queryByText('This list could not be loaded.')).not.toBeInTheDocument()
+    );
+  });
+
+  test('a drawer filter keeps the open tab and the customer of the link', async () => {
+    const get = jest.fn().mockResolvedValue({ data: { payments: [], total: 0 } });
+    const ref = setup(get);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Pending' }));
+    act(() => ref.current.mergeFilters({ method: 'ONLINE' }));
+    await waitFor(() =>
+      expect(get.mock.calls[get.mock.calls.length - 1][1].params).toMatchObject({
+        status: 'PENDING',
+        method: 'ONLINE',
+        user_id: '7'
+      })
+    );
+  });
+});
+
+test('the menu hides what a row cannot do and keeps destructive actions last', () => {
+  const actions = [
+    { name: 'Delete', color: 'red' },
+    { name: 'Edit' },
+    { name: 'Refund', color: 'red', hidden: ({ row }) => !row.paid }
+  ];
+  expect(menuItems(actions, { row: { paid: false } }).map((i) => i.name)).toEqual([
+    'Edit',
+    'Delete'
+  ]);
+});

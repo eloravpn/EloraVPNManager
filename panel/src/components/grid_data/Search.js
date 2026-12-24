@@ -20,6 +20,7 @@ import {
 } from '@mui/icons-material';
 import debouce from 'lodash.debounce';
 import Tabs from 'components/tabs';
+import Tooltip from 'components/tooltip';
 
 const sorts = [
   { id: 'expire', name: 'Expire' },
@@ -84,57 +85,61 @@ const Search = (props) => {
           </>
         </Grid>
       )}
-      <Grid item xs={12} display={'flex'} justifyContent={'space-between'} alignItems={'center'}>
-        <Box display={'flex'} alignItems="center" flexWrap={'wrap'} gap={1} my={1}>
-          <FormControl variant="outlined">
-            <OutlinedInput
-              type="text"
-              name="q"
-              size="small"
-              fullWidth={false}
-              color="primary"
-              placeholder="Search..."
-              onChange={(e) => debouncedResults('q', e)}
-              id="search"
-              startAdornment={
-                <InputAdornment position="start">
-                  <SearchRounded />
-                </InputAdornment>
-              }
-            />
-          </FormControl>
-          <FormControl>
-            <InputLabel id="sort">Sort</InputLabel>
-            <Select
-              labelId="sort"
-              id="sort"
-              label="Sort"
-              size="small"
-              value={search.sort}
-              onChange={(e) => debouncedResults('sort', e)}
-            >
-              {sortItem.map(({ id, name }, idx) => (
-                <MenuItem key={idx} value={id}>
-                  {name}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-
-          <IconButton onClick={handleSort}>
-            {search.ASC ? <ArrowUpward color="primary" /> : <ArrowDownward color="primary" />}
-          </IconButton>
-          {!!searchChildren && <Divider orientation="vertical" flexItem />}
-          {searchChildren}
-        </Box>
-        <Box display={'flex'} justifyContent={'flex-end'} alignItems={'center'}>
-          <IconButton onClick={refresh}>
-            <Refresh />
-          </IconButton>
-          {showFilter && (
-            <IconButton onClick={showFilter}>
-              <FilterList />
+      <Grid item xs={12} display="flex" flexWrap="wrap" alignItems="center" gap={1} my={1}>
+        <OutlinedInput
+          type="search"
+          name="q"
+          size="small"
+          placeholder="Search"
+          inputProps={{ 'aria-label': 'Search' }}
+          onChange={(e) => debouncedResults('q', e)}
+          startAdornment={
+            <InputAdornment position="start">
+              <SearchRounded />
+            </InputAdornment>
+          }
+          // on a phone it shares the first row with refresh and filter
+          sx={{ flex: { xs: '1 1 160px', sm: '0 1 260px' }, ml: { md: 1.5 } }}
+        />
+        {sortItem.length > 0 && (
+          <Box display="flex" alignItems="center" sx={{ order: { xs: 2, sm: 0 } }}>
+            <FormControl>
+              <InputLabel id="sort-label">Sort</InputLabel>
+              <Select
+                labelId="sort-label"
+                id="sort"
+                label="Sort"
+                size="small"
+                value={search.sort}
+                onChange={(e) => debouncedResults('sort', e)}
+              >
+                {sortItem.map(({ id, name }) => (
+                  <MenuItem key={id} value={id}>
+                    {name}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <Tooltip title={search.ASC ? 'Lowest or oldest first' : 'Highest or newest first'}>
+              <IconButton onClick={handleSort} aria-label="Reverse the sort order">
+                {search.ASC ? <ArrowUpward /> : <ArrowDownward />}
+              </IconButton>
+            </Tooltip>
+          </Box>
+        )}
+        {searchChildren && <Box sx={{ order: { xs: 3, sm: 0 } }}>{searchChildren}</Box>}
+        <Box display="flex" sx={{ order: 1, ml: 'auto', mr: { md: 1 } }}>
+          <Tooltip title="Refresh">
+            <IconButton onClick={refresh} aria-label="Refresh">
+              <Refresh />
             </IconButton>
+          </Tooltip>
+          {showFilter && (
+            <Tooltip title="Filters">
+              <IconButton onClick={showFilter} aria-label="Filters">
+                <FilterList />
+              </IconButton>
+            </Tooltip>
           )}
         </Box>
       </Grid>

@@ -19,7 +19,6 @@ import Http from 'components/httpService/Http';
 import api from 'components/httpService/api';
 import { getOffer, getOfferResults } from 'services/discountService';
 import { getDayPersian, separateNum } from 'utils';
-import { parseServerTime } from '../discountFormat';
 
 const PAGE = 20;
 const money = (n) => separateNum(n, ',', '');
@@ -65,10 +64,14 @@ const DiscountResults = () => {
 
   return (
     <>
-      <Typography variant="h4" gutterBottom>
+      <Typography variant="h4" component="h1" gutterBottom>
         {offer?.name}
       </Typography>
-      <Button onClick={() => navigate('/discounts')} sx={{ mb: 1, display: 'flex', mr: 'auto' }}>
+      <Button
+        variant="outlined"
+        onClick={() => navigate('/discounts')}
+        sx={{ mb: 1, display: 'flex', mr: 'auto' }}
+      >
         Back to discount codes
       </Button>
       <Grid container spacing={2} sx={{ mb: 2 }}>
@@ -98,9 +101,7 @@ const DiscountResults = () => {
             <TableBody>
               {uses.uses.map((u) => (
                 <TableRow key={u.id}>
-                  <TableCell>
-                    {getDayPersian(parseServerTime(u.created_at)?.format('YYYY-MM-DD HH:mm'))}
-                  </TableCell>
+                  <TableCell>{getDayPersian(u.created_at)}</TableCell>
                   <TableCell>{u.customer || '—'}</TableCell>
                   <TableCell>{u.order_id ? `#${u.order_id}` : '—'}</TableCell>
                   <TableCell>{u.service || '—'}</TableCell>

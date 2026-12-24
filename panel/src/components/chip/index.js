@@ -8,6 +8,7 @@ const Chip = ({
   color = 'primary',
   disabled = false,
   isLoading = false,
+  sx,
   ...props
 }) => {
   const config = {
@@ -18,7 +19,7 @@ const Chip = ({
   return (
     <MuiChip
       {...config}
-      sx={{ mx: 0.5, my: 0.75 }}
+      sx={{ mx: 0.5, my: 0.75, ...sx }}
       label={label}
       color={color}
       variant={variant}

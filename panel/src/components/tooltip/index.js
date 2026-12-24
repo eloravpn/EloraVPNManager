@@ -19,10 +19,14 @@ const WrappedMyComponent = forwardRef(function WrappedMyComponent(props, ref) {
   return <MyComponent {...props} innerRef={ref} />;
 });
 
-const Tooltip = ({ title, children }) => {
+const Tooltip = ({ title, children, fullWidth }) => {
   return (
     <TooltipMD title={<Typography color="inherit">{title}</Typography>}>
-      <WrappedMyComponent>{children}</WrappedMyComponent>
+      <WrappedMyComponent
+        style={{ minWidth: 0, maxWidth: '100%', width: fullWidth ? '100%' : undefined }}
+      >
+        {children}
+      </WrappedMyComponent>
     </TooltipMD>
   );
 };

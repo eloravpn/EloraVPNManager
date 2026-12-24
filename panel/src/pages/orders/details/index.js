@@ -2,7 +2,6 @@ import {
   Alert,
   Box,
   Card,
-  Chip,
   Grid,
   Link,
   Table,
@@ -17,16 +16,15 @@ import HttpService from 'components/httpService';
 import Http from 'components/httpService/Http';
 import api from 'components/httpService/api';
 import Loading from 'components/loading';
-import GLOBAL from 'components/variables';
-import { parseServerTime } from 'pages/discounts/discountFormat';
+import Status from 'components/chip/Status';
+import { enumLabel } from 'components/variables';
 import { useEffect, useState } from 'react';
 import { Link as RouterLink, useParams } from 'react-router-dom';
 import { convertByteToInt, getDayPersian, separateNum } from 'utils';
 import { priceOf } from '../rules';
 import { orderHistory } from './history';
 
-const time = (value) =>
-  value ? getDayPersian(parseServerTime(value).format('YYYY-MM-DD HH:mm')) : '—';
+const time = (value) => (value ? getDayPersian(value) : '—');
 
 const To = ({ to, children }) => (
   <Link component={RouterLink} to={to}>
@@ -127,8 +125,8 @@ const Details = ({ details }) => {
           row.id,
           time(row.paid_at),
           separateNum(row.total),
-          row.status,
-          row.method,
+          enumLabel(row.status),
+          enumLabel(row.method),
           [row.bank_name, row.card_number].filter(Boolean).join(' '),
           row.verified_by
         ])}
@@ -140,7 +138,7 @@ const Details = ({ details }) => {
         rows={transactions.map((row) => [
           row.id,
           time(row.created_at),
-          row.type,
+          enumLabel(row.type),
           separateNum(row.amount),
           row.reason,
           row.created_by
@@ -182,8 +180,10 @@ const OrderDetails = () => {
     // one block: the page is a flex column and would squeeze the cards
     <Box>
       <Box display="flex" alignItems="center" gap={1} mb={2}>
-        <Typography variant="h4">Order #{id}</Typography>
-        {status && <Chip label={status} color={GLOBAL.statusColors[status]} />}
+        <Typography variant="h4" component="h1">
+          Order #{id}
+        </Typography>
+        {status && <Status value={status} />}
       </Box>
       {failed && <Alert severity="error">The order could not be loaded.</Alert>}
       {!failed && !details && <Loading size={35} />}

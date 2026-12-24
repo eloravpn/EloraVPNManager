@@ -1,11 +1,11 @@
 const columns = [
   {
-    headerName: 'Full Name',
+    headerName: 'Customer',
     field: 'full_name',
     width: 120
   },
   {
-    headerName: 'Service Title',
+    headerName: 'Service',
     field: 'service_title',
     width: 150
   },

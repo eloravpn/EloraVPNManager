@@ -6,11 +6,14 @@ import {
   Fade,
   Grid,
   IconButton,
+  Link,
   Skeleton,
   Stack,
   Typography
 } from '@mui/material';
 import Card from 'components/card';
+import { AttentionDot } from 'components/chip/Status';
+import PageHeader from 'components/page_header';
 import Mixed from 'components/chart/Mixed';
 import SelectBadge from 'components/formik/badge';
 import Date from 'components/formik/date_picker';
@@ -23,6 +26,7 @@ import dayjs from 'dayjs';
 import { Form, Formik, useField, useFormikContext } from 'formik';
 import useHostZones from 'hooks/useHostZones';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import { getReportAccount } from 'services/reportService';
 import { getReportAccounts } from 'services/reportsService';
 import { convertByteToInt, getBetweenDate, getDayPersian } from 'utils';
@@ -94,10 +98,18 @@ const NO_VALUE = '—';
 
 // Label small and muted, figure large: the number is what the eye should land on. The title sits
 // in the content (not a CardHeader) so label, figure and note read as one tight group.
-const KpiCard = ({ title, value, sub, loading, failed }) => (
+const KpiCard = ({ title, value, sub, loading, failed, to, attention }) => (
   <Card sx={{ height: '100%', minWidth: 0 }} sxContent={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
     <Typography component="h2" variant="subtitle2" color="textSecondary">
-      {title}
+      <Box display="flex" alignItems="center" gap={1}>
+        {attention && !failed && !loading && <AttentionDot />}
+        {title}
+        {to && (
+          <Link component={RouterLink} to={to} sx={{ ml: 'auto', fontWeight: 600 }}>
+            View
+          </Link>
+        )}
+      </Box>
     </Typography>
     {loading ? (
       <Skeleton width={90} height={40} />
@@ -149,17 +161,18 @@ const Dashboard = () => {
     setIsLoadingGetReport(true);
     setReportError(false);
     try {
-      const { data } = await getReportAccount({
+      const { data: newestFirst } = await getReportAccount({
         ...range,
         account_id: 0,
         host_zone_id: values.zone_id || 0
       });
+      const data = [...newestFirst].reverse(); // the chart reads left to right
       setReportHosts(data);
       setLabelReportHost(
         data.map((i) =>
           range.trunc === 'hour'
             ? dayjs.utc(i.date).tz('Asia/Tehran').format('HH:mm')
-            : getDayPersian(dayjs.tz(i.date, 'Asia/Tehran').format('YYYY-MM-DD'))
+            : getDayPersian(i.date.slice(0, 10), 'jYYYY/jM/jD')
         )
       );
       setTotalUsage({
@@ -187,7 +200,7 @@ const Dashboard = () => {
     try {
       const [accounts, pendingPayments, openOrders] = await Promise.all([
         getReportAccounts(),
-        countOf(api.payments, { status: 'PENDING', verify: false, limit: 1 }),
+        countOf(api.payments, { status: 'PENDING', limit: 1 }),
         countOf(api.orders, { status: 'OPEN', limit: 1 })
       ]);
       setKpis({
@@ -223,6 +236,7 @@ const Dashboard = () => {
 
   return (
     <>
+      <PageHeader title="Dashboard" />
       <Formik initialValues={{ zone_id: null, date: 24 }}>
         {({ values }) => (
           <Form>
@@ -330,34 +344,37 @@ const Dashboard = () => {
                 <Grid container spacing={2}>
                   <Grid item xs={12} sm={6} lg={3}>
                     <KpiCard
-                      title="Active Accounts"
+                      title="Active accounts"
                       loading={isLoadingKpis}
                       failed={kpiError}
                       value={kpis.active}
-                      sub={`of ${kpis.total} total (${kpis.total - kpis.active} disabled)`}
+                      sub={`of ${kpis.total} total (${kpis.total - kpis.active} disabled), test accounts not counted`}
                     />
                   </Grid>
                   <Grid item xs={12} sm={6} lg={3}>
                     <KpiCard
-                      title="Pending Payments"
+                      title="Pending payments"
                       loading={isLoadingKpis}
                       failed={kpiError}
                       value={kpis.pendingPayments}
-                      sub="Waiting for verification"
+                      attention={kpis.pendingPayments > 0}
+                      to="/payments?status=PENDING"
+                      sub="Waiting for your decision"
                     />
                   </Grid>
                   <Grid item xs={12} sm={6} lg={3}>
                     <KpiCard
-                      title="Open Orders"
+                      title="Open orders"
                       loading={isLoadingKpis}
                       failed={kpiError}
                       value={kpis.openOrders}
+                      to="/orders?status=OPEN"
                       sub="Not yet paid"
                     />
                   </Grid>
                   <Grid item xs={12} sm={6} lg={3}>
                     <KpiCard
-                      title="Traffic in Range"
+                      title="Traffic in range"
                       loading={isLoadingGetReport}
                       failed={reportError}
                       value={`${(

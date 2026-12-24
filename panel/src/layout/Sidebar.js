@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useRef, useState } from 'react';
 import { styled, useTheme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import Box from '@mui/material/Box';
@@ -9,7 +9,9 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { Container, CssBaseline, Toolbar, Drawer } from '@mui/material';
 import MuiDrawer from '@mui/material/Drawer';
-import MenuConfig from './MenuConfig';
+import ListSubheader from '@mui/material/ListSubheader';
+import Typography from '@mui/material/Typography';
+import groups, { activePage } from './MenuConfig';
 import Item from './Item.js';
 import CustomMenu from '../components/menu';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -19,7 +21,7 @@ import { Menu } from '@mui/icons-material';
 import { useLocalStorage } from 'hooks/useLocalStorage';
 import { tokens } from 'theme/tokens';
 
-const drawerWidth = 200;
+const drawerWidth = 220;
 // Collapsed rail: icon column only.
 const railWidth = 65;
 const color = tokens.primary;
@@ -78,9 +80,11 @@ const FireNav = styled(List, {
   shouldForwardProp: (prop) => prop !== 'open'
 })(({ open }) => ({
   '& .MuiListItemButton-root': {
-    margin: 5,
+    margin: '2px 8px',
+    padding: '4px 12px',
+    minHeight: 34,
     width: 'auto',
-    borderRadius: 5,
+    borderRadius: 8,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'flex-start',
@@ -101,7 +105,7 @@ const FireNav = styled(List, {
 
   '& .MuiListItemIcon-root': {
     minWidth: 0,
-    marginRight: 16,
+    marginRight: 12,
     color: 'inherit'
   },
   '& .MuiListItemText-root': {
@@ -145,7 +149,7 @@ const Sidebar = (props) => {
     navigate('/login');
   };
 
-  const menu = MenuConfig.aside.items;
+  const current = activePage(location.pathname);
   // The signed-in admin, as saved by the login page. -1 reads it even past its expiry stamp,
   // matching how the login page writes it.
   const [appData] = useLocalStorage('appData', null, -1);
@@ -154,6 +158,20 @@ const Sidebar = (props) => {
   const renderDrawer = ({ expanded, withToggle }) => (
     <>
       <DrawerHeader>
+        {expanded && (
+          <Box display="flex" alignItems="center" gap={1} mr="auto" pl={1}>
+            <img
+              src={`${process.env.PUBLIC_URL}/logo96.png`}
+              alt=""
+              width={28}
+              height={28}
+              style={{ borderRadius: 8 }}
+            />
+            <Typography variant="h6" component="span">
+              Elora VPN
+            </Typography>
+          </Box>
+        )}
         {withToggle && (
           <IconButton
             onClick={togglePinned}
@@ -165,8 +183,21 @@ const Sidebar = (props) => {
         )}
       </DrawerHeader>
       <FireNav open={expanded} component="nav" aria-label="Main">
-        {menu.map(({ page, icon, title, submenu }, idx) => (
-          <Item key={idx} page={page} title={title} icon={icon} submenu={submenu} color={color} />
+        {groups.map(({ title, items }) => (
+          <Fragment key={items[0].page}>
+            {title && expanded && (
+              <ListSubheader
+                component="div"
+                disableSticky
+                sx={{ pl: 2.5, pt: 1, lineHeight: '20px', fontSize: '1.2rem', background: 'none' }}
+              >
+                {title}
+              </ListSubheader>
+            )}
+            {items.map((item) => (
+              <Item key={item.page} {...item} selected={item.page === current} />
+            ))}
+          </Fragment>
         ))}
       </FireNav>
     </>

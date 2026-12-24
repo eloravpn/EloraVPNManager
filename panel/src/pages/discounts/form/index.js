@@ -158,7 +158,7 @@ const DiscountForm = () => {
 
         return (
           <form onSubmit={handleSubmit} noValidate>
-            <Typography variant="h4" gutterBottom>
+            <Typography variant="h4" component="h1" gutterBottom>
               {editing ? 'Edit discount' : 'New discount'}
             </Typography>
             {formError && (

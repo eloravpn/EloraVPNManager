@@ -61,7 +61,7 @@ const PaymentAccounts = () => {
         refrence={deleteRef}
         onDelete={handleDelete}
         onDeleteLoading={isLoadingDelete}
-        title={`Are you sure want Delete "${item?.owner_name ?? 'No Name'}" ?`}
+        title={`Delete "${item?.owner_name ?? 'No Name'}"? This can't be undone.`}
       />
 
       <AddEdit
@@ -80,7 +80,7 @@ const PaymentAccounts = () => {
         }}
         icon={<Add />}
       >
-        Create
+        New payment account
       </Button>
       <CustomGrid
         name="payment_accounts"
@@ -89,8 +89,6 @@ const PaymentAccounts = () => {
         columns={columns}
         data={[]}
         paginateServ={true}
-        defaultSort={{ value: 'modified', ASC: false }}
-        showFilter={() => filterRef.current.onChange()}
         moreActions={[
           {
             onClick: (data) => handleAlert(data, deleteRef),

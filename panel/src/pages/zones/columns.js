@@ -11,7 +11,7 @@ const columns = [
     width: 100
   },
   {
-    headerName: 'Enable',
+    headerName: 'Enabled',
     field: 'enable',
     renderCell: 'status',
     width: 100

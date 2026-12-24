@@ -1,110 +1,51 @@
-const menu = {
-  aside: {
+const groups = [
+  { items: [{ title: 'Dashboard', icon: 'bar_chart', page: 'dashboard' }] },
+  {
+    title: 'Customers',
     items: [
-      {
-        title: 'Dashboard',
-        root: true,
-        icon: 'bar_chart',
-        page: 'dashboard'
-      },
-      {
-        title: 'Users',
-        root: true,
-        icon: 'group',
-        page: 'users'
-      },
-      {
-        title: 'Accounts',
-        root: true,
-        icon: 'manage_accounts',
-        page: 'accounts'
-      },
-      {
-        title: 'Notifications',
-        root: true,
-        icon: 'notifications',
-        page: 'notifications'
-      },
-      {
-        title: 'Campaigns',
-        root: true,
-        icon: 'campaign',
-        page: 'campaigns'
-      },
-      {
-        title: 'Discount Codes',
-        root: true,
-        icon: 'sell',
-        page: 'discounts'
-      },
-      {
-        title: 'Auto Messages',
-        root: true,
-        icon: 'autorenew',
-        page: 'auto-messages'
-      },
-      {
-        title: 'Zones',
-        root: true,
-        icon: 'dashboard',
-        page: 'zones'
-      },
-      {
-        title: 'Hosts',
-        root: true,
-        icon: 'dashboard',
-        page: 'hosts'
-      },
-      {
-        title: 'Inbounds',
-        root: true,
-        icon: 'move_to_inbox',
-        page: 'inbounds'
-      },
-      {
-        title: 'Inbound Configs',
-        root: true,
-        icon: 'move_to_inbox',
-        page: 'inbounds/configs'
-      },
-      {
-        title: 'Orders',
-        root: true,
-        icon: 'shopping_cart',
-        page: 'orders'
-      },
-      {
-        title: 'Services',
-        root: true,
-        icon: 'design_services',
-        page: 'services'
-      },
-      {
-        title: 'Payments',
-        root: true,
-        icon: 'payments',
-        page: 'payments'
-      },
-      {
-        title: 'Transactions',
-        root: true,
-        icon: 'paid',
-        page: 'transactions'
-      },
-      {
-        title: 'Money Report',
-        root: true,
-        icon: 'account_balance',
-        page: 'reports'
-      },
-      {
-        title: 'Settings',
-        root: true,
-        icon: 'settings',
-        page: 'settings'
-      }
+      { title: 'Users', icon: 'group', page: 'users' },
+      { title: 'Accounts', icon: 'manage_accounts', page: 'accounts' }
     ]
-  }
+  },
+  {
+    title: 'Sales',
+    items: [
+      { title: 'Orders', icon: 'shopping_cart', page: 'orders' },
+      { title: 'Payments', icon: 'payments', page: 'payments' },
+      { title: 'Transactions', icon: 'paid', page: 'transactions' },
+      { title: 'Money Report', icon: 'account_balance', page: 'reports' },
+      { title: 'Services', icon: 'design_services', page: 'services' },
+      { title: 'Discount Codes', icon: 'sell', page: 'discounts' }
+    ]
+  },
+  {
+    title: 'Messages',
+    items: [
+      { title: 'Notifications', icon: 'notifications', page: 'notifications' },
+      { title: 'Campaigns', icon: 'campaign', page: 'campaigns' },
+      { title: 'Auto Messages', icon: 'autorenew', page: 'auto-messages' }
+    ]
+  },
+  {
+    title: 'Servers',
+    items: [
+      { title: 'Zones', icon: 'public', page: 'zones' },
+      { title: 'Hosts', icon: 'dns', page: 'hosts' },
+      { title: 'Inbounds', icon: 'input', page: 'inbounds' },
+      { title: 'Inbound Configs', icon: 'tune', page: 'inbounds/configs' }
+    ]
+  },
+  { items: [{ title: 'Settings', icon: 'settings', page: 'settings' }] }
+];
+
+const pages = groups.flatMap((group) => group.items.map((item) => item.page));
+
+/** The menu page a path belongs to: /orders/1 is Orders, /inbounds/configs is not Inbounds. */
+export const activePage = (pathname) => {
+  if (pathname === '/') return 'dashboard';
+  return pages
+    .filter((page) => `${pathname}/`.startsWith(`/${page}/`))
+    .sort((a, b) => b.length - a.length)[0];
 };
 
-export default menu;
+export default groups;
