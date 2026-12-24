@@ -121,7 +121,7 @@ Approve      ─► deploy ─► publish the release, move "latest"
 | Image builds, starts in check mode with PostgreSQL and Caddy, and answers `/api/health`, the panel page and `/api/version` | Yes |
 | Vulnerability report for packages and image | No: 85 known advisories need Python 3.10+ or have no fix |
 
-`main` accepts changes only through a pull request with these checks passing. No second reviewer is required, because there is one owner. Dependabot proposes grouped weekly updates.
+`main` accepts changes only through a pull request with these checks passing. No second reviewer is required, because there is one owner. Dependabot proposes grouped weekly updates for the panel and the workflows. Backend packages follow with the Python upgrade, because Dependabot no longer supports Python 3.9.
 
 Black reports 32 files today. Stage 1 formats them in a commit of its own. Committed Alembic revisions are left alone and excluded from the check.
 

@@ -122,10 +122,12 @@ jobs:
 
       - name: Report known vulnerabilities
         run: |
+          backend=$(pipx run --spec pip-audit==2.9.0 pip-audit \
+            --requirement requirements.txt --no-deps --disable-pip --progress-spinner off --format markdown) || true
           {
             echo '## Backend packages'
-            pipx run --spec pip-audit==2.9.0 pip-audit \
-              --requirement requirements.txt --no-deps --disable-pip --progress-spinner off --format markdown || true
+            # pip-audit prints nothing here both when all is well and when it fails
+            echo "${backend:-No findings, or the tool failed: see the log of this step.}"
             echo
             echo '## Panel packages'
             echo '```'
