@@ -109,6 +109,7 @@ def get_hosts(
     sort: str = None,
     enable: int = -1,
     q: str = None,
+    zone_id: int = 0,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_current),
 ):
@@ -124,7 +125,13 @@ def get_hosts(
                 )
 
     hosts, count = service.get_hosts(
-        db=db, offset=offset, limit=limit, enable=enable, q=q, sort=sort
+        db=db,
+        offset=offset,
+        limit=limit,
+        enable=enable,
+        q=q,
+        sort=sort,
+        host_zone_id=zone_id,
     )
 
     return {"hosts": hosts, "total": count}

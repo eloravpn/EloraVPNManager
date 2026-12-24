@@ -2,6 +2,7 @@ import unittest
 
 from fastapi import HTTPException
 from sqlalchemy import create_engine
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Session
 
 import src.hosts.router as router
@@ -10,7 +11,13 @@ import src.users.models  # noqa: F401
 from src.database import Base
 from src.hosts.models import Host, HostZone
 from src.hosts.schemas import HostConnection, HostModify, HostResponse
-from src.hosts.service import PasswordRequired, connection_moved, update_host
+from src.hosts.service import (
+    PasswordRequired,
+    connection_moved,
+    get_hosts,
+    host_search,
+    update_host,
+)
 
 
 class HostPasswordTest(unittest.TestCase):
@@ -32,7 +39,22 @@ class HostPasswordTest(unittest.TestCase):
             enable=True,
             master=True,
         )
-        self.db.add(self.host)
+        self.other_zone = HostZone(
+            name="Other zone", description="d", max_account=10, enable=True
+        )
+        other = Host(
+            host_zone=self.other_zone,
+            name="Other",
+            domain="other.example.com",
+            ip="192.0.2.20",
+            port=2096,
+            username="admin",
+            password="s3cret",
+            api_path="/s/panel/api",
+            enable=True,
+            master=True,
+        )
+        self.db.add_all([self.host, other])
         self.db.commit()
 
     def modify(self, **changes):
@@ -115,6 +137,25 @@ class HostPasswordTest(unittest.TestCase):
             raised.exception.detail,
             "Enter the password again: the panel address, port, path or HTTPS changed",
         )
+
+    def test_the_zone_filter_filters(self):
+        hosts, total = get_hosts(self.db, host_zone_id=self.other_zone.id)
+        self.assertEqual(([h.name for h in hosts], total), (["Other"], 1))
+        self.assertEqual(get_hosts(self.db)[1], 2)
+
+    def test_the_endpoint_passes_the_zone_on(self):
+        body = router.get_hosts(zone_id=self.other_zone.id, db=self.db, admin=None)
+        self.assertEqual(body["total"], 1)
+        # the panel sends 0 for "All"
+        self.assertEqual(
+            router.get_hosts(zone_id=0, db=self.db, admin=None)["total"], 2
+        )
+
+    def test_search_by_port_works_on_postgresql(self):
+        # PostgreSQL has no ILIKE for an integer column; SQLite accepts it
+        self.assertEqual(get_hosts(self.db, q="2053")[1], 1)
+        sql = str(host_search("2053").compile(dialect=postgresql.dialect()))
+        self.assertIn("CAST(host.port AS VARCHAR)", sql)
 
 
 if __name__ == "__main__":
