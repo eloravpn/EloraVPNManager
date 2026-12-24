@@ -7,5 +7,6 @@ test('every page lights up exactly its own menu item', () => {
   expect(activePage('/campaigns/new')).toBe('campaigns');
   expect(activePage('/inbounds')).toBe('inbounds');
   expect(activePage('/inbounds/configs')).toBe('inbounds/configs');
+  expect(activePage('/help/how-to/a')).toBe('help');
   expect(activePage('/ordersx')).toBeUndefined();
 });
