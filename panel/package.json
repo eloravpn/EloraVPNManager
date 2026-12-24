@@ -22,6 +22,7 @@
     "html2canvas": "^1.4.1",
     "jss-rtl": "^0.3.0",
     "lodash": "^4.17.21",
+    "markdown-to-jsx": "9.12.0",
     "moment-jalaali": "0.10.0",
     "prop-types": "^15.8.1",
     "react": "^18.1.0",
@@ -54,6 +55,11 @@
       "react-app",
       "react-app/jest"
     ]
+  },
+  "jest": {
+    "moduleNameMapper": {
+      "^markdown-to-jsx/entities$": "markdown-to-jsx/dist/entities.generated.cjs"
+    }
   },
   "browserslist": {
     "production": [
