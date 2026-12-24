@@ -14,6 +14,7 @@ import PageHeader from 'components/page_header';
 import { Form, Formik } from 'formik';
 import api from 'components/httpService/api';
 import Http from 'components/httpService/Http';
+import Notification from 'components/toast';
 import { convertByteToInt } from 'utils';
 import { Add } from '@mui/icons-material';
 import Button from 'components/button';
@@ -112,7 +113,9 @@ const Payments = () => {
     HttpService()
       .patch(`${api.payments}/${verifyTarget.id}/verify`, { verify })
       .then((res) => {
-        Http.success(res);
+        // the server keeps the first name, which may be another admin's
+        if (verify) Notification.success(`Verified by ${res.data.verified_by}`);
+        else Http.success(res);
         gridRef.current.editRow(res.data);
         ref.current.close();
       })
@@ -178,7 +181,7 @@ const Payments = () => {
       <Alert
         refrence={verifyRef}
         heading={`Verify payment #${verifyTarget?.id}`}
-        title="This records your name as the one who checked that the money arrived. The status and the customer's balance do not change."
+        title="This records your name as the one who checked that the money arrived. If another admin verified it first, their name stays. The status and the customer's balance do not change."
         onSubmit={() => saveVerify(true, verifyRef)}
         onSubmitLabel="Mark verified"
         isLoadingSubmit={isSavingVerify}

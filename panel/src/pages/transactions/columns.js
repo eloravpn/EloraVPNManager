@@ -11,10 +11,12 @@ const columns = [
     renderCell: 'typeIcon'
   },
   {
-    headerName: 'Amount',
+    headerName: 'Amount (Toman)',
     field: 'amount',
     renderCell: 'transactionStatus',
-    minWidth: 150
+    minWidth: 150,
+    align: 'right',
+    headerAlign: 'right'
   },
   {
     headerName: 'Order',

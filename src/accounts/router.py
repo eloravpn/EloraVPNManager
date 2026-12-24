@@ -28,6 +28,7 @@ from src.exc import EloraApplicationError
 from src.hosts.service import get_host_zone
 from src.notification.schemas import NotificationCreate, NotificationType
 from src.notification.service import create_notification
+from src.utils.dates import naive_utc
 
 router = APIRouter()
 
@@ -236,8 +237,8 @@ def get_account_report_used_traffic(
         host_zone_id=host_zone_id,
         db=db,
         trunc=trunc,
-        start_date=start_date,
-        end_date=end_date,
+        start_date=naive_utc(start_date),
+        end_date=naive_utc(end_date),
         account_id=account_id,
     )
 

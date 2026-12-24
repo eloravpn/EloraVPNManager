@@ -20,16 +20,20 @@ const columns = [
     flex: 1.2
   },
   {
-    headerName: 'Final price',
+    headerName: 'Final price (Toman)',
     field: 'total',
     renderCell: 'total',
-    minWidth: 128
+    minWidth: 155,
+    align: 'right',
+    headerAlign: 'right'
   },
   {
-    headerName: 'Paid',
+    headerName: 'Paid (Toman)',
     field: 'paid_amount',
     renderCell: 'price',
-    minWidth: 128
+    minWidth: 120,
+    align: 'right',
+    headerAlign: 'right'
   },
   {
     headerName: 'Status',

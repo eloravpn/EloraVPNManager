@@ -60,13 +60,6 @@ const Usages = (props) => {
         start_date: getBetweenDate(values.date),
         trunc: 'day'
       };
-    if (values.date === 4) {
-      obj = {
-        end_date: dayjs(values.end_date).format(`YYYY-MM-DD HH:mm`),
-        start_date: dayjs(values.start_date).format(`YYYY-MM-DD HH:mm`),
-        trunc: 'day'
-      };
-    }
     if (values.date === -1) {
       obj = {
         end_date: getBetweenDate(1),

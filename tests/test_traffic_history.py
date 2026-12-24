@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from src.accounts import service
 from src.accounts.models import Account, AccountUsedTraffic
+from src.accounts.schemas import AccountUedTrafficTrunc
 from src.hosts.models import HostZone
 from src.jobs import order_jobs
 from src.notification.models import Notification
@@ -100,6 +101,53 @@ class TrafficHistoryTest(_Case):
     def test_account_without_traffic_totals_zero(self):
         total = service.get_account_used_traffic(self.db, self.account(), delta=3)
         self.assertEqual((total.download, total.upload), (0, 0))
+
+    def test_report_days_are_tehran_days_and_hours_stay_utc(self):
+        # SQLite has neither function; these do what PostgreSQL does here
+        raw = self.db.connection().connection.driver_connection
+        raw.create_function(
+            "timezone",
+            2,
+            lambda zone, value: (
+                value
+                if zone == "UTC"
+                else str(datetime.fromisoformat(value) + timedelta(hours=3, minutes=30))
+            ),
+        )
+        raw.create_function(
+            "date_trunc",
+            2,
+            lambda unit, value: (
+                value[:10] + " 00:00:00" if unit == "day" else value[:13] + ":00:00"
+            ),
+        )
+        account = self.account()
+        for hour, minute in ((20, 15), (20, 45)):  # 23:45 and 00:15 in Tehran
+            self.db.add(
+                AccountUsedTraffic(
+                    account_id=account.id,
+                    download=1,
+                    upload=0,
+                    created_at=datetime(2026, 12, 5, hour, minute),
+                )
+            )
+        self.db.commit()
+
+        def dates(trunc, **period):
+            rows = service.get_account_used_traffic_report(
+                self.db, account.id, trunc=trunc, **period
+            )
+            return [row.date for row in rows]
+
+        day = AccountUedTrafficTrunc.DAY
+        self.assertEqual(dates(day), [datetime(2026, 12, 6), datetime(2026, 12, 5)])
+        self.assertEqual(
+            dates(day, start_date=datetime(2026, 12, 5, 20, 30)),
+            [datetime(2026, 12, 6)],
+        )
+        self.assertEqual(
+            dates(AccountUedTrafficTrunc.HOUR), [datetime(2026, 12, 5, 20)]
+        )
 
 
 if __name__ == "__main__":

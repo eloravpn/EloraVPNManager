@@ -8,7 +8,7 @@ const columns = [
   {
     headerName: 'Duration',
     field: 'duration',
-    width: 100
+    width: 80
   },
 
   {
@@ -19,26 +19,30 @@ const columns = [
     flex: 2
   },
   {
-    headerName: 'Price',
+    headerName: 'Price (Toman)',
     field: 'price',
-    renderCell: 'price'
+    renderCell: 'price',
+    minWidth: 120,
+    align: 'right',
+    headerAlign: 'right'
   },
   {
     headerName: 'Data (GB)',
     field: 'data_limit',
-    renderCell: 'datalimit'
+    renderCell: 'datalimit',
+    minWidth: 95
   },
   {
     headerName: 'Enabled',
     field: 'enable',
     renderCell: 'status',
-    width: 100
+    width: 80
   },
   {
     headerName: 'Modified',
     field: 'modified_at',
     renderCell: 'date',
-    minWidth: 145
+    minWidth: 140
   }
 ];
 

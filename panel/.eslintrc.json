@@ -1,7 +1,8 @@
 {
   "env": {
     "browser": true,
-    "es2021": true
+    "es2021": true,
+    "node": true
   },
   "extends": ["plugin:prettier/recommended"],
   "parserOptions": {
@@ -12,7 +13,15 @@
     "sourceType": "module"
   },
   "plugins": ["react"],
+  "overrides": [
+    {
+      "files": ["**/*.test.js", "src/setupTests.js"],
+      "env": { "jest": true }
+    }
+  ],
   "rules": {
+    "no-undef": "error",
+    "react/jsx-no-undef": "error",
     "react/react-in-jsx-scope": "off",
     "prettier/prettier": [
       "error",

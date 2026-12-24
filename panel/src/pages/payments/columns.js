@@ -36,9 +36,9 @@ export const waitsForApproval = (row) =>
 
 const renderAmount = ({ row }) =>
   waitsForApproval(row) ? (
-    <TwoLines main={separateNum(row.submitted_amount)} sub="Submitted" />
+    <TwoLines main={separateNum(row.submitted_amount, ',', '')} sub="Submitted" />
   ) : (
-    separateNum(row.total)
+    separateNum(row.total, ',', '')
   );
 
 const columns = [
@@ -50,10 +50,12 @@ const columns = [
     renderCell: 'complexField'
   },
   {
-    headerName: 'Amount',
+    headerName: 'Amount (Toman)',
     field: 'total',
-    minWidth: 115,
-    renderCell: renderAmount
+    minWidth: 120,
+    renderCell: renderAmount,
+    align: 'right',
+    headerAlign: 'right'
   },
   {
     headerName: 'Order',

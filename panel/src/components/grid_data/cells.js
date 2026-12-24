@@ -71,9 +71,10 @@ const chips = (items) => (items || []).map((i) => <Chip key={i.name || i} label=
 
 const cells = {
   date: (row, field) => <Figure>{getDayPersian(row[field])}</Figure>,
-  price: (row, field) => <Figure>{separateNum(row[field])}</Figure>,
+  // Amounts carry no unit: the column heading names it.
+  price: (row, field) => <Figure>{separateNum(row[field], ',', '')}</Figure>,
   total: (row, field) => (
-    <Figure>{separateNum(Math.max(0, row[field] - row.total_discount_amount))}</Figure>
+    <Figure>{separateNum(Math.max(0, row[field] - row.total_discount_amount), ',', '')}</Figure>
   ),
   datalimit: (row, field) => <Figure>{convertByteToInt(row[field]).toFixed(2)}</Figure>,
   status: (row, field) => <YesNo value={row[field]} />,
@@ -169,7 +170,7 @@ const cells = {
     return (
       <Figure fontWeight={500} color={value >= 0 ? 'success.main' : 'error.main'}>
         {value > 0 ? '+' : ''}
-        {separateNum(value)}
+        {separateNum(value, ',', '')}
       </Figure>
     );
   },
