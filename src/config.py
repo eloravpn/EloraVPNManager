@@ -50,6 +50,7 @@ IPHONE_HELP_POST_URL = get_setting("IPHONE_HELP_POST_URL", default="")
 ANDROID_HELP_POST_URL = get_setting("ANDROID_HELP_POST_URL", default="")
 WINDOWS_HELP_POST_URL = get_setting("WINDOWS_HELP_POST_URL", default="")
 MAC_HELP_POST_URL = get_setting("MAC_HELP_POST_URL", default="")
+CUSTOMER_GUIDE_URL = get_setting("CUSTOMER_GUIDE_URL", default="")
 
 TEST_ACCOUNT_EMAIL_PREFIX = config("TEST_ACCOUNT_EMAIL_PREFIX", default="test_")
 TEST_ACCOUNT_LIMIT_INTERVAL_DAYS = config(

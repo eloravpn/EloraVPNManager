@@ -11,11 +11,21 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the help check compares with the base branch
 
       - uses: actions/setup-python@v5
         with:
           python-version: '3.9'
           cache: 'pip'
+
+      - name: Check help docs
+        run: |
+          if [ -n "$GITHUB_BASE_REF" ]; then
+            python scripts/check_help.py --base "origin/$GITHUB_BASE_REF"
+          else
+            python scripts/check_help.py
+          fi
 
       - name: Install dependencies
         run: pip install -r requirements.txt

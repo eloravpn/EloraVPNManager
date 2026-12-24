@@ -2,6 +2,7 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Hosts from '../pages/hosts';
 import Login from '../pages/login';
 import Layout from '../layout';
+import LazyHelp from 'pages/help/LazyHelp';
 import { useCallback } from 'react';
 import Dashboard from '../pages/dashboard';
 import Inbounds from '../pages/inbounds';
@@ -55,6 +56,8 @@ const Routerr = () => {
           </CheckRoute>
         }
       />
+      {/* customers open this from the bot, without a login */}
+      <Route path="/guide/*" element={<LazyHelp audience="customers" />} />
       <Route element={<Layout />}>
         <Route
           path="/"
@@ -253,6 +256,14 @@ const Routerr = () => {
           element={
             <PrivateRoute>
               <Settings />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="help/*"
+          element={
+            <PrivateRoute>
+              <LazyHelp audience="operators" />
             </PrivateRoute>
           }
         />

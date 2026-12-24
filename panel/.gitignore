@@ -11,6 +11,8 @@
 
 # production
 /build
+# copied from docs/help by scripts/copy-help.js
+/public/help-content
 
 # misc
 .DS_Store

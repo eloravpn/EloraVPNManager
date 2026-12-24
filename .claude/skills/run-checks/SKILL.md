@@ -8,6 +8,7 @@ argument-hint: "[backend|panel] (default: both)"
 Run the checks from `.github/workflows/ci.yml` locally. Scope: "$ARGUMENTS" (empty means both).
 
 Backend (repo root, use `.venv` Python if present):
+- `python scripts/check_help.py --base origin/main` (compares commits, so commit first)
 - `python -m unittest discover -s tests -p "test_*.py"`
 
 Panel (inside `panel/`; run `yarn install --frozen-lockfile` first if `node_modules` is missing):
