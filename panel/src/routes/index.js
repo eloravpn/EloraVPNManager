@@ -2,8 +2,8 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Hosts from '../pages/hosts';
 import Login from '../pages/login';
 import Layout from '../layout';
-import { Box, Button, Typography } from '@mui/material';
-import { lazy, Suspense, useCallback } from 'react';
+import LazyHelp from 'pages/help/LazyHelp';
+import { useCallback } from 'react';
 import Dashboard from '../pages/dashboard';
 import Inbounds from '../pages/inbounds';
 import InboundConfigs from 'pages/inbounds_configs';
@@ -28,28 +28,6 @@ import DiscountForm from 'pages/discounts/form';
 import DiscountResults from 'pages/discounts/results';
 import MoneyReport from 'pages/reports';
 import Statement from 'pages/reports/Statement';
-
-// The help code did not download. React.lazy remembers that, so only a reload can recover.
-const HelpLoadFailed = () => (
-  <Box role="alert" p={2}>
-    <Typography mb={2}>
-      راهنما بارگذاری نشد
-      <br />
-      Help could not be loaded
-    </Typography>
-    <Button variant="contained" onClick={() => window.location.reload()}>
-      تلاش دوباره / Retry
-    </Button>
-  </Box>
-);
-
-// on demand: the Markdown library is only needed here
-const HelpPage = lazy(() => import('pages/help').catch(() => ({ default: HelpLoadFailed })));
-const help = (audience) => (
-  <Suspense fallback={null}>
-    <HelpPage audience={audience} />
-  </Suspense>
-);
 
 const Routerr = () => {
   const PrivateRoute = ({ children }) => {
@@ -79,7 +57,7 @@ const Routerr = () => {
         }
       />
       {/* customers open this from the bot, without a login */}
-      <Route path="/guide/*" element={help('customers')} />
+      <Route path="/guide/*" element={<LazyHelp audience="customers" />} />
       <Route element={<Layout />}>
         <Route
           path="/"
@@ -281,7 +259,14 @@ const Routerr = () => {
             </PrivateRoute>
           }
         />
-        <Route path="help/*" element={<PrivateRoute>{help('operators')}</PrivateRoute>} />
+        <Route
+          path="help/*"
+          element={
+            <PrivateRoute>
+              <LazyHelp audience="operators" />
+            </PrivateRoute>
+          }
+        />
       </Route>
     </Routes>
   );
