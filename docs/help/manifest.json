@@ -43,6 +43,47 @@
       ]
     },
     {
+      "path": "operators/how-to/help-a-customer",
+      "audience": "operators",
+      "type": "how-to",
+      "title": {
+        "en": "Help a customer",
+        "fa": "کمک به مشتری"
+      },
+      "covers": [
+        "src/users/",
+        "src/accounts/",
+        "panel/src/pages/users/",
+        "panel/src/pages/accounts/"
+      ]
+    },
+    {
+      "path": "operators/reference/users",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Users",
+        "fa": "کاربران"
+      },
+      "covers": [
+        "src/users/",
+        "panel/src/pages/users/"
+      ]
+    },
+    {
+      "path": "operators/reference/accounts",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Accounts",
+        "fa": "اکانت‌ها"
+      },
+      "covers": [
+        "src/accounts/",
+        "panel/src/pages/accounts/"
+      ]
+    },
+    {
       "path": "operators/reference/orders",
       "audience": "operators",
       "type": "reference",
@@ -117,6 +158,20 @@
       },
       "covers": [
         "src/commerce/"
+      ]
+    },
+    {
+      "path": "operators/concepts/life-of-an-account",
+      "audience": "operators",
+      "type": "concepts",
+      "title": {
+        "en": "Life of an account",
+        "fa": "عمر یک اکانت"
+      },
+      "covers": [
+        "src/accounts/",
+        "src/jobs/account_jobs.py",
+        "src/jobs/order_jobs.py"
       ]
     },
     {
@@ -199,22 +254,6 @@
     {
       "path": "panel/src/pages/dashboard/",
       "page": "operators/reference/dashboard"
-    },
-    {
-      "path": "src/users/",
-      "page": "operators/reference/users"
-    },
-    {
-      "path": "panel/src/pages/users/",
-      "page": "operators/reference/users"
-    },
-    {
-      "path": "src/accounts/",
-      "page": "operators/reference/accounts"
-    },
-    {
-      "path": "panel/src/pages/accounts/",
-      "page": "operators/reference/accounts"
     },
     {
       "path": "src/discount/",

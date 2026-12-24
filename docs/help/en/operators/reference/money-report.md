@@ -39,4 +39,5 @@ A dash under **By** means that the customer, the system, or an admin from before
 ## Related pages
 
 - [Transactions](transactions.md)
+- [Users](users.md)
 - [Customers, orders and money](../concepts/customers-orders-and-money.md)

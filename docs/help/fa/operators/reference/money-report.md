@@ -41,6 +41,7 @@
 ## صفحه‌های مرتبط
 
 - [تراکنش‌ها](transactions.md)
+- [کاربران](users.md)
 - [مشتری، سفارش و پول](../concepts/customers-orders-and-money.md)
 
 </div>

@@ -70,5 +70,6 @@
 - [سفارش‌ها](../reference/orders.md)
 - [اصلاح یا بازگشت وجه](correct-or-refund.md)
 - [مشتری، سفارش و پول](../concepts/customers-orders-and-money.md)
+- [عمر یک اکانت](../concepts/life-of-an-account.md)
 
 </div>

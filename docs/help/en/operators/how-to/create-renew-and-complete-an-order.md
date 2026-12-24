@@ -68,3 +68,4 @@ This only changes the status. It does not create or renew an account. If you use
 - [Orders](../reference/orders.md)
 - [Correct or refund](correct-or-refund.md)
 - [Customers, orders and money](../concepts/customers-orders-and-money.md)
+- [Life of an account](../concepts/life-of-an-account.md)
