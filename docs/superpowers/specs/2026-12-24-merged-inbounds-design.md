@@ -58,7 +58,7 @@ One row per x-ui inbound on a host; `(host_id, key)` stays unique and existing i
 
 ### Changing the flow
 
-Today an edited flow changes the links but not the customers already on the server, so their connection can break. After an edit, the cleanup job updates the flow of Elora's accounts on that inbound until all match, then stops comparing. It compares only after an edit, so the upgrade itself changes nobody. The form warns that connections may drop for a few minutes. **[call]** A link that follows x-ui leaves the flow out when the inbound's settings do not support it.
+Today an edited flow changes the links but not the customers already on the server, so their connection can break. After an edit, the cleanup job updates the flow of Elora's accounts on that inbound until all match, then stops comparing. Clearing the flow sends an explicit empty value; leaving it out would keep the old one on the server. It compares only after an edit, so the upgrade itself changes nobody. The form warns that connections may drop for a few minutes. **[call]** A link that follows x-ui leaves the flow out when the inbound's settings do not support it.
 
 ### Links
 
@@ -68,7 +68,8 @@ Each inbound has any number of links. A new inbound starts with one, all blank.
 - Network, public key, short ID and SpiderX can also hold a value, because existing configs have them. The form shows them only when set.
 - A blank field cannot mean "force this empty". Fingerprint has an explicit "none". **[call]**
 - `domain` is kept as "Search label": it never reaches a link, but `/sub/...?q=` searches it. **[call]**
-- Order stays by name, as today.
+- Order stays by name, as today: the link's name, or the inbound's when blank. The database does the sorting, because another method could order names differently.
+- `?q=` searches the values a customer gets, so a blank address, SNI or host matches through x-ui's value.
 
 A link is shown when the link, its inbound and its host are all on, and it is not test only (unless `?develop=true`). Hiding a link never stops accounts or traffic counting.
 
@@ -97,6 +98,8 @@ A link is shown when the link, its inbound and its host are all on, and it is no
 
 While an inbound is missing or has another protocol, the jobs do not add, change or delete accounts on it, so a reused id never gets the wrong accounts. To accept a new protocol, the admin removes the inbound and ticks it again.
 
+The first successful read takes over x-ui's protocol, even where it differs from the type typed by hand today. That difference is only shown as a note. "Other protocol" always compares with an earlier saved x-ui copy, so the upgrade itself cannot pause a working inbound.
+
 Nothing is ever removed from Elora automatically.
 
 ### What is saved
@@ -110,7 +113,7 @@ The reply is reduced to the values a link needs. Everything else is dropped befo
 
 **Never saved, returned or logged:** REALITY private key, `mldsa65Seed`, TLS keys and certificates, VLESS `decryption`, clients.
 
-Networks, fingerprints and security are stored as text, not database enums: an unknown new value must not break reading. When old enum values are converted, the stored *names* differ from the values (`default` means `tls` for security, `none` for fingerprint, `vless` for type).
+The protocol is stored as text with the saved settings, and jobs and links read it there. The old type column is only used until the first read, and as a filler. Networks, fingerprints and security are also stored as text, not database enums: an unknown new value must not break reading. When old enum values are converted, the stored *names* differ from the values (`default` means `tls` for security, `none` for fingerprint, `vless` for type).
 
 ### Address of a link
 
@@ -181,7 +184,7 @@ New host
 - Steps 1 and 2 are one form on one screen, usable on a phone. Edit shows the same form, with the saved inbounds ticked.
 - "Panel address" accepts a domain or an IP address. "Master" is relabelled "Use HTTPS"; the API field name stays.
 - API token sign-in uses the existing marker (`username` = `api_token`), now with a proper control.
-- **The password is write-only.** Responses say only whether one is saved. Blank on edit keeps it.
+- **The password is write-only.** Responses say only whether one is saved. Blank on edit keeps it. The jobs and the x-ui client get the credentials through a separate internal object, not the API response they use today. The existing form follows these rules from phase 1.
 - **A new address, port or path, or turning HTTPS off, needs the password again**, for saving and for testing. Otherwise a stolen admin session could send the saved password to another server. **[call]**
 - Saving stores the host and its inbounds together or not at all. The backend reads the settings from x-ui itself; it does not trust the browser's copy.
 - A host that cannot be reached can still be edited and turned off. Only ticking new inbounds needs a connection.
@@ -239,7 +242,7 @@ Each phase is its own pull request, can be released alone, and gets a security r
 
 | Phase | Contents | Done when |
 |---|---|---|
-| 1. Safe reading and a real test | Read inbounds from x-ui, the allow list, the connection check and its dialog, write-only password, zone filter, fingerprint script | Every check step has a test for success and failure. No response contains a password or server key |
+| 1. Safe reading and a real test | Read inbounds from x-ui, the allow list, the connection check and its dialog, write-only password, zone filter, fingerprint script | Every check step has a test for success and failure. No response contains a password or server key, and the jobs still sign in |
 | 2. One entity | Migration, merged page, pinned links, refresh in the sync job, pause for missing or changed inbounds, last contact. Adding stays manual as today: an inbound by its x-ui id, and links with all values (pinned) | `/sub` output is byte-for-byte the same for every option. Refresh, unreachable, missing and off are tested |
 | 3. Correct links | Blank link fields, new writer for VLESS, VMess, Trojan and Shadowsocks with all transports, "Switch to x-ui" with preview | Fixed examples match x-ui's format per type and transport. Nothing changes until an admin switches |
 | 4. New host form | Picker (replaces adding by id), saving in one step, copy, turn off and remove with server cleanup, flow changes | Add, edit, copy, unreachable, turn off and remove are tested, on desktop and phone widths |
