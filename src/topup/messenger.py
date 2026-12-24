@@ -14,12 +14,19 @@ class Messenger(Protocol):
     ) -> None: ...
 
     def send_photo(
-        self, chat_id: int, photo_ref: str, caption: str,
+        self,
+        chat_id: int,
+        photo_ref: str,
+        caption: str,
         buttons: Optional[List[List[Button]]] = None,
     ) -> None: ...
 
     def send_document(
-        self, chat_id: int, data: bytes, filename: str, caption: str,
+        self,
+        chat_id: int,
+        data: bytes,
+        filename: str,
+        caption: str,
         buttons: Optional[List[List[Button]]] = None,
     ) -> None:
         """Upload file bytes under a file name (the receipt bytes, e.g. a PDF)."""

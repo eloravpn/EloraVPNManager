@@ -109,9 +109,7 @@ class TestOrderDebit(_MoneyCase):
             )
 
             with self.assertRaises(OrderStatusConflictError):
-                commerce_service.pay_order(
-                    stale, stale_order, OrderPay(price=40000)
-                )
+                commerce_service.pay_order(stale, stale_order, OrderPay(price=40000))
 
         self.assertEqual(self._balance(), 60000)
         self.assertEqual(self._count(Transaction), 1)

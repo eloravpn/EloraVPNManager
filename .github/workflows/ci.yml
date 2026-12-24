@@ -4,17 +4,21 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_call: # the release runs the same checks
+
+permissions:
+  contents: read
 
 jobs:
   backend:
     # ubuntu-latest (26.04) has no Python 3.9 builds; 3.9 matches the dev venv.
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # the help check compares with the base branch
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.9'
           cache: 'pip'
@@ -30,8 +34,57 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Check formatting
+        run: python -m black --check src tests main.py
+
       - name: Run tests
         run: python -m unittest discover -s tests -p "test_*.py"
+
+  migrations:
+    runs-on: ubuntu-22.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    env:
+      SERVER: postgresql://postgres:ci@localhost:5432
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # finds the last release tag
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.9'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # `alembic current` exits 0 even when the database is behind, hence the grep.
+      - name: Migrate an empty database
+        run: |
+          psql "$SERVER/postgres" -c 'CREATE DATABASE fresh'
+          export SQLALCHEMY_DATABASE_URL="$SERVER/fresh"
+          alembic upgrade head
+          alembic current | grep '(head)$'
+
+      - name: Migrate from the last release
+        run: |
+          release_head=$(python scripts/previous_release_head.py)
+          psql "$SERVER/postgres" -c 'CREATE DATABASE upgraded'
+          export SQLALCHEMY_DATABASE_URL="$SERVER/upgraded"
+          alembic upgrade "$release_head"
+          alembic upgrade head
+          alembic current | grep '(head)$'
 
   panel:
     runs-on: ubuntu-latest
@@ -39,9 +92,9 @@ jobs:
       run:
         working-directory: panel
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '18'
           cache: 'yarn'
@@ -60,3 +113,24 @@ jobs:
         run: yarn build
         env:
           CI: true
+
+  # A report, not a gate: many known advisories need Python 3.10+ or have no fix.
+  audit:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Report known vulnerabilities
+        run: |
+          backend=$(pipx run --spec pip-audit==2.9.0 pip-audit \
+            --requirement requirements.txt --no-deps --disable-pip --progress-spinner off --format markdown) || true
+          {
+            echo '## Backend packages'
+            # pip-audit prints nothing here both when all is well and when it fails
+            echo "${backend:-No findings, or the tool failed: see the log of this step.}"
+            echo
+            echo '## Panel packages'
+            echo '```'
+            yarn --cwd panel audit --summary 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

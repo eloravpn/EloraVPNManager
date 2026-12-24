@@ -87,8 +87,11 @@ class SendErrorLogTest(BotCase):
     def test_failed_purchase(self):
         service = SimpleNamespace(id=8, enable=True)
         self.bot.edit_message_text.side_effect = connection_error()
-        with patch.object(utils, "get_service", return_value=service), patch.object(
-            utils, "place_paid_order_once", side_effect=connection_error()
+        with (
+            patch.object(utils, "get_service", return_value=service),
+            patch.object(
+                utils, "place_paid_order_once", side_effect=connection_error()
+            ),
         ):
             self.logged(self.press, "buy_service_step_2:8:0")
         self.assertIn("in buy_service_step_2", self.log_text)  # where it failed

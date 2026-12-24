@@ -305,8 +305,9 @@ class SaveFromLinkTest(BotCase):
 
     def filter(self, update):
         user = SimpleNamespace(force_join_channel=True, banned=False)
-        with patch.object(utils, "add_or_get_user", return_value=user), patch.object(
-            self.user.config, "TELEGRAM_CHANNEL", "main"
+        with (
+            patch.object(utils, "add_or_get_user", return_value=user),
+            patch.object(self.user.config, "TELEGRAM_CHANNEL", "main"),
         ):
             self.bot.get_chat_member.return_value = SimpleNamespace(status="left")
             return self.user.IsSubscribedUser.check(update)
@@ -354,8 +355,9 @@ class SaveFromLinkTest(BotCase):
     def test_a_save_error_never_stops_the_customer(self):
         update = self.message_with("/start c_SAVE20")
         user = SimpleNamespace(force_join_channel=False, banned=False)
-        with patch.object(utils, "add_or_get_user", return_value=user), patch.object(
-            purchase, "save_code_for", side_effect=RuntimeError("db")
+        with (
+            patch.object(utils, "add_or_get_user", return_value=user),
+            patch.object(purchase, "save_code_for", side_effect=RuntimeError("db")),
         ):
             self.assertTrue(self.user.IsSubscribedUser.check(update))
 
@@ -476,13 +478,17 @@ class TypingTest(BotCase):
         self.topup.messenger = MagicMock()
         self.topup.messenger.download_receipt.return_value = b"x"
         self.topup.post_admin_card = MagicMock()
-        with patch.object(
-            utils, "get_available_payment_accounts",
-            return_value=[self.db.get(PaymentAccount, 7)],
-        ), patch.object(
-            utils,
-            "add_or_get_user",
-            return_value=SimpleNamespace(id=self.customer.id, banned=False),
+        with (
+            patch.object(
+                utils,
+                "get_available_payment_accounts",
+                return_value=[self.db.get(PaymentAccount, 7)],
+            ),
+            patch.object(
+                utils,
+                "add_or_get_user",
+                return_value=SimpleNamespace(id=self.customer.id, banned=False),
+            ),
         ):  # the amount step re-reads the account
             self.topup.topup_amount(self.message("100000"))
         photo = SimpleNamespace(
