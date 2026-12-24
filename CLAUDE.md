@@ -16,11 +16,13 @@ VPN account manager: FastAPI backend (`src/`) + React admin panel (`panel/`), wi
 python -m unittest discover -s tests -p "test_*.py"
 # help docs: both languages, links, and help for every changed feature (compares commits)
 python scripts/check_help.py --base origin/main
-# format backend
-python -m black src tests
+# format backend (CI fails on unformatted code; committed Alembic revisions are excluded)
+python -m black src tests main.py
 # migrations (script_location = src/migration/alembic; DB url from SQLALCHEMY_DATABASE_URL)
 alembic revision --autogenerate -m "msg"
 alembic upgrade head
+# newest migration of the last release: CI upgrades PostgreSQL from there and from empty
+python scripts/previous_release_head.py
 # panel (run inside panel/)
 yarn test --watchAll=false
 CI=true yarn build   # CI=true turns ESLint warnings into build errors

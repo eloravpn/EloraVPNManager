@@ -1,0 +1,39 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      backend:
+        patterns: ['*']
+    ignore:
+      # Moving to Pydantic v2 is a project of its own.
+      - dependency-name: pydantic
+        update-types: ['version-update:semver-major']
+      # FastAPI 0.126 dropped Pydantic v1.
+      - dependency-name: fastapi
+        versions: ['>=0.126']
+
+  - package-ecosystem: npm
+    directory: /panel
+    schedule:
+      interval: weekly
+    groups:
+      panel:
+        patterns: ['*']
+    ignore:
+      - dependency-name: react
+        update-types: ['version-update:semver-major']
+      - dependency-name: react-dom
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@mui/*'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
