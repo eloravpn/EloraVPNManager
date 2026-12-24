@@ -1,7 +1,10 @@
 """The fingerprint the owner compares before and after link building changes."""
 
 import io
-import re
+import logging
+import os
+import subprocess
+import sys
 import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
@@ -20,6 +23,9 @@ from src.inbounds.schemas import InboundNetwork, InboundSecurity, InboundType
 FIRST = "11111111-1111-4111-8111-111111111111"
 SECOND = "22222222-2222-4222-8222-222222222222"
 OTHER = "33333333-3333-4333-8333-333333333333"
+# made up: a mistyped database URL, whose text SQLAlchemy quotes in its error
+BAD_URL = "postgresql//bob:S3CRETPW@db.example.com/elora"
+SECRETS = ("S3CRETPW", "db.example.com", "postgresql//")
 
 
 def option(lines, zone, name):
@@ -176,7 +182,67 @@ class FingerprintTest(unittest.TestCase):
         self.db.commit()
         with self.assertRaises(SystemExit) as stopped:
             self.run_main()
-        self.assertIn("No host zone", str(stopped.exception.code))
+        self.assertIn("Nothing was hashed", str(stopped.exception.code))
+
+    def test_the_command_fails_when_no_zone_has_an_account(self):
+        self.db.query(Account).delete()
+        self.db.commit()
+        out = io.StringIO()
+        with patch("src.database.SessionLocal", self.Session), redirect_stdout(out):
+            with self.assertRaises(SystemExit) as stopped:
+                main([])
+        self.assertIn("Nothing was hashed", str(stopped.exception.code))
+        self.assertEqual(
+            out.getvalue().splitlines(), ["zone=1 no account", "zone=2 no account"]
+        )
+
+    def test_the_command_reads_in_read_only_transactions(self):
+        self.config_of(1).alpn = "{"  # a failed answer ends the transaction
+        self.db.commit()
+        options = []
+        event.listen(
+            self.engine,
+            "before_cursor_execute",
+            lambda conn, *rest: options.append(conn.get_execution_options()),
+        )
+        with self.assertRaises(SystemExit):
+            self.run_main()
+        self.assertTrue(options)
+        for used in options:
+            self.assertTrue(used.get("postgresql_readonly"), used)
+
+    def test_a_failure_to_open_or_close_the_session_prints_no_address(self):
+        for step in ("open", "close"):
+            with self.subTest(step):
+                error = ValueError(f"cannot reach {BAD_URL}")
+                out = io.StringIO()
+                with patch("src.database.SessionLocal") as factory:
+                    if step == "open":
+                        factory.side_effect = error
+                    else:
+                        factory.return_value.close.side_effect = error
+                    with redirect_stdout(out), self.assertRaises(SystemExit) as stopped:
+                        main([])
+                self.assertEqual(stopped.exception.code, "Failed: ValueError")
+                self.assertEqual(out.getvalue(), "")
+                self.assertEqual(logging.root.manager.disable, logging.NOTSET)
+
+    def test_a_mistyped_database_url_is_not_printed(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        run = subprocess.run(
+            [sys.executable, "scripts/subscription_fingerprint.py"],
+            cwd=root,
+            env=dict(os.environ, SQLALCHEMY_DATABASE_URL=BAD_URL, DEBUG="true"),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=60,
+        )
+        self.assertEqual(run.returncode, 1)
+        self.assertIn("Failed: ArgumentError", run.stderr)
+        for secret in SECRETS:
+            self.assertNotIn(secret, run.stdout + run.stderr)
 
     def test_the_command_does_not_print_a_database_error(self):
         InboundConfig.__table__.drop(self.engine)
