@@ -1,6 +1,6 @@
 # Merged inbounds and host setup: design
 
-Date: 2026-12-24. Status: waiting for owner approval. Checked against 3x-ui v3.13.0.
+Date: 2026-12-24. Status: approved by the owner; phase 1 is planned. Checked against 3x-ui v3.13.0.
 
 Marks: **[owner]** = decided by the owner. **[call]** = my proposal, open to correction.
 
