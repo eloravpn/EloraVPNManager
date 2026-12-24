@@ -66,7 +66,7 @@ The structure follows Diataxis: tutorials, how-to guides, reference and explanat
 
 - Array order is display order. `covers` holds path prefixes, not patterns.
 - `excluded`: code that needs no help, each with a reason (for example `src/migration/`, `src/utils/`).
-- `pending`: features not documented yet. It exists only so the work can land in steps, and must be empty at the end of step 3.
+- `pending`: code whose help is still to come, each as a path prefix and the planned page. Changes under it need no page edit yet. It exists only so the work can land in steps, and must be empty at the end of step 3.
 
 A manifest replaces front matter because GitHub would show front matter as a table, and it would be repeated in each language.
 
@@ -91,6 +91,27 @@ A manifest replaces front matter because GitHub would show front matter as a tab
 - **Concepts (3):** customers, services, orders and money; zones, hosts, inbounds and configs; the life of an account, including reserves.
 - **Customers (8):** get started and the free test; buy; top up; connect; renew or reserve; manage a service; discounts and inviting friends; fix problems.
 
+Where each backend folder is documented:
+
+| Folder in `src/` | Page |
+|---|---|
+| `accounts`, `users`, `hosts` (and zones), `inbounds`, `inbound_configs`, `discount`, `campaign`, `auto_message`, `notification` | the menu page of the same name |
+| `commerce` | Orders, Payments, Transactions, Money Report, Services |
+| `topup` | Payments, receipt bot, top-up pages |
+| `referral` | invite friends pages |
+| `config_setting`, `system` (version), restart | Settings |
+| `admins` | first setup (login) |
+| `telegram` | bot pages, one prefix per subfolder |
+| `subscription` | subscription link and page |
+| `jobs` | automatic jobs |
+| `middleware` | Hosts (connection to x-ui) |
+| `club` | automatic jobs. It runs hourly but has no panel page, so it is described as background work, not offered as a feature |
+| `messages.py`, `config.py` | customer bot; Settings |
+| `monitoring` | excluded: an endpoint that only stores results, with nothing to see |
+| `migration`, `utils`, `database.py`, `db_config.py`, `exc.py`, `logger.py`, `__init__.py` | excluded: internal |
+
+The bot's `/game` command needs `WEB_APP_URL`, which is empty by default. It gets a note in the customer bot reference and stays out of the customer guide.
+
 Page boundaries may change while writing. Coverage may not.
 
 ## Panel
@@ -102,8 +123,10 @@ Page boundaries may change while writing. Coverage may not.
 - **Language:** Persian by default; the choice is remembered in the browser and switching keeps the same page.
 - **Direction:** `dir` and `lang` go on the help area only. Code blocks stay left-to-right. The rest of the panel does not change.
 - **Rendering:** the loader removes the Persian wrapper lines, and raw HTML is not rendered. Relative `.md` links become panel links. Links are visibly styled, because the panel's global CSS removes underlines and colour.
-- **Errors:** page addresses are checked against the manifest before loading, because the server answers a missing file with the panel's own page and status 200. An unknown page shows "not found" with a link to the list; a failed load shows a retry.
+- **Errors:** page addresses are checked against the manifest before loading, because the server answers a missing file with the panel's own page and status 200. An unknown page shows "not found" with a link to the list; a failed load, including a manifest that is not valid JSON, shows a retry. Help files are fetched with `cache: 'no-cache'`, so an update never shows old help.
 - **Weight:** help pages load on demand, so other panel pages do not get heavier.
+
+**Accepted trade-off: the panel's address.** `/guide` is served by the same app as the login page, so a guide address on the panel's domain shows that domain to every customer. An owner who wants to avoid this points a separate domain at the server and forwards only `/guide`, `/guide/*` and `/static/*`. The app also reads `/static/config.json`, which contains the API address: with `CUSTOM_BASE_URL` set, that is the panel's own address.
 
 Keeping operator help behind login is navigation, not secrecy. The files are public on GitHub and under `/static`.
 
@@ -111,7 +134,7 @@ Keeping operator help behind login is navigation, not secrecy. The files are pub
 
 - New optional setting `CUSTOMER_GUIDE_URL` (settings are key and value rows, so no migration), next to the four help video fields in Telegram settings. When it holds an `http` or `https` address, the help message gets a guide button under the videos. When it is empty, there is no button.
 - The address is not guessed from the subscription domain, because a proxy may forward only the subscription link and customers would get a dead button.
-- The help keyboard skips video buttons whose address is empty. They default to empty today, and one invalid button can make Telegram reject the whole message.
+- The help keyboard skips video buttons whose address is empty. They default to empty today, and one invalid button can make Telegram reject the whole message. With no address at all, the message goes out without a keyboard.
 
 ## Keeping it current
 
@@ -119,14 +142,14 @@ Keeping operator help behind login is navigation, not secrecy. The files are pub
 
 **Always**
 - Every manifest page exists in both languages, and every file under `en/` and `fa/` is in the manifest.
-- Heading levels match between languages; Persian files have the wrapper; there are no images; relative links resolve.
-- Every folder in `src/` and `panel/src/pages/`, and every panel menu page, is covered, excluded with a reason, or pending.
+- Heading levels match between languages; Persian files have the wrapper with a blank line inside each end (GitHub needs it to render the Markdown); there are no images; relative links resolve.
+- Every non-test file in `src/` and `panel/src/pages/`, plus `install.sh` and the panel menu file, matches a prefix that is covered, excluded with a reason, or pending. Checking files, not folders, means a page about one part of the bot cannot hide a new part.
 
 **On pull requests**, comparing with the base branch
 - For each changed file under a `covers` prefix, at least one of the pages covering it must change too. Test files do not count.
 - A page changed in one language must change in the other.
 - `pending` may only shrink (skipped in the first pull request, which has no earlier manifest).
-- Exception: a commit with the trailer `Help-Not-Needed: <reason>`. An empty reason fails. The reason is printed in the CI log. It waives only the first rule in this list.
+- Exception: a commit with the trailer `Help-Not-Needed: <reason>`. An empty reason fails. The reason is printed in the CI log. It applies to the whole pull request and waives the first two rules, so a wording fix in one language does not need a fake edit in the other.
 
 CI needs full git history for this (`fetch-depth: 0`). The trailer is read from commits, not the pull request text, because editing that text does not run CI again.
 
