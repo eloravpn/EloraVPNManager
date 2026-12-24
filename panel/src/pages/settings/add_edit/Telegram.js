@@ -19,6 +19,7 @@ const validationSchema = yup.object({
   ANDROID_HELP_POST_URL: yup.string().nullable(),
   WINDOWS_HELP_POST_URL: yup.string().nullable(),
   MAC_HELP_POST_URL: yup.string().nullable(),
+  CUSTOMER_GUIDE_URL: yup.string().nullable(),
   TELEGRAM_ADMIN_ID: yup.number().nullable(),
   TEST_SERVICE_ID: yup.number().nullable()
 });
@@ -34,6 +35,7 @@ const initialForm = {
   ANDROID_HELP_POST_URL: '',
   WINDOWS_HELP_POST_URL: '',
   MAC_HELP_POST_URL: '',
+  CUSTOMER_GUIDE_URL: '',
   TELEGRAM_ADMIN_ID: 0,
   TEST_SERVICE_ID: 0
 };
@@ -147,6 +149,13 @@ const TelgramSettings = (props) => {
                   label="MAC book help post url in your channel"
                   type="text"
                   helperText="ex: https://t.me/elora/21"
+                />
+                <TextField
+                  id={'CUSTOMER_GUIDE_URL'}
+                  name={'CUSTOMER_GUIDE_URL'}
+                  label="Customer guide URL"
+                  type="text"
+                  helperText="ex: https://yourdomain.com/guide. Customers will see this domain. Leave empty for no button. Restart to apply."
                 />
                 <TextField
                   id={'TEST_SERVICE_ID'}

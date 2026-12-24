@@ -241,7 +241,8 @@ class PriceListTest(PurchaseCase):
 class HelpLinksTest(PurchaseCase):
     def test_sends_the_help_as_a_new_message_and_answers(self):
         call = self.call("help_links")
-        self.user.help_links(call)
+        with patch("src.config.IPHONE_HELP_POST_URL", "https://t.me/x/1"):
+            self.user.help_links(call)
         sent = self.bot.send_message.call_args
         self.assertEqual(sent.args[0], self.chat)
         self.assertIsNotNone(sent.kwargs["reply_markup"])
