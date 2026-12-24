@@ -58,6 +58,21 @@
       ]
     },
     {
+      "path": "operators/how-to/add-a-server",
+      "audience": "operators",
+      "type": "how-to",
+      "title": {
+        "en": "Add a server",
+        "fa": "افزودن سرور"
+      },
+      "covers": [
+        "src/hosts/",
+        "panel/src/pages/hosts/",
+        "panel/src/pages/inbounds/",
+        "panel/src/pages/inbounds_configs/"
+      ]
+    },
+    {
       "path": "operators/reference/users",
       "audience": "operators",
       "type": "reference",
@@ -149,6 +164,60 @@
       ]
     },
     {
+      "path": "operators/reference/zones",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Zones",
+        "fa": "زون‌ها"
+      },
+      "covers": [
+        "src/hosts/",
+        "panel/src/pages/zones/"
+      ]
+    },
+    {
+      "path": "operators/reference/hosts",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Hosts",
+        "fa": "سرورها"
+      },
+      "covers": [
+        "src/hosts/",
+        "src/middleware/",
+        "panel/src/pages/hosts/"
+      ]
+    },
+    {
+      "path": "operators/reference/inbounds",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Inbounds",
+        "fa": "اینباندها"
+      },
+      "covers": [
+        "src/inbounds/",
+        "src/middleware/",
+        "panel/src/pages/inbounds/"
+      ]
+    },
+    {
+      "path": "operators/reference/inbound-configs",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Inbound Configs",
+        "fa": "کانفیگ‌ها"
+      },
+      "covers": [
+        "src/inbound_configs/",
+        "panel/src/pages/inbounds_configs/"
+      ]
+    },
+    {
       "path": "operators/concepts/customers-orders-and-money",
       "audience": "operators",
       "type": "concepts",
@@ -158,6 +227,20 @@
       },
       "covers": [
         "src/commerce/"
+      ]
+    },
+    {
+      "path": "operators/concepts/servers-and-configs",
+      "audience": "operators",
+      "type": "concepts",
+      "title": {
+        "en": "Servers and configs",
+        "fa": "سرورها و کانفیگ‌ها"
+      },
+      "covers": [
+        "src/hosts/",
+        "src/inbounds/",
+        "src/inbound_configs/"
       ]
     },
     {
@@ -290,38 +373,6 @@
     {
       "path": "panel/src/pages/auto_messages/",
       "page": "operators/reference/auto-messages"
-    },
-    {
-      "path": "panel/src/pages/zones/",
-      "page": "operators/reference/zones"
-    },
-    {
-      "path": "src/hosts/",
-      "page": "operators/reference/hosts"
-    },
-    {
-      "path": "src/middleware/",
-      "page": "operators/reference/hosts"
-    },
-    {
-      "path": "panel/src/pages/hosts/",
-      "page": "operators/reference/hosts"
-    },
-    {
-      "path": "src/inbounds/",
-      "page": "operators/reference/inbounds"
-    },
-    {
-      "path": "panel/src/pages/inbounds/",
-      "page": "operators/reference/inbounds"
-    },
-    {
-      "path": "src/inbound_configs/",
-      "page": "operators/reference/inbound-configs"
-    },
-    {
-      "path": "panel/src/pages/inbounds_configs/",
-      "page": "operators/reference/inbound-configs"
     },
     {
       "path": "src/config.py",

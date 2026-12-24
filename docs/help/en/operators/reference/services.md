@@ -33,3 +33,4 @@ The **Filters** icon shows only enabled or only disabled plans.
 ## Related pages
 
 - [Orders](orders.md)
+- [Zones](zones.md)
