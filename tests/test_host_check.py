@@ -455,6 +455,14 @@ class HostCheckTest(CheckCase):
             ("warn", "No answer: Bad (127.0.0.1:70000)" + FROM_ELORA),
         )
 
+    def test_an_ipv6_customer_address_is_tried_without_its_brackets(self):
+        with patch.object(check, "_connect") as connect:
+            self.run_check(
+                addresses=[CustomerAddress("Six", "[2001:db8::1]", 443, False)]
+            )
+        self.assertEqual(connect.call_args.args[:2], ("2001:db8::1", 443))
+        self.assertEqual(self.steps["customer_addresses"][0], "ok")
+
     def connect_only_to(self, reachable):
         stop = threading.Event()
         self.addCleanup(stop.set)
@@ -532,10 +540,10 @@ class HostCheckTest(CheckCase):
         self.run_check()
         self.assertEqual(self.xui_class.call_args.kwargs["timeout"], 4)
         self.assertEqual(self.api.list_inbounds.call_args.kwargs["timeout"], 10)
-        self.limits(TOTAL_SECONDS=10)
+        self.limits(TOTAL_SECONDS=8)
         self.run_check()
-        self.assertLessEqual(self.xui_class.call_args.kwargs["timeout"], 2)
-        self.assertLess(self.api.list_inbounds.call_args.kwargs["timeout"], 10)
+        self.assertLessEqual(self.xui_class.call_args.kwargs["timeout"], 8 / 5)
+        self.assertLessEqual(self.api.list_inbounds.call_args.kwargs["timeout"], 8)
 
     def test_an_unexpected_error_fails_its_step_only(self):
         with patch.object(

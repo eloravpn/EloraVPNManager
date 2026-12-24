@@ -359,7 +359,14 @@ class _Check:
         seconds = self.limit(STEP_SECONDS)
         end = time.monotonic() + seconds
         tries = [
-            (address, _start(partial(_connect, address.address, address.port, seconds)))
+            (
+                address,
+                _start(
+                    partial(
+                        _connect, address.address.strip("[]"), address.port, seconds
+                    )
+                ),
+            )
             for address in tcp
             if address.address
         ]
