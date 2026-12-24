@@ -301,7 +301,8 @@ def _hysteria(settings, stream, option):
 
 
 def _packet_size(value: str) -> str:
-    match = re.fullmatch(r"([0-9]+)-([0-9]+)", value)
+    # Newer Python 3.9 releases refuse to turn very long digit texts into int
+    match = re.fullmatch(r"0*([0-9]{1,4})-0*([0-9]{1,4})", value)
     if not match:
         return ""
     low, high = int(match[1]), int(match[2])
