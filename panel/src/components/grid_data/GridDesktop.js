@@ -37,6 +37,7 @@ const style = {
     borderTopRightRadius: '8px',
     borderBottomStartRadius: '8px'
   },
+  '& .MuiDataGrid-cell, & .MuiDataGrid-columnHeader': { padding: '0 8px' },
   // Row actions stay on screen when a wide table scrolls sideways.
   '& .MuiDataGrid-cell[data-field="actions"]': {
     position: 'sticky',
@@ -235,7 +236,7 @@ const CustomGrid = forwardRef(
               {
                 field: 'id',
                 headerName: 'ID',
-                width: 64,
+                width: 60,
                 headerClassName: 'super-app-theme--header',
                 align: 'left'
               },

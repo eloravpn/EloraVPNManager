@@ -110,7 +110,7 @@ const KpiCard = ({ title, value, sub, loading, failed, to, attention }) => (
 const Dashboard = () => {
   const [reportHosts, setReportHosts] = useState([]);
   const [labelReportHost, setLabelReportHost] = useState([]);
-  const [totalUsage, setTotalUsage] = useState({ download: 0, upload: 0, avg: 0 });
+  const [totalUsage, setTotalUsage] = useState({ download: 0, upload: 0, avg: 0, per: 'hour' });
   const [isLoadingGetReport, setIsLoadingGetReport] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [kpis, setKpis] = useState({ active: 0, total: 0, pendingPayments: 0, openOrders: 0 });
@@ -148,7 +148,8 @@ const Dashboard = () => {
         avg:
           data.length > 0
             ? (data.reduce((acc, curr) => acc + curr.count, 0) / data.length).toFixed(0)
-            : 0
+            : 0,
+        per: range.trunc
       });
       setLastUpdated(dayjs());
     } catch (e) {
@@ -347,7 +348,7 @@ const Dashboard = () => {
                       value={`${(
                         convertByteToInt(totalUsage.download) + convertByteToInt(totalUsage.upload)
                       ).toFixed(2)} GB`}
-                      sub={`Avg ${totalUsage.avg} active users per hour`}
+                      sub={`Avg ${totalUsage.avg} active users per ${totalUsage.per}`}
                     />
                   </Grid>
                 </Grid>

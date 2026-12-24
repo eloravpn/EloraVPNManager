@@ -7,9 +7,10 @@ import dayjs from 'dayjs';
 import { Form, Formik } from 'formik';
 import useUsers from 'hooks/useUsers';
 import UserInfo from 'pages/components/user_info';
+import { buildRange } from 'pages/dashboard/range';
 import { memo, useEffect, useRef, useState } from 'react';
 import { getReportAccount } from 'services/reportService';
-import { convertByteToInt, exportAsImage, getBetweenDate, getDayPersian } from 'utils';
+import { convertByteToInt, exportAsImage, getDayPersian } from 'utils';
 import TableUsage from './Table';
 
 var utc = require('dayjs/plugin/utc');
@@ -32,56 +33,22 @@ const Usages = (props) => {
 
   const handleSubmit = async (values) => {
     setIsLoadingGetReport(true);
-    var obj = {};
-    const a = dayjs().utc().subtract(24, 'hour').format('YYYY-MM-DD HH:mm');
-    const b = dayjs().utc().format(`YYYY-MM-DD HH:mm`);
-
-    if (values.date === 24)
-      obj = {
-        start_date: a,
-        end_date: b,
-        trunc: 'hour'
-      };
-    if (values.date === 1)
-      obj = {
-        end_date: dayjs().utc().format(),
-        start_date: dayjs(dayjs().format('YYYY-MM-DD 00:00')).utc().format(),
-        trunc: 'hour'
-      };
-    if (values.date === 7)
-      obj = {
-        end_date: getBetweenDate(1),
-        start_date: getBetweenDate(7),
-        trunc: 'day'
-      };
-    if (values.date >= 30)
-      obj = {
-        end_date: getBetweenDate(1),
-        start_date: getBetweenDate(values.date),
-        trunc: 'day'
-      };
-    if (values.date === -1) {
-      obj = {
-        end_date: getBetweenDate(1),
-        start_date: null,
-        trunc: 'day'
-      };
-    }
+    const range = buildRange(values);
     try {
       const { data } = await getReportAccount({
         account_id: initial.id,
-        ...obj
+        ...range
       });
       // newest first, as the table shows it
       setReportHosts(
         (data ?? []).map((i) => ({
           ...i,
           when:
-            obj.trunc === 'hour'
+            range.trunc === 'hour'
               ? getDayPersian(i.date)
               : getDayPersian(i.date.slice(0, 10), 'jYYYY/jM/jD'),
           label:
-            obj.trunc === 'hour'
+            range.trunc === 'hour'
               ? dayjs.utc(i.date).tz('Asia/Tehran').format('HH:mm')
               : getDayPersian(i.date.slice(0, 10), 'jYYYY/jM/jD')
         }))

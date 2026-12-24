@@ -299,7 +299,7 @@ const Sidebar = (props) => {
             // Lets the main column shrink beside the drawer instead of pushing the page wider.
             flexGrow: 1,
             minWidth: 0,
-            p: { xs: 2, sm: 3, lg: 5 }
+            p: { xs: 2, sm: 3, xl: 5 }
           }}
           maxWidth="fluid"
         >

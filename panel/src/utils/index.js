@@ -123,15 +123,6 @@ const getExpireTime = (value) => {
   return newDateObj.toISOString();
 };
 
-const getBetweenDate = (value) => {
-  let numberOfMlSeconds = new Date().getTime();
-  let addMlSeconds = 24 * value * 60 * 60 * 1000;
-  let newDateObj = new Date(numberOfMlSeconds - addMlSeconds);
-
-  // setexpiredAt(newDateObj.toString());
-  return newDateObj.toISOString();
-};
-
 const convertToByte = (value) => {
   return value * Math.pow(1024, 3).toFixed(0);
 };
@@ -269,6 +260,5 @@ export {
   removeCharacter,
   emailGenerator,
   largestElement,
-  getBetweenDate,
   isPositive
 };
