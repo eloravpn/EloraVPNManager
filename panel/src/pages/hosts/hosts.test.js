@@ -1,7 +1,10 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { createRef } from 'react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HttpService from 'components/httpService';
 import AddEdit from './add_edit/AddEdit';
+import HostCheckDialog from './check';
+import Hosts from '.';
 
 jest.mock('components/httpService', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('components/httpService/Http', () => ({
@@ -16,6 +19,17 @@ jest.mock('hooks/useHostZones', () => {
   };
   return { __esModule: true, default: () => zones };
 });
+
+// the grid only has to offer the row actions
+jest.mock('components/grid_data', () => ({
+  __esModule: true,
+  default: ({ moreActions }) => (
+    <button onClick={() => moreActions.find((a) => a.name === 'Test').onClick({ row: mockRow })}>
+      Test
+    </button>
+  )
+}));
+const mockRow = { id: 1, name: 'Old' };
 
 const saved = {
   name: 'Old',
@@ -44,7 +58,8 @@ const openForm = (initial) => {
   return { post, put, field };
 };
 
-const save = () => act(() => userEvent.click(screen.getByRole('button', { name: 'Save' })));
+const click = (name) => userEvent.click(screen.getByRole('button', { name }));
+const save = () => click('Save');
 
 test('editing keeps the saved password unless a new one is typed', async () => {
   const { put, field } = openForm(row);
@@ -70,4 +85,125 @@ test('a new host needs a password', async () => {
 
   expect(await screen.findByText('password is a required field')).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
+});
+
+const answer = (message) => ({
+  data: {
+    ok: false,
+    steps: [
+      { key: 'address', status: 'ok', message: 'panel.example.com was found' },
+      { key: 'port', status: 'fail', message },
+      { key: 'https', status: 'warn', message: 'Certificate expires in 3 days' },
+      { key: 'sign_in', status: 'ok', message: 'Signed in' },
+      { key: 'version', status: 'ok', message: 'x-ui 3.5.0' },
+      { key: 'xray', status: 'ok', message: 'Xray is running' },
+      { key: 'inbounds', status: 'ok', message: '2 inbounds found' },
+      { key: 'customer_addresses', status: 'skipped', message: 'Not checked' }
+    ],
+    inbounds: []
+  }
+});
+const REFUSED = 'panel.example.com refused port 2053.';
+
+const openList = (post) => {
+  HttpService.mockReturnValue({ post });
+  render(<Hosts />);
+  return click('Test');
+};
+
+test('Test on a saved host lists every step', async () => {
+  const post = jest.fn().mockResolvedValue(answer(REFUSED));
+  await openList(post);
+
+  const result = await screen.findByRole('status');
+  expect(await within(result).findByText(REFUSED)).toBeInTheDocument();
+  expect(post.mock.calls[0][0]).toBe('middleware/hosts/1/test-connection');
+  expect(
+    within(result)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent)
+  ).toEqual([
+    'Address: OKpanel.example.com was found',
+    `Port: Failed${REFUSED}`,
+    'HTTPS certificate: WarningCertificate expires in 3 days',
+    'Sign-in: OKSigned in',
+    'x-ui version: OKx-ui 3.5.0',
+    'Xray: OKXray is running',
+    'Inbounds: OK2 inbounds found',
+    'Customer addresses: SkippedNot checked'
+  ]);
+});
+
+test('Test connection in the form sends the unsaved values and saves nothing', async () => {
+  const { post, put, field } = openForm(row);
+  post.mockResolvedValue(answer(REFUSED));
+  // the name is not needed to check a connection
+  await userEvent.clear(field('name'));
+  await userEvent.clear(field('port'));
+  await userEvent.type(field('port'), '2096');
+  await click('Test connection');
+
+  expect(await screen.findByText(REFUSED)).toBeInTheDocument();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post.mock.calls[0].slice(0, 2)).toEqual([
+    'middleware/hosts/test-connection',
+    { ...saved, name: '', port: '2096', id: 1, password: '' }
+  ]);
+  expect(put).not.toHaveBeenCalled();
+});
+
+test('Test connection marks the missing fields and does not send', async () => {
+  const { post, field } = openForm('');
+  await userEvent.type(field('domain'), 'new.example.com');
+  await click('Test connection');
+
+  expect(await screen.findByText('password is a required field')).toBeInTheDocument();
+  expect(screen.getByText('ip is a required field')).toBeInTheDocument();
+  expect(screen.queryByText('name is a required field')).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+
+test.each([
+  [
+    'Enter the password again: the address changed.',
+    'Enter the password again: the address changed.'
+  ],
+  [[{ loc: ['body', 'port'], msg: 'bad' }], 'The check could not run. Try again.']
+])('a refused request shows the reason from the server (%#)', async (detail, shown) => {
+  await openList(jest.fn().mockRejectedValue({ response: { status: 400, data: { detail } } }));
+
+  expect(await screen.findByText(shown)).toBeInTheDocument();
+});
+
+test('Test again repeats the request', async () => {
+  const post = jest
+    .fn()
+    .mockResolvedValueOnce(answer(REFUSED))
+    .mockResolvedValueOnce(answer('Port 2053 is open, 5 ms'));
+  await openList(post);
+  await screen.findByText(REFUSED);
+  await click('Test again');
+
+  expect(await screen.findByText('Port 2053 is open, 5 ms')).toBeInTheDocument();
+  expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
+});
+
+test('closing while it runs ignores the late answer', async () => {
+  let finish;
+  const post = jest
+    .fn()
+    .mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    .mockReturnValueOnce(new Promise(() => {}));
+  HttpService.mockReturnValue({ post });
+  const dialog = createRef();
+  render(<HostCheckDialog ref={dialog} />);
+
+  act(() => dialog.current.run('first', undefined, 'First'));
+  await click('close');
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  act(() => dialog.current.run('second', undefined, 'Second'));
+  await act(async () => finish(answer(REFUSED)));
+
+  expect(screen.getByText('Checking Second...')).toBeInTheDocument();
+  expect(screen.queryByText(REFUSED)).not.toBeInTheDocument();
 });

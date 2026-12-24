@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { DialogActions, Grid } from '@mui/material';
 import { Form, Formik } from 'formik';
 import TextField from 'components/formik/textfield';
@@ -10,6 +10,7 @@ import Http from 'components/httpService/Http';
 import Switch from 'components/formik/switch';
 import Button from 'components/button';
 import useHostZones from '../../../hooks/useHostZones';
+import HostCheckDialog from '../check';
 
 const validationSchema = yup.object({
   name: yup.string().required(),
@@ -33,6 +34,9 @@ const validationSchema = yup.object({
     )
     .required()
 });
+
+// what a connection check needs; the other fields may still be empty
+const CHECK_FIELDS = ['domain', 'ip', 'port', 'type', 'password'];
 
 const types = [{ id: 'X-UI-MHSANAEI', name: 'X-UI-MHSANAEI' }];
 
@@ -60,6 +64,7 @@ const AddEdit = (props) => {
   const { refrence, initial, createRow, editRow } = props;
   const [postDataLoading, setPostDataLoading] = useState(false);
   const { getHostZones, hostZones, isLoading } = useHostZones();
+  const checkRef = useRef();
 
   useEffect(() => {
     getHostZones();
@@ -96,6 +101,20 @@ const AddEdit = (props) => {
       });
   };
 
+  const testConnection = async ({ values, touched, validateForm, setTouched }) => {
+    const errors = await validateForm();
+    const invalid = CHECK_FIELDS.filter((name) => errors[name]);
+    if (invalid.length) {
+      setTouched({ ...touched, ...Object.fromEntries(invalid.map((name) => [name, true])) });
+      return;
+    }
+    checkRef.current.run(
+      `${api.middleware}/hosts/test-connection`,
+      values,
+      values.name || values.domain
+    );
+  };
+
   return (
     <Formik
       initialValues={initial?.id ? editForm(initial) : initialForm}
@@ -108,7 +127,7 @@ const AddEdit = (props) => {
         initial?.id ? handleEdit(values) : handleCreate(values);
       }}
     >
-      {() => (
+      {(form) => (
         <Form>
           <Grid container spacing={12} rowSpacing={2}>
             <Grid item xs={12} md={4}>
@@ -158,6 +177,9 @@ const AddEdit = (props) => {
             </Grid>
           </Grid>
           <DialogActions>
+            <Button variant="outlined" onClick={() => testConnection(form)} sx={{ mr: 'auto' }}>
+              Test connection
+            </Button>
             <Button variant="text" color="inherit" onClick={() => refrence.current.changeStatus()}>
               Cancel
             </Button>
@@ -165,6 +187,7 @@ const AddEdit = (props) => {
               Save
             </Button>
           </DialogActions>
+          <HostCheckDialog ref={checkRef} />
         </Form>
       )}
     </Formik>
