@@ -11,15 +11,16 @@ from typing import Iterator, List
 
 import requests
 from requests.adapters import HTTPAdapter
+from urllib3.util.connection import allowed_gai_family
 
 MAX_REPLY_BYTES = 32 * 1024 * 1024  # an inbound list holds every customer
 
 
-def connect(address: str, port: int, seconds: float) -> socket.socket:
+def connect(address: str, port: int, seconds: float, family: int) -> socket.socket:
     """Shares the time over the addresses of a name, so a silent one does not hide
     one that answers."""
     end = time.monotonic() + seconds
-    found = socket.getaddrinfo(address, port, type=socket.SOCK_STREAM)
+    found = socket.getaddrinfo(address, port, family, socket.SOCK_STREAM)
     targets = list(dict.fromkeys(target[:2] for *_, target in found))
     error = OSError("The name has no address")
     for index, target in enumerate(targets):
@@ -35,16 +36,20 @@ def connect(address: str, port: int, seconds: float) -> socket.socket:
 
 
 class Cutter:
-    """Shuts the connections it watches when their time is up."""
+    """Shuts the connections it watches when their time is up, or on close.
+
+    A worker that was given up on may still be reading, or start another request."""
 
     def __init__(self):
         self.fired = False
+        self._closed = False
         self._handles: List[socket.socket] = []
         self._lock = threading.Lock()
 
     @contextmanager
     def limit(self, seconds: float) -> Iterator[None]:
-        self.fired = False
+        with self._lock:
+            self.fired = self._closed
         timer = threading.Timer(seconds, self._cut)
         timer.daemon = True
         timer.start()
@@ -58,14 +63,20 @@ class Cutter:
         # a second handle, because TLS takes over the first one
         handle = sock.dup()
         with self._lock:
-            self._handles.append(handle)
             if self.fired:
                 self._shut(handle)
+            if self._closed:
+                handle.close()
+            else:
+                self._handles.append(handle)
 
     def close(self) -> None:
         with self._lock:
+            self.fired = self._closed = True
             while self._handles:
-                self._handles.pop().close()
+                handle = self._handles.pop()
+                self._shut(handle)
+                handle.close()
 
     def _cut(self) -> None:
         with self._lock:
@@ -87,7 +98,7 @@ class _WatchedConnection:
     cutter: Cutter
 
     def _new_conn(self) -> socket.socket:
-        sock = connect(self._dns_host, self.port, self.timeout)
+        sock = connect(self._dns_host, self.port, self.timeout, allowed_gai_family())
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.cutter.watch(sock)
         return sock

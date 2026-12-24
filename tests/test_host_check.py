@@ -18,7 +18,7 @@ from src.hosts.check import CustomerAddress, check_host, customer_addresses
 from src.hosts.schemas import HostCheckRequest, HostConnection, HostType
 from src.inbounds.schemas import InboundNetwork
 from src.middleware import bounded, router
-from src.middleware.x_ui import XUIAuthenticationError
+from src.middleware.x_ui import MHSANAEI, XUIAuthenticationError
 
 ALL_KEYS = [
     "address",
@@ -484,7 +484,7 @@ class HostCheckTest(CheckCase):
         stop = threading.Event()
         self.addCleanup(stop.set)
 
-        def connect(address, port, seconds):
+        def connect(address, port, seconds, family=0):
             if address != reachable:
                 stop.wait(5)
 
@@ -632,6 +632,7 @@ class HostCheckTest(CheckCase):
 class FakePanel(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"  # keeps the connection, as x-ui does
     endless = None  # the path whose reply never ends
+    chunk, pause = b"x" * 65536, 0
     login = True
 
     def do_GET(self):
@@ -656,7 +657,8 @@ class FakePanel(BaseHTTPRequestHandler):
             self.end_headers()
             try:
                 while True:
-                    self.wfile.write(b"x" * 65536)
+                    self.wfile.write(self.chunk)
+                    time.sleep(self.pause)
             except OSError:
                 self.close_connection = True
                 return
@@ -708,6 +710,93 @@ class RealClientTest(CheckCase):
                 step = result.steps[ALL_KEYS.index(key)]
                 self.assertEqual((step.status, step.message), expected)
                 self.assert_no_worker_is_left()
+
+    def test_the_end_of_the_check_cuts_off_the_inbound_list(self):
+        # the worker's own limit is far away, so only closing the client can end it
+        self.limits(LIST_SECONDS=0.3)
+        real = MHSANAEI.list_inbounds
+        port = self.panel(endless="/p/panel/api/inbounds/list", chunk=b"x", pause=0.02)
+        with patch.object(
+            MHSANAEI, "list_inbounds", lambda api, timeout: real(api, timeout=60)
+        ):
+            result = check_host(self.conn(port=port))
+            self.assertEqual(
+                result.steps[6].message, "x-ui did not return its inbounds."
+            )
+            self.assert_no_worker_is_left()
+
+    def test_a_request_after_the_close_is_cut_off_at_once(self):
+        port = self.panel(endless="/p/csrf-token", chunk=b"x", pause=0.02)
+        adapter = bounded.BoundedAdapter()
+        with requests.Session() as session:
+            session.mount("http://", adapter)
+            adapter.close()
+            started = time.monotonic()
+            with self.assertRaises(requests.RequestException):
+                session.get(f"http://127.0.0.1:{port}/p/csrf-token", timeout=3)
+        self.assertLess(time.monotonic() - started, 1)
+
+    def names(self, **found):
+        """Resolves names to the given addresses; returns the ones connected to.
+
+        A connection to an IPv6 address ends up on 127.0.0.1."""
+        real_lookup, real_connect = socket.getaddrinfo, socket.create_connection
+        tried = []
+
+        def lookup(host, port, family=0, *args, **kwargs):
+            name = str(host).split(".")[0]
+            if name not in found:
+                return real_lookup(host, port, family, *args, **kwargs)
+            rows = [
+                (socket.AF_INET6 if ":" in ip else socket.AF_INET, 1, 6, "", (ip, port))
+                for ip in found[name]
+            ]
+            rows = [row for row in rows if family in (0, row[0])]
+            if not rows:
+                raise socket.gaierror()
+            return rows
+
+        def connect(target, *args, **kwargs):
+            tried.append(target[0])
+            return real_connect(("127.0.0.1", target[1]), *args, **kwargs)
+
+        for name, fake in (("getaddrinfo", lookup), ("create_connection", connect)):
+            patcher = patch.object(socket, name, side_effect=fake)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return tried
+
+    def test_a_panel_that_the_jobs_cannot_reach_is_not_ok(self):
+        tried = self.names(six=["2001:db8::1"])
+        port = self.panel()
+        result = check_host(self.conn(domain="six.example.com", port=port))
+        self.assertFalse(result.ok)
+        self.assertEqual(
+            result.steps[0].message,
+            "six.example.com was not found. Check the panel address.",
+        )
+        self.assertEqual(tried, [])
+
+    def test_every_panel_connection_uses_the_addresses_of_the_jobs(self):
+        tried = self.names(both=["2001:db8::1", "127.0.0.1"])
+        port = self.panel()
+        for https, last_step in ((False, 6), (True, 2)):
+            tried.clear()
+            result = check_host(
+                self.conn(domain="both.example.com", port=port, master=https)
+            )
+            self.assertEqual(result.steps[last_step].status, "fail" if https else "ok")
+            self.assertEqual(tried, ["127.0.0.1"] * 2)  # port, then client or TLS
+
+    def test_an_ipv6_customer_address_still_counts(self):
+        tried = self.names(six=["2001:db8::1"])
+        port = self.panel()
+        result = check_host(
+            self.conn(port=port),
+            addresses=[CustomerAddress("Six", "six.example.com", port, False)],
+        )
+        self.assertEqual(result.steps[7].status, "ok")
+        self.assertIn("2001:db8::1", tried)
 
     def test_a_silent_address_does_not_hide_the_one_that_works(self):
         self.limits(STEP_SECONDS=0.6)

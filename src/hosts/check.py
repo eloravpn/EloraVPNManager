@@ -12,6 +12,7 @@ from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tu
 
 import requests
 from pydantic import BaseModel
+from urllib3.util.connection import allowed_gai_family
 
 from src.hosts.models import Host
 from src.hosts.schemas import HostConnection, HostType
@@ -152,8 +153,10 @@ def _start(work: Callable[[], Any]) -> Future:
     return future
 
 
-def _connect(address: str, port: int, seconds: float) -> None:
-    connect(address, port, seconds).close()
+def _connect(
+    address: str, port: int, seconds: float, family: int = socket.AF_UNSPEC
+) -> None:
+    connect(address, port, seconds, family).close()
 
 
 def _certificate(address: str, port: int, seconds: float) -> Dict[str, Any]:
@@ -161,7 +164,9 @@ def _certificate(address: str, port: int, seconds: float) -> Dict[str, Any]:
     context = ssl.create_default_context(cafile=requests.certs.where())
     cutter = Cutter()
     try:
-        with cutter.limit(seconds), connect(address, port, seconds) as raw:
+        with cutter.limit(seconds), connect(
+            address, port, seconds, allowed_gai_family()
+        ) as raw:
             cutter.watch(raw)
             with context.wrap_socket(raw, server_hostname=address) as secure:
                 return secure.getpeercert()
@@ -206,7 +211,10 @@ class _Check:
         return max(0.0, min(seconds, self.left()))
 
     def address(self) -> Result:
-        lookup = partial(socket.getaddrinfo, self.host, self.conn.port)
+        # the jobs' client may be limited to IPv4, see src/config.py
+        lookup = partial(
+            socket.getaddrinfo, self.host, self.conn.port, allowed_gai_family()
+        )
         try:
             if not self.host:  # an empty name is this server itself
                 raise OSError()
@@ -219,7 +227,9 @@ class _Check:
         port, seconds = self.conn.port, self.limit(STEP_SECONDS)
         started = time.monotonic()
         try:
-            _start(partial(_connect, self.host, port, seconds)).result(seconds)
+            _start(
+                partial(_connect, self.host, port, seconds, allowed_gai_family())
+            ).result(seconds)
         except ConnectionRefusedError:
             return (
                 "fail",
