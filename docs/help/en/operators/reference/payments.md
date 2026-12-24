@@ -58,3 +58,4 @@ The method is only a label. Choosing **Online** does not start an online payment
 - [Verify a top-up](../how-to/verify-a-top-up.md)
 - [Correct or refund](../how-to/correct-or-refund.md)
 - [Transactions](transactions.md)
+- [Settings](settings.md)

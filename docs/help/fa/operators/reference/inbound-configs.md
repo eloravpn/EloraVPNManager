@@ -45,5 +45,6 @@
 
 - [افزودن سرور](../how-to/add-a-server.md)
 - [اینباندها](inbounds.md)
+- [لینک اشتراک](subscription-link.md)
 
 </div>

@@ -43,3 +43,4 @@ Ali lost the 5 days that were left, because the traffic ended first.
 
 - [Accounts](../reference/accounts.md)
 - [Create, renew and complete an order](../how-to/create-renew-and-complete-an-order.md)
+- [Automatic jobs](../reference/automatic-jobs.md)

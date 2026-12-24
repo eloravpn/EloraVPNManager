@@ -35,5 +35,6 @@
 - [افزودن سرور](../how-to/add-a-server.md)
 - [زون‌ها](../reference/zones.md)
 - [سرورها](../reference/hosts.md)
+- [لینک اشتراک](../reference/subscription-link.md)
 
 </div>

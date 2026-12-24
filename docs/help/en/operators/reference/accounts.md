@@ -53,3 +53,4 @@ Above the list are the numbers of active, disabled and all accounts. Test accoun
 
 - [Help a customer](../how-to/help-a-customer.md)
 - [Life of an account](../concepts/life-of-an-account.md)
+- [Subscription link](subscription-link.md)

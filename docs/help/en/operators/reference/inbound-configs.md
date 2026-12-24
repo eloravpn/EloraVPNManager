@@ -43,3 +43,4 @@ An inbound config is one line in the customer's app: an address and the settings
 
 - [Add a server](../how-to/add-a-server.md)
 - [Inbounds](inbounds.md)
+- [Subscription link](subscription-link.md)

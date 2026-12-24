@@ -55,5 +55,6 @@
 
 - [کمک به مشتری](../how-to/help-a-customer.md)
 - [عمر یک اکانت](../concepts/life-of-an-account.md)
+- [لینک اشتراک](subscription-link.md)
 
 </div>

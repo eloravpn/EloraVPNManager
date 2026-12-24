@@ -1,6 +1,46 @@
 {
   "pages": [
     {
+      "path": "operators/getting-started/install-and-update",
+      "audience": "operators",
+      "type": "getting-started",
+      "title": {
+        "en": "Install and update",
+        "fa": "نصب و به‌روزرسانی"
+      },
+      "covers": [
+        "install.sh",
+        "src/system/",
+        "src/admins/"
+      ]
+    },
+    {
+      "path": "operators/getting-started/first-setup",
+      "audience": "operators",
+      "type": "getting-started",
+      "title": {
+        "en": "First setup",
+        "fa": "راه‌اندازی اولیه"
+      },
+      "covers": [
+        "src/config_setting/",
+        "panel/src/pages/settings/"
+      ]
+    },
+    {
+      "path": "operators/getting-started/tour-of-the-panel",
+      "audience": "operators",
+      "type": "getting-started",
+      "title": {
+        "en": "Tour of the panel",
+        "fa": "آشنایی با پنل"
+      },
+      "covers": [
+        "panel/src/layout/MenuConfig.js",
+        "panel/src/pages/login/"
+      ]
+    },
+    {
       "path": "operators/how-to/verify-a-top-up",
       "audience": "operators",
       "type": "how-to",
@@ -70,6 +110,84 @@
         "panel/src/pages/hosts/",
         "panel/src/pages/inbounds/",
         "panel/src/pages/inbounds_configs/"
+      ]
+    },
+    {
+      "path": "operators/how-to/run-a-discount",
+      "audience": "operators",
+      "type": "how-to",
+      "title": {
+        "en": "Run a discount",
+        "fa": "اجرای یک تخفیف"
+      },
+      "covers": [
+        "src/discount/",
+        "panel/src/pages/discounts/"
+      ]
+    },
+    {
+      "path": "operators/how-to/send-a-campaign",
+      "audience": "operators",
+      "type": "how-to",
+      "title": {
+        "en": "Send a campaign",
+        "fa": "فرستادن کمپین"
+      },
+      "covers": [
+        "src/campaign/",
+        "panel/src/pages/campaigns/"
+      ]
+    },
+    {
+      "path": "operators/how-to/set-up-automatic-messages",
+      "audience": "operators",
+      "type": "how-to",
+      "title": {
+        "en": "Set up automatic messages",
+        "fa": "راه‌اندازی پیام‌های خودکار"
+      },
+      "covers": [
+        "src/auto_message/",
+        "panel/src/pages/auto_messages/"
+      ]
+    },
+    {
+      "path": "operators/how-to/set-up-invite-friends",
+      "audience": "operators",
+      "type": "how-to",
+      "title": {
+        "en": "Set up Invite Friends",
+        "fa": "راه‌اندازی دعوت دوستان"
+      },
+      "covers": [
+        "src/referral/",
+        "panel/src/pages/campaigns/invite/",
+        "panel/src/pages/settings/add_edit/InviteFriends.js"
+      ]
+    },
+    {
+      "path": "operators/how-to/use-the-payment-bot",
+      "audience": "operators",
+      "type": "how-to",
+      "title": {
+        "en": "Use the payment bot",
+        "fa": "استفاده از ربات پرداخت"
+      },
+      "covers": [
+        "src/telegram/topup/",
+        "src/topup/"
+      ]
+    },
+    {
+      "path": "operators/reference/dashboard",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Dashboard",
+        "fa": "داشبورد"
+      },
+      "covers": [
+        "panel/src/pages/dashboard/"
       ]
     },
     {
@@ -164,6 +282,58 @@
       ]
     },
     {
+      "path": "operators/reference/discount-codes",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Discount Codes",
+        "fa": "کدهای تخفیف"
+      },
+      "covers": [
+        "src/discount/",
+        "panel/src/pages/discounts/"
+      ]
+    },
+    {
+      "path": "operators/reference/notifications",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Notifications",
+        "fa": "اعلان‌ها"
+      },
+      "covers": [
+        "src/notification/",
+        "panel/src/pages/notifications/"
+      ]
+    },
+    {
+      "path": "operators/reference/campaigns",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Campaigns",
+        "fa": "کمپین‌ها"
+      },
+      "covers": [
+        "src/campaign/",
+        "panel/src/pages/campaigns/"
+      ]
+    },
+    {
+      "path": "operators/reference/auto-messages",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Auto Messages",
+        "fa": "پیام‌های خودکار"
+      },
+      "covers": [
+        "src/auto_message/",
+        "panel/src/pages/auto_messages/"
+      ]
+    },
+    {
       "path": "operators/reference/zones",
       "audience": "operators",
       "type": "reference",
@@ -215,6 +385,74 @@
       "covers": [
         "src/inbound_configs/",
         "panel/src/pages/inbounds_configs/"
+      ]
+    },
+    {
+      "path": "operators/reference/settings",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Settings",
+        "fa": "تنظیمات"
+      },
+      "covers": [
+        "src/config_setting/",
+        "src/config.py",
+        "panel/src/pages/settings/",
+        "panel/src/pages/helps/"
+      ]
+    },
+    {
+      "path": "operators/reference/admin-and-payment-bots",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Admin commands and notices",
+        "fa": "دستورها و پیام‌های مدیر"
+      },
+      "covers": [
+        "src/telegram/admin/",
+        "src/telegram/topup/"
+      ]
+    },
+    {
+      "path": "operators/reference/customer-bot",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Customer bot",
+        "fa": "ربات مشتری"
+      },
+      "covers": [
+        "src/telegram/__init__.py",
+        "src/telegram/utils.py",
+        "src/telegram/user/",
+        "src/messages.py"
+      ]
+    },
+    {
+      "path": "operators/reference/subscription-link",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Subscription link",
+        "fa": "لینک اشتراک"
+      },
+      "covers": [
+        "src/subscription/"
+      ]
+    },
+    {
+      "path": "operators/reference/automatic-jobs",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Automatic jobs",
+        "fa": "کارهای خودکار"
+      },
+      "covers": [
+        "src/jobs/",
+        "src/club/"
       ]
     },
     {
@@ -317,114 +555,5 @@
       "reason": "developer page"
     }
   ],
-  "pending": [
-    {
-      "path": "install.sh",
-      "page": "operators/getting-started/install-and-update"
-    },
-    {
-      "path": "src/admins/",
-      "page": "operators/getting-started/first-setup"
-    },
-    {
-      "path": "panel/src/pages/login/",
-      "page": "operators/getting-started/first-setup"
-    },
-    {
-      "path": "panel/src/layout/MenuConfig.js",
-      "page": "operators/getting-started/tour-of-the-panel"
-    },
-    {
-      "path": "panel/src/pages/dashboard/",
-      "page": "operators/reference/dashboard"
-    },
-    {
-      "path": "src/discount/",
-      "page": "operators/reference/discount-codes"
-    },
-    {
-      "path": "panel/src/pages/discounts/",
-      "page": "operators/reference/discount-codes"
-    },
-    {
-      "path": "src/notification/",
-      "page": "operators/reference/notifications"
-    },
-    {
-      "path": "panel/src/pages/notifications/",
-      "page": "operators/reference/notifications"
-    },
-    {
-      "path": "src/campaign/",
-      "page": "operators/reference/campaigns"
-    },
-    {
-      "path": "panel/src/pages/campaigns/",
-      "page": "operators/reference/campaigns"
-    },
-    {
-      "path": "src/referral/",
-      "page": "operators/how-to/set-up-invite-friends"
-    },
-    {
-      "path": "src/auto_message/",
-      "page": "operators/reference/auto-messages"
-    },
-    {
-      "path": "panel/src/pages/auto_messages/",
-      "page": "operators/reference/auto-messages"
-    },
-    {
-      "path": "src/config.py",
-      "page": "operators/reference/settings"
-    },
-    {
-      "path": "src/config_setting/",
-      "page": "operators/reference/settings"
-    },
-    {
-      "path": "src/system/",
-      "page": "operators/reference/settings"
-    },
-    {
-      "path": "panel/src/pages/settings/",
-      "page": "operators/reference/settings"
-    },
-    {
-      "path": "panel/src/pages/helps/",
-      "page": "operators/reference/settings"
-    },
-    {
-      "path": "src/telegram/admin/",
-      "page": "operators/reference/admin-and-payment-bots"
-    },
-    {
-      "path": "src/telegram/__init__.py",
-      "page": "operators/reference/customer-bot"
-    },
-    {
-      "path": "src/telegram/utils.py",
-      "page": "operators/reference/customer-bot"
-    },
-    {
-      "path": "src/telegram/user/",
-      "page": "operators/reference/customer-bot"
-    },
-    {
-      "path": "src/messages.py",
-      "page": "operators/reference/customer-bot"
-    },
-    {
-      "path": "src/subscription/",
-      "page": "operators/reference/subscription-link"
-    },
-    {
-      "path": "src/jobs/",
-      "page": "operators/reference/automatic-jobs"
-    },
-    {
-      "path": "src/club/",
-      "page": "operators/reference/automatic-jobs"
-    }
-  ]
+  "pending": []
 }

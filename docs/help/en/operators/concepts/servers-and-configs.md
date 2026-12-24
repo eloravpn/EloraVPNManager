@@ -33,3 +33,4 @@ The zone Europe has two hosts, Germany and Finland. Each has one inbound. German
 - [Add a server](../how-to/add-a-server.md)
 - [Zones](../reference/zones.md)
 - [Hosts](../reference/hosts.md)
+- [Subscription link](../reference/subscription-link.md)

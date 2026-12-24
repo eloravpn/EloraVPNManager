@@ -60,5 +60,6 @@
 - [بررسی و تأیید شارژ حساب](../how-to/verify-a-top-up.md)
 - [اصلاح یا بازگشت وجه](../how-to/correct-or-refund.md)
 - [تراکنش‌ها](transactions.md)
+- [تنظیمات](settings.md)
 
 </div>

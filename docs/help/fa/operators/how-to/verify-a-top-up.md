@@ -60,6 +60,7 @@
 ## صفحه‌های مرتبط
 
 - [پرداخت‌ها](../reference/payments.md)
+- [استفاده از ربات پرداخت](use-the-payment-bot.md)
 - [اصلاح یا بازگشت وجه](correct-or-refund.md)
 - [افزایش موجودی](../../customers/top-up.md)
 

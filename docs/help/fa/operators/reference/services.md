@@ -36,5 +36,6 @@
 
 - [سفارش‌ها](orders.md)
 - [زون‌ها](zones.md)
+- [کدهای تخفیف](discount-codes.md)
 
 </div>

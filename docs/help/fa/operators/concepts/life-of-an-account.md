@@ -45,5 +45,6 @@
 
 - [اکانت‌ها](../reference/accounts.md)
 - [ساخت، تمدید و تکمیل سفارش](../how-to/create-renew-and-complete-an-order.md)
+- [کارهای خودکار](../reference/automatic-jobs.md)
 
 </div>

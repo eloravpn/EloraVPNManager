@@ -58,5 +58,6 @@ If you correct the amount, the bonus is calculated again on the corrected amount
 ## Related pages
 
 - [Payments](../reference/payments.md)
+- [Use the payment bot](use-the-payment-bot.md)
 - [Correct or refund](correct-or-refund.md)
 - [Top up your balance](../../customers/top-up.md)
