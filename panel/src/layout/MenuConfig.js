@@ -35,7 +35,12 @@ const groups = [
       { title: 'Inbound Configs', icon: 'tune', page: 'inbounds/configs' }
     ]
   },
-  { items: [{ title: 'Settings', icon: 'settings', page: 'settings' }] }
+  {
+    items: [
+      { title: 'Settings', icon: 'settings', page: 'settings' },
+      { title: 'Help', icon: 'help', page: 'help' }
+    ]
+  }
 ];
 
 const pages = groups.flatMap((group) => group.items.map((item) => item.page));

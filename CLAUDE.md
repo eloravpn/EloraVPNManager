@@ -14,6 +14,8 @@ VPN account manager: FastAPI backend (`src/`) + React admin panel (`panel/`), wi
 ```bash
 # backend tests (same as CI)
 python -m unittest discover -s tests -p "test_*.py"
+# help docs: both languages, links, and help for every changed feature (compares commits)
+python scripts/check_help.py --base origin/main
 # format backend
 python -m black src tests
 # migrations (script_location = src/migration/alembic; DB url from SQLALCHEMY_DATABASE_URL)
@@ -33,5 +35,7 @@ CI=true yarn build   # CI=true turns ESLint warnings into build errors
 
 ## Rules
 
+- Help is part of the feature. When you change what an operator or customer sees or does, update its page in `docs/help/en` **and** `docs/help/fa` in the same pull request. New feature: add a page and a manifest entry. Read `docs/help/CONTRIBUTING.md` first.
+- Run `python scripts/check_help.py --base origin/main` before pushing. Only when nothing visible changes, add the commit trailer `Help-Not-Needed: <reason>`. Never add to `pending` or `excluded` to make the check pass.
 - Never edit `.env` files or already-committed Alembic revisions; add a new revision instead.
 - Changes to money, auth or Telegram handlers get a security review (`backend-design:security-reviewer`).
