@@ -59,17 +59,21 @@ export const discountColumns = [
   { field: 'uses', headerName: 'Uses', renderCell: renderUses, minWidth: 90, sortable: false },
   {
     field: 'sales',
-    headerName: 'Sales',
+    headerName: 'Sales (Toman)',
     renderCell: ({ row }) => compact(row.sales),
-    minWidth: 90,
-    sortable: false
+    minWidth: 120,
+    sortable: false,
+    align: 'right',
+    headerAlign: 'right'
   },
   {
     field: 'cost',
-    headerName: 'Cost',
+    headerName: 'Cost (Toman)',
     renderCell: ({ row }) => compact(row.cost),
-    minWidth: 90,
-    sortable: false
+    minWidth: 120,
+    sortable: false,
+    align: 'right',
+    headerAlign: 'right'
   },
   {
     field: 'status',

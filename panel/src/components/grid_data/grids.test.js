@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import HttpService from 'components/httpService';
 import { createRef } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { menuItems } from './cells';
+import { menuItems, renderCell } from './cells';
 import Desktop from './GridDesktop';
 import Phone from './GridMobileV3';
 
@@ -78,6 +78,18 @@ describe.each([
       })
     );
   });
+});
+
+test('amounts leave the unit to the column heading', () => {
+  const row = { total: 500000, total_discount_amount: 50000, amount: -1000 };
+  render(
+    <>
+      {renderCell('total', row, 'total')}
+      {renderCell('transactionStatus', row, 'amount')}
+    </>
+  );
+  expect(screen.getByText('450,000')).toBeInTheDocument();
+  expect(screen.getByText('-1,000')).toBeInTheDocument();
 });
 
 test('the menu hides what a row cannot do and keeps destructive actions last', () => {

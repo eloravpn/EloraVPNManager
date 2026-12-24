@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HttpService from 'components/httpService';
+import Notification from 'components/toast';
 import { MemoryRouter } from 'react-router-dom';
 import Payments, { toParams } from '.';
 import { verifyState, waitsForApproval } from './columns';
@@ -10,6 +11,7 @@ jest.mock('components/httpService/Http', () => ({
   __esModule: true,
   default: { success: jest.fn(), error: jest.fn() }
 }));
+jest.mock('components/toast', () => ({ __esModule: true, default: { success: jest.fn() } }));
 jest.mock('components/formik/date_picker', () => ({ __esModule: true, default: () => null }));
 jest.mock('pages/orders/add_edit', () => ({ __esModule: true, default: () => null }));
 
@@ -78,7 +80,9 @@ test.each([
   '%s asks before it saves',
   async (action, row, verify) => {
     window.matchMedia = () => ({ matches: true, addListener() {}, removeListener() {} });
-    const patch = jest.fn().mockResolvedValue({ data: row });
+    // another admin was first: the server keeps that name
+    const saved = { ...row, verified_by: verify ? 'ann' : null };
+    const patch = jest.fn().mockResolvedValue({ data: saved });
     const get = jest.fn(() =>
       Promise.resolve({ data: { payments: [row], payment_accounts: [], total: 1 } })
     );
@@ -94,6 +98,8 @@ test.each([
     expect(patch).not.toHaveBeenCalled();
     await act(async () => userEvent.click(confirm));
     await waitFor(() => expect(patch).toHaveBeenCalledWith('payments/5/verify', { verify }));
+    if (verify)
+      await waitFor(() => expect(Notification.success).toHaveBeenCalledWith('Verified by ann'));
   },
   20000
 );

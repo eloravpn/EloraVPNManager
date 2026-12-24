@@ -93,8 +93,13 @@ const DiscountResults = () => {
           <Table size="small">
             <TableHead>
               <TableRow>
-                {['Date', 'Customer', 'Order', 'Service', 'Code', 'Discount', 'Paid'].map((h) => (
+                {['Date', 'Customer', 'Order', 'Service', 'Code'].map((h) => (
                   <TableCell key={h}>{h}</TableCell>
+                ))}
+                {['Discount (Toman)', 'Paid (Toman)'].map((h) => (
+                  <TableCell key={h} align="right">
+                    {h}
+                  </TableCell>
                 ))}
               </TableRow>
             </TableHead>
@@ -106,8 +111,8 @@ const DiscountResults = () => {
                   <TableCell>{u.order_id ? `#${u.order_id}` : '—'}</TableCell>
                   <TableCell>{u.service || '—'}</TableCell>
                   <TableCell sx={{ fontFamily: 'monospace' }}>{u.code}</TableCell>
-                  <TableCell>{money(u.code_discount)}</TableCell>
-                  <TableCell>{money(u.paid)}</TableCell>
+                  <TableCell align="right">{money(u.code_discount)}</TableCell>
+                  <TableCell align="right">{money(u.paid)}</TableCell>
                 </TableRow>
               ))}
               {uses.uses.length === 0 && (

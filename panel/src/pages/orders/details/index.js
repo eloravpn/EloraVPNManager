@@ -32,6 +32,9 @@ const To = ({ to, children }) => (
   </Link>
 );
 
+const AMOUNT = 'Amount (Toman)';
+const alignOf = (header) => (header === AMOUNT ? 'right' : undefined);
+
 const Section = ({ title, headers, rows, empty }) => (
   <Box mb={3}>
     <Typography variant="h6" component="h2" gutterBottom>
@@ -46,7 +49,9 @@ const Section = ({ title, headers, rows, empty }) => (
             <TableHead>
               <TableRow>
                 {headers.map((header) => (
-                  <TableCell key={header}>{header}</TableCell>
+                  <TableCell key={header} align={alignOf(header)}>
+                    {header}
+                  </TableCell>
                 ))}
               </TableRow>
             </TableHead>
@@ -54,7 +59,7 @@ const Section = ({ title, headers, rows, empty }) => (
               {rows.map((cells, index) => (
                 <TableRow key={index}>
                   {cells.map((cell, column) => (
-                    <TableCell key={headers[column]} dir="auto">
+                    <TableCell key={headers[column]} dir="auto" align={alignOf(headers[column])}>
                       {cell || '—'}
                     </TableCell>
                   ))}
@@ -120,11 +125,11 @@ const Details = ({ details }) => {
       <Section
         title="Payments"
         empty="No payment is linked to this order. It may have been paid from the balance."
-        headers={['ID', 'Paid', 'Amount', 'Status', 'Method', 'Bank account', 'Verified by']}
+        headers={['ID', 'Paid', AMOUNT, 'Status', 'Method', 'Bank account', 'Verified by']}
         rows={payments.map((row) => [
           row.id,
           time(row.paid_at),
-          separateNum(row.total),
+          separateNum(row.total, ',', ''),
           enumLabel(row.status),
           enumLabel(row.method),
           [row.bank_name, row.card_number].filter(Boolean).join(' '),
@@ -134,12 +139,12 @@ const Details = ({ details }) => {
       <Section
         title="Transactions"
         empty="No money has moved for this order."
-        headers={['ID', 'Date', 'Type', 'Amount', 'Reason', 'By']}
+        headers={['ID', 'Date', 'Type', AMOUNT, 'Reason', 'By']}
         rows={transactions.map((row) => [
           row.id,
           time(row.created_at),
           enumLabel(row.type),
-          separateNum(row.amount),
+          separateNum(row.amount, ',', ''),
           row.reason,
           row.created_by
         ])}

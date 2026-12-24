@@ -319,12 +319,18 @@ def get_account_used_traffic_report(
     trunc: AccountUedTrafficTrunc = AccountUedTrafficTrunc.HOUR,
     host_zone_id: int = 0,
 ) -> List[AccountUsedTrafficReportResponse]:
+    created_at = AccountUsedTraffic.created_at
+    if trunc != AccountUedTrafficTrunc.HOUR:
+        # stored as naive UTC; days, months and years are the ones of Tehran
+        created_at = func.timezone("Asia/Tehran", func.timezone("UTC", created_at))
+    date = func.date_trunc(trunc, created_at)
+
     query = db.query(
-        func.date_trunc(trunc, AccountUsedTraffic.created_at).label("date"),
+        date.label("date"),
         func.sum(AccountUsedTraffic.download).label("total_download"),
         func.sum(AccountUsedTraffic.upload).label("total_upload"),
         func.count(distinct(AccountUsedTraffic.account_id)).label("count"),
-    ).group_by(func.date_trunc(trunc, AccountUsedTraffic.created_at))
+    ).group_by(date)
 
     if host_zone_id > 0:
         query = query.filter(AccountUsedTraffic.host_zone_id == host_zone_id)
