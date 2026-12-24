@@ -1,40 +1,40 @@
 import dayjs from 'dayjs';
-import { getBetweenDate } from 'utils'; // also adds the time zone plugins to dayjs
+import timezone from 'dayjs/plugin/timezone';
+import utc from 'dayjs/plugin/utc';
 
-// The picked day as Tehran sees it, whatever zone the browser is in: the server groups by its days.
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+// Days are the ones of Tehran, whatever zone the browser is in: the server groups by them.
 const inTehran = (day, time) =>
   dayjs.tz(`${dayjs(day).format('YYYY-MM-DD')} ${time}`, 'Asia/Tehran').toISOString();
 
-// Builds the query for the selected range. Returns null when a custom range is incomplete.
-export const buildRange = (values) => {
-  const nowUtc = dayjs().utc();
-  if (values.date === 24)
+const daysAgo = (count) => dayjs().tz('Asia/Tehran').subtract(count, 'day').format('YYYY-MM-DD');
+
+/**
+ * Query of the traffic report for `date`: 24 = the last 24 hours, 4 = the picked days, -1 = all,
+ * any other number = that many days, today included. Null while a picked range is incomplete.
+ */
+export const buildRange = ({ date, start_date, end_date }) => {
+  const now = dayjs().toISOString();
+  if (date === 24)
     return {
-      start_date: nowUtc.subtract(24, 'hour').format('YYYY-MM-DD HH:mm'),
-      end_date: nowUtc.format('YYYY-MM-DD HH:mm'),
+      start_date: dayjs().subtract(24, 'hour').toISOString(),
+      end_date: now,
       trunc: 'hour'
     };
-  if (values.date === 1)
+  if (date === 4) {
+    if (!start_date || !end_date) return null;
     return {
-      end_date: dayjs().utc().format(),
-      start_date: dayjs(dayjs().format('YYYY-MM-DD 00:00')).utc().format(),
-      trunc: 'hour'
-    };
-  if (values.date === 7)
-    return { end_date: getBetweenDate(1), start_date: getBetweenDate(7), trunc: 'day' };
-  if (values.date >= 30)
-    return {
-      end_date: getBetweenDate(1),
-      start_date: getBetweenDate(values.date),
-      trunc: 'day'
-    };
-  if (values.date === 4) {
-    if (!values.start_date || !values.end_date) return null;
-    return {
-      end_date: inTehran(values.end_date, '23:59:59.999'),
-      start_date: inTehran(values.start_date, '00:00'),
+      start_date: inTehran(start_date, '00:00'),
+      end_date: inTehran(end_date, '23:59:59.999'),
       trunc: 'day'
     };
   }
-  return null;
+  if (date === -1) return { start_date: null, end_date: now, trunc: 'day' };
+  return {
+    start_date: inTehran(daysAgo(date - 1), '00:00'),
+    end_date: now,
+    trunc: date === 1 ? 'hour' : 'day'
+  };
 };

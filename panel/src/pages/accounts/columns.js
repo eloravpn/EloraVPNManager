@@ -13,13 +13,13 @@ const columns = [
     headerName: 'Usage',
     field: JSON.stringify(['used_traffic', 'used_traffic_percent', 'data_limit']),
     renderCell: 'progress',
-    width: 250
+    width: 230
   },
   {
     headerName: 'Time left',
     field: 'expired_at',
     renderCell: 'progressDay',
-    width: 200
+    width: 150
   },
   {
     headerName: 'Status',
@@ -30,7 +30,8 @@ const columns = [
   {
     headerName: 'Modified',
     field: 'modified_at',
-    renderCell: 'date'
+    renderCell: 'date',
+    minWidth: 136
   }
 ];
 

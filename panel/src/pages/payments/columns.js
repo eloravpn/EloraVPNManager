@@ -1,6 +1,8 @@
 import { NotInterested, TaskAlt } from '@mui/icons-material';
-import { Stack } from '@mui/material';
+import { Stack, Typography } from '@mui/material';
+import Status from 'components/chip/Status';
 import { TwoLines } from 'components/grid_data/cells';
+import { enumLabel } from 'components/variables';
 import { getDayPersian, separateNum } from 'utils';
 
 /**
@@ -19,7 +21,7 @@ export const verifyState = (row) => {
 const renderVerify = ({ row }) => {
   const confirmed = isConfirmed(row);
   return (
-    <Stack direction="row" alignItems="center" spacing={1} minWidth={0}>
+    <Stack direction="row" alignItems="center" spacing={0.5} minWidth={0}>
       {confirmed ? (
         <TaskAlt fontSize="small" color="success" titleAccess="Verified" />
       ) : (
@@ -41,18 +43,28 @@ const renderAmount = ({ row }) =>
     separateNum(row.total, ',', '')
   );
 
+// The table has to fit a 1280px screen beside the open menu, so the method shares a cell.
+const renderStatus = ({ row }) => (
+  <Stack alignItems="flex-start" minWidth={0}>
+    <Status value={row.status} />
+    <Typography variant="caption" color="text.secondary" noWrap>
+      {enumLabel(row.method)}
+    </Typography>
+  </Stack>
+);
+
 const columns = [
   {
     headerName: 'User',
     field: 'user.full_name',
-    minWidth: 105,
+    minWidth: 100,
     flex: 1.2,
     renderCell: 'complexField'
   },
   {
     headerName: 'Amount (Toman)',
     field: 'total',
-    minWidth: 120,
+    minWidth: 116,
     renderCell: renderAmount,
     align: 'right',
     headerAlign: 'right'
@@ -60,39 +72,34 @@ const columns = [
   {
     headerName: 'Order',
     field: 'order',
-    minWidth: 110,
+    minWidth: 106,
     renderCell: 'linkedOrder'
   },
   {
     headerName: 'Bank account',
     field: 'payment_account',
-    minWidth: 140,
+    minWidth: 136,
     sortable: false,
     renderCell: ({ row: { payment_account: account } }) =>
       account ? <TwoLines main={account.bank_name} sub={account.card_number} /> : '—'
   },
   {
-    headerName: 'Method',
-    field: 'method',
-    minWidth: 125,
-    renderCell: 'typeIcon'
-  },
-  {
     headerName: 'Status',
+    description: 'Status, then the payment method',
     field: 'status',
-    minWidth: 105,
-    renderCell: 'orderStatus'
+    minWidth: 114,
+    renderCell: renderStatus
   },
   {
     headerName: 'Verified by',
     field: 'verify',
-    minWidth: 145,
+    minWidth: 136,
     renderCell: renderVerify
   },
   {
     headerName: 'Paid',
     field: 'paid_at',
-    minWidth: 170,
+    minWidth: 168,
     renderCell: ({ row }) => (
       <TwoLines
         main={getDayPersian(row.paid_at)}

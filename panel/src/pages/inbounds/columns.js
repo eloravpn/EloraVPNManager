@@ -30,24 +30,25 @@ const columns = [
   {
     headerName: 'Type',
     field: 'type',
-    width: 85
+    width: 78
   },
   {
     headerName: 'Enabled',
     field: 'enable',
     renderCell: 'status',
-    width: 85
+    width: 78
   },
   {
     headerName: 'Develop',
     field: 'develop',
     renderCell: 'status',
-    width: 85
+    width: 78
   },
   {
     headerName: 'Modified',
     field: 'modified_at',
-    renderCell: 'date'
+    renderCell: 'date',
+    minWidth: 136
   }
 ];
 
