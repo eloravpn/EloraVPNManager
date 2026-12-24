@@ -57,4 +57,6 @@ If you correct the amount, the bonus is calculated again on the corrected amount
 
 ## Related pages
 
-- [Top up your balance](../../customers/top-up.md): the same process, as the customer sees it.
+- [Payments](../reference/payments.md)
+- [Correct or refund](correct-or-refund.md)
+- [Top up your balance](../../customers/top-up.md)

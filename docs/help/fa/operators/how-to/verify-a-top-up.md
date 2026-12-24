@@ -59,6 +59,8 @@
 
 ## صفحه‌های مرتبط
 
-- [افزایش موجودی](../../customers/top-up.md): همین کار از نگاه مشتری.
+- [پرداخت‌ها](../reference/payments.md)
+- [اصلاح یا بازگشت وجه](correct-or-refund.md)
+- [افزایش موجودی](../../customers/top-up.md)
 
 </div>

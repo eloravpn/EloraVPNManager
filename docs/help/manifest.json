@@ -15,6 +15,111 @@
       ]
     },
     {
+      "path": "operators/how-to/create-renew-and-complete-an-order",
+      "audience": "operators",
+      "type": "how-to",
+      "title": {
+        "en": "Create, renew and complete an order",
+        "fa": "ساخت، تمدید و تکمیل سفارش"
+      },
+      "covers": [
+        "src/commerce/",
+        "panel/src/pages/orders/"
+      ]
+    },
+    {
+      "path": "operators/how-to/correct-or-refund",
+      "audience": "operators",
+      "type": "how-to",
+      "title": {
+        "en": "Correct or refund",
+        "fa": "اصلاح یا بازگشت وجه"
+      },
+      "covers": [
+        "src/commerce/",
+        "panel/src/pages/orders/",
+        "panel/src/pages/payments/",
+        "panel/src/pages/transactions/"
+      ]
+    },
+    {
+      "path": "operators/reference/orders",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Orders",
+        "fa": "سفارش‌ها"
+      },
+      "covers": [
+        "src/commerce/",
+        "panel/src/pages/orders/"
+      ]
+    },
+    {
+      "path": "operators/reference/payments",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Payments",
+        "fa": "پرداخت‌ها"
+      },
+      "covers": [
+        "src/commerce/",
+        "panel/src/pages/payments/"
+      ]
+    },
+    {
+      "path": "operators/reference/transactions",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Transactions",
+        "fa": "تراکنش‌ها"
+      },
+      "covers": [
+        "src/commerce/",
+        "panel/src/pages/transactions/"
+      ]
+    },
+    {
+      "path": "operators/reference/money-report",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Money Report",
+        "fa": "گزارش مالی"
+      },
+      "covers": [
+        "src/commerce/reports.py",
+        "panel/src/pages/reports/"
+      ]
+    },
+    {
+      "path": "operators/reference/services",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Services",
+        "fa": "سرویس‌ها"
+      },
+      "covers": [
+        "src/commerce/",
+        "panel/src/pages/services/"
+      ]
+    },
+    {
+      "path": "operators/concepts/customers-orders-and-money",
+      "audience": "operators",
+      "type": "concepts",
+      "title": {
+        "en": "Customers, orders and money",
+        "fa": "مشتری، سفارش و پول"
+      },
+      "covers": [
+        "src/commerce/"
+      ]
+    },
+    {
       "path": "customers/top-up",
       "audience": "customers",
       "type": "guide",
@@ -110,26 +215,6 @@
     {
       "path": "panel/src/pages/accounts/",
       "page": "operators/reference/accounts"
-    },
-    {
-      "path": "src/commerce/",
-      "page": "operators/reference/orders"
-    },
-    {
-      "path": "panel/src/pages/orders/",
-      "page": "operators/reference/orders"
-    },
-    {
-      "path": "panel/src/pages/transactions/",
-      "page": "operators/reference/transactions"
-    },
-    {
-      "path": "panel/src/pages/reports/",
-      "page": "operators/reference/money-report"
-    },
-    {
-      "path": "panel/src/pages/services/",
-      "page": "operators/reference/services"
     },
     {
       "path": "src/discount/",
