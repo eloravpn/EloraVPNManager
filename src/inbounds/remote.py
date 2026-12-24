@@ -351,17 +351,20 @@ def _mtproto(settings, stream, option):
 
 
 def _http(settings, stream, option):
-    for account in map(_dict, _list(settings.get("accounts"))):
-        user, password = _text(account.get("user")), _text(account.get("pass"))
-        if user and password:
-            return {"user": user, "password": password}
-    return {}
+    return _sign_in(settings, bool(_list(settings.get("accounts"))))
 
 
 def _mixed(settings, stream, option):
-    if settings.get("auth") != "password":
-        return {}
-    return _http(settings, stream, option)
+    return _sign_in(settings, settings.get("auth") == "password")
+
+
+def _sign_in(settings: Dict[str, Any], needed: bool) -> Dict[str, Any]:
+    if needed:
+        for account in map(_dict, _list(settings.get("accounts"))):
+            user, password = _text(account.get("user")), _text(account.get("pass"))
+            if user and password:
+                return {"sign_in": True, "user": user, "password": password}
+    return {"sign_in": needed}
 
 
 SETTINGS_READERS = {

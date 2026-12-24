@@ -752,7 +752,17 @@ EXAMPLES = {
             },
         ),
         None,
-        _params("http", settings={"user": "first", "password": "one"}),
+        _params("http", settings={"sign_in": True, "user": "first", "password": "one"}),
+    ),
+    "http without accounts": (
+        _inbound("http", {"accounts": []}),
+        None,
+        _params("http", settings={"sign_in": False}),
+    ),
+    "http without a complete account": (
+        _inbound("http", {"accounts": [{"user": "SECRET-HALF"}]}),
+        None,
+        _params("http", settings={"sign_in": True}),
     ),
     "mixed with sign-in": (
         _inbound(
@@ -760,7 +770,14 @@ EXAMPLES = {
             {"auth": "password", "accounts": [{"user": "first", "pass": "one"}]},
         ),
         None,
-        _params("mixed", settings={"user": "first", "password": "one"}),
+        _params(
+            "mixed", settings={"sign_in": True, "user": "first", "password": "one"}
+        ),
+    ),
+    "mixed with sign-in but no complete account": (
+        _inbound("mixed", {"auth": "password", "accounts": [{"user": "SECRET-HALF"}]}),
+        None,
+        _params("mixed", settings={"sign_in": True}),
     ),
     "mixed without sign-in": (
         _inbound(
@@ -768,7 +785,7 @@ EXAMPLES = {
             {"auth": "noauth", "accounts": [{"user": "SECRET", "pass": "SECRET"}]},
         ),
         None,
-        _params("mixed"),
+        _params("mixed", settings={"sign_in": False}),
     ),
     "tunnel": (
         _inbound(
