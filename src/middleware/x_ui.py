@@ -7,7 +7,7 @@ import requests
 import urllib3
 
 from src import config
-from src.hosts.schemas import HostResponse, HostType
+from src.hosts.schemas import HostConnection, HostType
 from src.logger import logger
 
 _VERIFY_SSL: bool = bool(getattr(config, "X_UI_VERIFY_SSL", False))
@@ -23,7 +23,7 @@ class XUIAuthenticationError(RuntimeError):
 
 
 class XUI:
-    def __init__(self, host: HostResponse, api_token: Optional[str] = None):
+    def __init__(self, host: HostConnection, api_token: Optional[str] = None):
         if host.type is HostType.x_ui_sanaei:
             self.api = MHSANAEI(host=host, api_token=api_token)
         elif host.type is HostType.x_ui_kafka:
@@ -44,9 +44,9 @@ class XUI:
 
 
 class MHSANAEI:
-    def __init__(self, host: HostResponse, api_token: Optional[str] = None):
+    def __init__(self, host: HostConnection, api_token: Optional[str] = None):
         logger.debug("Init Sanaei 3X-UI client")
-        self._host: HostResponse = host
+        self._host: HostConnection = host
         self._verify_ssl: bool = _VERIFY_SSL
         self._session = requests.Session()
         self._session.verify = self._verify_ssl
@@ -797,7 +797,7 @@ class MHSANAEI:
 
 
 class FRANZKAFKAYU:
-    def __init__(self, host: Optional[HostResponse] = None):
+    def __init__(self, host: Optional[HostConnection] = None):
         self._host = host
         logger.info("init Kafka")
 

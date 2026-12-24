@@ -41,6 +41,10 @@ class Host(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     modified_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
+    @property
+    def has_password(self) -> bool:
+        return bool(self.password)
+
 
 class HostZone(Base):
     __tablename__ = "host_zone"

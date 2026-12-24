@@ -62,12 +62,36 @@ def create_host(db: Session, host: HostCreate, db_host_zone: HostZone = None):
     return db_host
 
 
+class PasswordRequired(ValueError):
+    pass
+
+
+def connection_moved(db_host: Host, modify: HostModify) -> bool:
+    """True when the saved password would be sent somewhere else, or unencrypted."""
+
+    def target(host):
+        # the same address the x-ui client uses
+        return (
+            host.domain or host.ip or "",
+            host.port,
+            (host.api_path or "").strip().rstrip("/"),
+        )
+
+    https_off = bool(db_host.master) and not modify.master
+    return https_off or target(db_host) != target(modify)
+
+
 def update_host(db: Session, db_host: Host, modify: HostModify):
+    new_password = (modify.password or "").strip()
+    if not new_password and connection_moved(db_host, modify):
+        raise PasswordRequired()
+
     db_host.name = modify.name
     db_host.host_zone_id = modify.host_zone_id
     db_host.domain = modify.domain
     db_host.username = modify.username
-    db_host.password = modify.password
+    if new_password:
+        db_host.password = modify.password
     db_host.ip = modify.ip
     db_host.port = modify.port
     db_host.api_path = modify.api_path

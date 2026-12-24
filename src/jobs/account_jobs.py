@@ -17,7 +17,7 @@ from src.accounts.service import (
 )
 from src.commerce.service import get_reserved_order
 from src.database import GetDB
-from src.hosts.schemas import HostResponse
+from src.hosts.schemas import HostConnection
 from src.hosts.service import get_host
 from src.inbounds.service import get_inbounds
 from src.middleware.x_ui import XUI
@@ -55,7 +55,7 @@ def _get_xui_for_host(
         return None
 
     try:
-        xui = XUI(host=HostResponse.from_orm(host))
+        xui = XUI(host=HostConnection.from_orm(host))
         cache[host_id] = xui
         return xui
     except Exception as error:

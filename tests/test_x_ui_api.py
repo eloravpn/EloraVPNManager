@@ -1,32 +1,22 @@
 import json
 import unittest
-from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from fastapi import HTTPException
 
-from src.hosts.schemas import HostResponse, HostType
+from src.hosts.schemas import HostConnection, HostType
 from src.inbounds.schemas import InboundFlow, InboundType
 from src.jobs import account_jobs
 from src.middleware import router as middleware_router
 from src.middleware.x_ui import MHSANAEI, XUI, XUIAuthenticationError
 
 
-def _make_host_response(**overrides) -> HostResponse:
-    now = datetime(2026, 12, 6, 10, 0, 0)
+def _make_db_host(**overrides) -> SimpleNamespace:
+    """A host as the database returns it."""
     data = {
         "id": 1,
         "host_zone_id": 1,
-        "host_zone": {
-            "id": 1,
-            "name": "Zone-DE",
-            "description": "Germany",
-            "max_account": 100,
-            "enable": True,
-            "created_at": now,
-            "modified_at": now,
-        },
         "name": "DE-1",
         "domain": "panel.example.com",
         "port": 2053,
@@ -37,11 +27,13 @@ def _make_host_response(**overrides) -> HostResponse:
         "enable": True,
         "master": True,
         "type": HostType.x_ui_sanaei,
-        "created_at": now,
-        "modified_at": now,
     }
     data.update(overrides)
-    return HostResponse(**data)
+    return SimpleNamespace(**data)
+
+
+def _make_connection(**overrides) -> HostConnection:
+    return HostConnection.from_orm(_make_db_host(**overrides))
 
 
 def _json_response(status_code: int = 200, payload=None, text: str = ""):
@@ -71,7 +63,7 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
             200, {"success": True, "msg": "Logged in successfully"}
         )
 
-        host = _make_host_response(api_path="/KJa8N6aEWlUSrsuCOs/panel/api/")
+        host = _make_connection(api_path="/KJa8N6aEWlUSrsuCOs/panel/api/")
         client = MHSANAEI(host=host)
 
         self.assertEqual(
@@ -107,7 +99,7 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
         )
 
         with self.assertRaises(XUIAuthenticationError) as ctx:
-            MHSANAEI(host=_make_host_response())
+            MHSANAEI(host=_make_connection())
         self.assertIn("Wrong username or password", str(ctx.exception))
 
     @patch("src.middleware.x_ui.requests.Session")
@@ -122,7 +114,7 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
         )
 
         with self.assertRaises(XUIAuthenticationError) as ctx:
-            MHSANAEI(host=_make_host_response())
+            MHSANAEI(host=_make_connection())
         self.assertIn("Invalid 2FA code", str(ctx.exception))
 
     @patch("src.middleware.x_ui.requests.Session")
@@ -135,7 +127,7 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
             200, {"success": True, "msg": "", "obj": {"xray": {"state": "running"}}}
         )
 
-        host = _make_host_response(username="bearer", password="scoped-token-xyz")
+        host = _make_connection(username="bearer", password="scoped-token-xyz")
         client = MHSANAEI(host=host)
 
         session.get.assert_not_called()
@@ -150,7 +142,7 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
         self.assertIsNone(client._csrf_token)
 
     def test_franzkafkayu_accepts_host_kwarg(self):
-        host = _make_host_response(type=HostType.x_ui_kafka)
+        host = _make_connection(type=HostType.x_ui_kafka)
         wrapper = XUI(host=host)
         self.assertIsNotNone(wrapper.api)
 
@@ -169,7 +161,7 @@ class TestMHSANAEIEndpoints(unittest.TestCase):
         self.session.post.return_value = _json_response(
             200, {"success": True, "msg": "ok"}
         )
-        self.client = MHSANAEI(host=_make_host_response())
+        self.client = MHSANAEI(host=_make_connection())
 
     def test_add_client_omits_alter_id_and_supports_trojan_password(self):
         self.session.request.return_value = _json_response(
@@ -401,7 +393,7 @@ class TestMHSANAEIEndpoints(unittest.TestCase):
 
 class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
     def test_router_test_connection_returns_error_on_auth_failure(self):
-        fake_host = _make_host_response()
+        fake_host = _make_db_host()
         with patch.object(
             middleware_router.service, "get_host", return_value=fake_host
         ), patch.object(
@@ -427,7 +419,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 404)
 
     def test_sync_new_accounts_caches_host_session_and_batches_bulk_create(self):
-        host_obj = _make_host_response()
+        host_obj = _make_db_host()
         inb1 = SimpleNamespace(
             id=10,
             key=1,
@@ -436,7 +428,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
             enable=True,
             flow=InboundFlow.xtls_rprx_vision,
             type=InboundType.VLESS,
-            host=SimpleNamespace(id=1, name="DE-1", enable=True, host_zone_id=1),
+            host=_make_db_host(),
         )
         inb2 = SimpleNamespace(
             id=11,
@@ -446,7 +438,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
             enable=True,
             flow=None,
             type=InboundType.Trojan,
-            host=SimpleNamespace(id=1, name="DE-1", enable=True, host_zone_id=1),
+            host=_make_db_host(),
         )
         accounts = [
             SimpleNamespace(
@@ -491,8 +483,6 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         ), patch.object(
             account_jobs, "get_host", return_value=host_obj
         ), patch.object(
-            account_jobs.HostResponse, "from_orm", return_value=host_obj
-        ), patch.object(
             account_jobs, "XUI", return_value=fake_xui
         ) as mock_xui_cls:
             account_jobs.sync_new_accounts()
@@ -512,7 +502,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         self.assertNotIn("flow", inb2_batch[0]["client"])
 
     def test_clean_up_inbounds_uses_bulk_enable_disable_and_delete(self):
-        host_obj = _make_host_response()
+        host_obj = _make_db_host()
         inb = SimpleNamespace(
             id=10,
             key=3,
@@ -521,7 +511,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
             enable=True,
             flow=None,
             type=InboundType.Trojan,
-            host=SimpleNamespace(id=1, name="DE-1", enable=True, host_zone_id=1),
+            host=_make_db_host(),
         )
 
         fake_api = MagicMock()
@@ -559,8 +549,6 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         ), patch.object(
             account_jobs, "get_host", return_value=host_obj
         ), patch.object(
-            account_jobs.HostResponse, "from_orm", return_value=host_obj
-        ), patch.object(
             account_jobs, "XUI", return_value=fake_xui
         ), patch.object(
             account_jobs, "get_account_by_uuid_and_email", side_effect=_lookup_acc
@@ -588,9 +576,14 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         self.assertIsNone(MHSANAEI.get_account_real_email("standalone"))
         self.assertIsNone(MHSANAEI.get_account_real_email(""))
 
+    def test_get_xui_for_host_passes_the_stored_password(self):
+        with patch.object(account_jobs, "XUI") as mock_xui_cls:
+            account_jobs._get_xui_for_host(MagicMock(), 1, {}, _make_db_host())
+        self.assertEqual(mock_xui_cls.call_args.kwargs["host"].password, "secret")
+
     def test_router_delete_all_clients_success_and_failure(self):
         fake_inbound = SimpleNamespace(id=5, key=7, host_id=1)
-        fake_host = _make_host_response()
+        fake_host = _make_db_host()
         fake_api = MagicMock()
         fake_api.remove_inbound_clients.return_value = True
         fake_xui = MagicMock()
@@ -601,8 +594,6 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
             middleware_router.inbounds_service, "get_inbound", return_value=fake_inbound
         ), patch.object(
             middleware_router.service, "get_host", return_value=fake_host
-        ), patch.object(
-            middleware_router.HostResponse, "from_orm", return_value=fake_host
         ), patch.object(
             middleware_router, "XUI", return_value=fake_xui
         ):

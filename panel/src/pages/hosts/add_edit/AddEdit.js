@@ -50,6 +50,12 @@ const initialForm = {
   host_zone_id: ''
 };
 
+// the form's own fields from a saved host; a blank password keeps the saved one
+const editForm = (host) => ({
+  ...Object.fromEntries([...Object.keys(initialForm), 'id'].map((key) => [key, host[key]])),
+  password: ''
+});
+
 const AddEdit = (props) => {
   const { refrence, initial, createRow, editRow } = props;
   const [postDataLoading, setPostDataLoading] = useState(false);
@@ -92,10 +98,14 @@ const AddEdit = (props) => {
 
   return (
     <Formik
-      initialValues={initial || initialForm}
-      validationSchema={validationSchema}
+      initialValues={initial?.id ? editForm(initial) : initialForm}
+      validationSchema={
+        initial?.id
+          ? validationSchema
+          : validationSchema.shape({ password: yup.string().required() })
+      }
       onSubmit={(values) => {
-        initial.id ? handleEdit(values) : handleCreate(values);
+        initial?.id ? handleEdit(values) : handleCreate(values);
       }}
     >
       {() => (
@@ -119,7 +129,12 @@ const AddEdit = (props) => {
               <TextField name="username" label="Username" />
             </Grid>
             <Grid item xs={12} md={4}>
-              <TextField name="password" label="Password" type="password" />
+              <TextField
+                name="password"
+                label="Password"
+                type="password"
+                helperText={initial?.has_password ? 'Leave empty to keep the saved password' : null}
+              />
             </Grid>
             <Grid item xs={12} md={4}>
               <TextField name="ip" label="IP" />

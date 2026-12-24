@@ -4,9 +4,7 @@ from sqlalchemy.orm import Session
 import src.hosts.service as service
 from src.admins.schemas import Admin
 from src.database import get_db
-from src.hosts.schemas import (
-    HostResponse,
-)
+from src.hosts.schemas import HostConnection
 from src.inbounds import service as inbounds_service
 from src.logger import logger
 from src.middleware.x_ui import XUI
@@ -27,7 +25,7 @@ def test_host_connection(
         raise HTTPException(status_code=404, detail="Host not found")
 
     try:
-        with XUI(host=HostResponse.from_orm(db_host)) as xui:
+        with XUI(host=HostConnection.from_orm(db_host)) as xui:
             return {
                 "result": "OK",
                 "message": f"Successfully connected to host '{db_host.name}'",
@@ -68,7 +66,7 @@ def delete_all_inbound_clients(
         raise HTTPException(status_code=404, detail="Host not found")
 
     try:
-        with XUI(host=HostResponse.from_orm(db_host)) as xui:
+        with XUI(host=HostConnection.from_orm(db_host)) as xui:
             deleted = xui.api.remove_inbound_clients(db_inbound.key)
         if not deleted:
             return {
