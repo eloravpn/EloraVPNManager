@@ -5,7 +5,7 @@ Let Elora send discount codes by itself: before a service ends, after a free tes
 ## Before you start
 
 - The notification jobs must be on. The **Auto Messages** page shows a warning if they are off.
-- For **Test to paid**, a free test service must be set on the server.
+- For **Test to paid**, **Test service ID** must be set in **Settings**, in the **Telegram Bot** tab.
 
 ## Steps
 

@@ -23,7 +23,9 @@ At the top of the page:
 - **New payment** records money from a customer without paying an order.
 - **New order with payment** opens the order form with the payment part switched on.
 
-In the ⋮ menu at the end of each row:- **Mark verified** saves your name as the one who checked the bank account. The first name stays.
+In the ⋮ menu at the end of each row:
+
+- **Mark verified** saves your name as the one who checked the bank account. The first name stays.
 - **Remove verification** deletes that name and time.
 - **Edit** opens the payment. Only a pending one can be changed.
 - **Reverse payment** undoes a paid payment.

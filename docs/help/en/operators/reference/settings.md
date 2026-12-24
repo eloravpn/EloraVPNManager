@@ -4,6 +4,8 @@ The **Settings** page holds the setup of the panel, the bots, the bank accounts 
 
 After a change in **Basic**, **Telegram Bot** or **SSL**, press **Save** and then **Restart server**. The change works only after the restart. **Commerce** and **Invite Friends** work at once.
 
+If you change more than one of these three tabs, reload the page in the browser after each **Save**. Otherwise the next **Save** puts the old values of the other tab back.
+
 ## Basic
 
 | Field | Meaning |
@@ -24,7 +26,7 @@ This tab lists the bank accounts that customers pay into. **New payment account*
 | **User** | The customer record of the person who owns the account. Without it, a new account is refused with "User not found" |
 | **Owner Name**, **Owner Family Name**, **Bank Name**, **Card Number** | Shown to the customer. The card number has 16 digits |
 | **Account Number**, **Shaba Number** | Also shown to the customer, if filled. Fill both: a second account that leaves the same field empty is refused |
-| **Minimum Payment for Bot** | Hides this account from customers whose paid top-ups are less than this amount. 0 shows it to everyone |
+| **Minimum Payment for Bot** | Hides this account from customers whose paid payments together are less than this amount. 0 shows it to everyone |
 | **Bonus Threshold (Toman)**, **Bonus Percent** | A top-up above the threshold gets this percent as a bonus. Empty means no bonus |
 | **Min Amount per Payment** | The smallest top-up the bot accepts. 0 means no minimum |
 | **Max Daily Transactions**, **Max Daily Amount** | Only a note for you. Elora does not stop payments above them |
@@ -64,6 +66,8 @@ The rewards and the texts of the invites. The page on setting up Invite Friends 
 | **SSL Private Key file path** | The full path of the key file on the server |
 
 If a file is missing or wrong, the panel starts without `https`. After you renew the certificate, restart the server.
+
+After you turn on `https`, change **Subscription Base URL** in **Basic** so that it starts with `https://`. Links with `http://` that customers already have stop working, so ask them to take the new link from the bot.
 
 ## Rules and limits
 

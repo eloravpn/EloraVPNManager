@@ -17,7 +17,7 @@ Send `/admin` to open four reports:
 
 **Look up a customer.** Forward a message of the customer to the bot. It answers with the balance, the orders, the last purchase and the active accounts. If the customer hides their identity on forwarded messages, the bot cannot say who it is.
 
-**Approve a message.** A notification that needs your approval arrives with the buttons **Approve** and **Decline!**. **Approve** sends it to the customer at once.
+**Approve a message.** A notification with **Approve** off waits, and the bot does not tell you. Open it on the **Notifications** page and turn **Approve** on.
 
 ## In the payment bot
 
@@ -39,6 +39,7 @@ Send `/admin` to open four reports:
 | New order, new free test, or a free test that failed | Customer | At once |
 | An order waits for room in a zone | Customer | Once for each order |
 | Error in an order | Customer | On every try, until you fix it |
+| A copy of a customer's message, for example when a service ends or the balance changes | Customer | After the customer got it, without sound |
 | The channel check fails | Customer | At most every 10 minutes. Customers who must join the channel are blocked until you fix it |
 | A balance does not match its transactions, or a paid order has no plan | Customer | Once a day, only when there is something to say |
 

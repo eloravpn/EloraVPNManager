@@ -11,7 +11,7 @@ What your customers see in the bot, so that you can guide them. The buttons are 
 | «🛍 خرید سرویس» (buy a service) | A new service, or a renewal or reserve for one they have |
 | «💰 افزایش موجودی» (add balance) | The top-up: bank account, amount, then the receipt |
 | «👤 پروفایل من» (my profile) | The balance, the number of invited friends, the invite link and the history |
-| «💲 تعرفه سرویس‌ها» (prices) | All plans on sale with their prices |
+| «💲 تعرفه سرویس‌ها» (prices) | The same plans with their prices |
 | «💭 پشتیبانی آنلاین» (support) | Links to you and to your channel |
 | «❔ راهنما» (help) | The help links for each device from **Settings** |
 
@@ -32,7 +32,7 @@ It shows the status, the plan, the reserve, the end date, the time and data left
 
 ## Buying
 
-1. The customer chooses a plan. The bot offers at most 20 enabled plans, without the free test.
+1. The customer chooses a plan. The bot offers the 20 shortest enabled plans. The free test takes one of these places but is not shown.
 2. The bot shows the price, the discounts, the amount to pay and the balance. The customer can enter a discount code here.
 3. If the balance is enough, «✅ تأیید خرید» (confirm the purchase) buys it. The money leaves the balance at once.
 4. If it is not enough, the bot offers a top-up. After you approve it, the customer gets a button to finish the same purchase.

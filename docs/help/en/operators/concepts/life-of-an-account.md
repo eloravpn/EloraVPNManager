@@ -29,7 +29,7 @@ A ban turns the services off and marks them. When the ban is lifted, only the ma
 
 ## Test accounts
 
-The free test plan makes a test account. It gets no traffic reminders and is not counted on the **Accounts** page. If automatic removal is switched on, it is deleted without a warning after it ends, or when it was never used.
+The free test plan makes a test account. It gets no reminders about traffic or the end date, and is not counted on the **Accounts** page. If automatic removal is switched on, it is deleted without a warning after it ends, or when it was never used.
 
 ## An example with invented numbers
 

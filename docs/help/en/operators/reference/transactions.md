@@ -23,7 +23,9 @@ The search box looks at the IDs and the text. The **Filters** icon has the custo
 
 ## Actions
 
-**New transaction** at the top of the page adds a correction or a gift. The other actions are in the ⋮ menu at the end of each row.- **Info** shows the text the customer received, your reason and who booked it.
+**New transaction** at the top of the page adds a correction or a gift. The other actions are in the ⋮ menu at the end of each row.
+
+- **Info** shows the text the customer received, your reason and who booked it.
 - **Cancel order** and **Reverse payment** are the same actions as on the **Orders** and **Payments** pages.
 - **Adjust** opens a new transaction with the opposite amount. It is offered for rows without an order or payment.
 

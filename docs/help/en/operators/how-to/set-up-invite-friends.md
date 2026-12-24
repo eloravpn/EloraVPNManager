@@ -27,7 +27,7 @@ Customers find their link in «👤 پروفایل من» in the bot. After a fr
 ## If something goes wrong
 
 - **An inviter got no reward.** Check that the friend was new and opened the bot with the link the first time. A friend counts for one inviter only.
-- **The friend joined, but nothing was paid.** With **After first purchase**, the reward comes after a completed order above 0. With **On joining**, the friend must be in your main channel.
+- **The friend joined, but nothing was paid.** With **After first purchase**, the reward comes after a completed order above 0. With **On joining**, the friend must be in your main channel, if one is set in **Settings**. Without a channel, opening the bot with the link is enough.
 - **The inviter reached the monthly cap.** The reward is not lost. It is paid in a later month.
 
 ## Related pages

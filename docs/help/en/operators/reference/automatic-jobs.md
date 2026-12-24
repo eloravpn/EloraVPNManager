@@ -44,7 +44,7 @@ An invite reward is counted in points. One point is 1,000 Toman by default (`CLU
 
 ## If a job does not run
 
-1. Read the end of `/var/log/elora-vpn/elora-vpn.log`. A job that is turned off writes a line with the word "disabled" when the panel starts.
+1. Read the end of `/var/log/elora-vpn/elora-vpn.log`. A job that is turned off writes a line with the word "disabled" when the panel starts. Only the job that sends waiting messages writes no such line, so check `ENABLE_NOTIFICATION_SEND_PENDING_JOBS` yourself.
 2. Check the setting in the `.env` file, and restart.
 3. If orders stay **Paid**, check first that their zones have room.
 

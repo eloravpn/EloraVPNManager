@@ -28,7 +28,7 @@ The **Filters** icon shows only enabled or only disabled plans.
 - A plan with orders cannot be deleted. Turn off **Enable** instead.
 - A new price or duration applies to new orders. Orders that already exist keep theirs. There is one exception: a new account gets the data size the plan has when the order is delivered.
 - If the discount is larger than the price, the plan is free.
-- The bot offers at most 20 enabled plans, the shortest ones first.
+- The bot offers at most 20 enabled plans, the shortest ones first. The free test counts as one of the 20.
 
 ## Related pages
 
