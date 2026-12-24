@@ -74,8 +74,16 @@ class HostConnection(BaseModel):
     def empty_text(cls, value):
         return "" if value is None else value
 
+    @property
+    def address(self) -> str:
+        return self.domain or self.ip
+
     class Config:
         orm_mode = True
+
+
+class HostCheckRequest(HostConnection):
+    password: Optional[str] = Field(None, repr=False)
 
 
 class HostResponse(Host):

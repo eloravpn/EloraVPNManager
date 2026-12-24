@@ -4,7 +4,8 @@ from sqlalchemy.orm import Session
 import src.hosts.service as service
 from src.admins.schemas import Admin
 from src.database import get_db
-from src.hosts.schemas import HostConnection
+from src.hosts.check import HostCheck, check_host, customer_addresses
+from src.hosts.schemas import HostCheckRequest, HostConnection
 from src.inbounds import service as inbounds_service
 from src.logger import logger
 from src.middleware.x_ui import XUI
@@ -13,7 +14,9 @@ middleware_router = APIRouter()
 
 
 @middleware_router.post(
-    "/middleware/hosts/{host_id}/test-connection", tags=["Middleware"]
+    "/middleware/hosts/{host_id}/test-connection",
+    tags=["Middleware"],
+    response_model=HostCheck,
 )
 def test_host_connection(
     host_id: int,
@@ -24,29 +27,34 @@ def test_host_connection(
     if not db_host:
         raise HTTPException(status_code=404, detail="Host not found")
 
-    try:
-        with XUI(host=HostConnection.from_orm(db_host)) as xui:
-            return {
-                "result": "OK",
-                "message": f"Successfully connected to host '{db_host.name}'",
-            }
-    except Exception as error:
-        # Extract specific error information
-        error_type = type(error).__name__
-        error_message = str(error)
+    return check_host(
+        HostConnection.from_orm(db_host),
+        {inbound.key: inbound.remark for inbound in db_host.inbounds},
+        customer_addresses(db_host),
+    )
 
-        # Log the full error for debugging
-        logger.error(
-            f"Failed to connect to host '{db_host.name}' (ID: {host_id}): {error_type}: {error_message}"
-        )
 
-        return {
-            "result": "ERROR",
-            "error_type": error_type,
-            "message": error_message,
-            "host_name": db_host.name,
-            "host_id": host_id,
-        }
+@middleware_router.post(
+    "/middleware/hosts/test-connection",
+    tags=["Middleware"],
+    response_model=HostCheck,
+)
+def test_unsaved_host_connection(
+    host: HostCheckRequest,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    password = host.password
+    if host.id is not None:
+        db_host = service.get_host(db, host_id=host.id)
+        if not db_host:
+            raise HTTPException(status_code=404, detail="Host not found")
+        if not (password or "").strip():
+            if service.connection_moved(db_host, host):
+                raise HTTPException(status_code=400, detail=service.PASSWORD_REQUIRED)
+            password = db_host.password
+
+    return check_host(HostConnection(**{**host.dict(), "password": password}))
 
 
 @middleware_router.post(

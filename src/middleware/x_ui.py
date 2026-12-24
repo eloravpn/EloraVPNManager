@@ -18,14 +18,37 @@ _RESERVED_DOT_EMAILS = frozenset({".", ".."})
 _BEARER_USERNAME_MARKERS = frozenset({"bearer", "api_token"})
 
 
+# By kind of refusal. An endpoint returns these texts, so they never quote x-ui.
+SIGN_IN_MESSAGES = {
+    "plain_http": "Port {port} expects HTTPS. Turn HTTPS on.",
+    "path": "x-ui did not answer at this path. "
+    "Check the panel path; it ends with /panel/api.",
+    "credentials": "x-ui refused the username or password. "
+    "After several wrong tries it also blocks correct ones for a while.",
+    "two_factor": "This x-ui asks for a two-factor code. Use an API token instead.",
+    "token": "x-ui refused the API token.",
+}
+
+
 class XUIAuthenticationError(RuntimeError):
-    """Raised when authenticating or verifying a 3x-ui host fails."""
+    """Raised when authenticating or verifying a 3x-ui host fails.
+
+    `kind` is a key of SIGN_IN_MESSAGES."""
+
+    def __init__(self, message: str, kind: str):
+        super().__init__(message)
+        self.kind = kind
 
 
 class XUI:
-    def __init__(self, host: HostConnection, api_token: Optional[str] = None):
+    def __init__(
+        self,
+        host: HostConnection,
+        api_token: Optional[str] = None,
+        timeout: Optional[float] = None,
+    ):
         if host.type is HostType.x_ui_sanaei:
-            self.api = MHSANAEI(host=host, api_token=api_token)
+            self.api = MHSANAEI(host=host, api_token=api_token, timeout=timeout)
         elif host.type is HostType.x_ui_kafka:
             self.api = FRANZKAFKAYU(host=host)
         else:
@@ -44,10 +67,18 @@ class XUI:
 
 
 class MHSANAEI:
-    def __init__(self, host: HostConnection, api_token: Optional[str] = None):
+    def __init__(
+        self,
+        host: HostConnection,
+        api_token: Optional[str] = None,
+        timeout: Optional[float] = None,
+    ):
         logger.debug("Init Sanaei 3X-UI client")
         self._host: HostConnection = host
         self._verify_ssl: bool = _VERIFY_SSL
+        self._timeout: float = (
+            config.X_UI_REQUEST_TIMEOUT if timeout is None else timeout
+        )
         self._session = requests.Session()
         self._session.verify = self._verify_ssl
 
@@ -80,14 +111,13 @@ class MHSANAEI:
         self.close()
 
     def _generate_base_url(self, ssl: bool = False, api_path: str = "") -> str:
-        address = self._host.ip if not self._host.domain else self._host.domain
         normalized_path = (api_path or "").strip().rstrip("/")
         if normalized_path and not normalized_path.startswith("/"):
             normalized_path = "/" + normalized_path
 
         base_url = "%s://%s:%s%s" % (
             "https" if ssl else "http",
-            address,
+            self._host.address,
             self._host.port,
             normalized_path,
         )
@@ -117,17 +147,64 @@ class MHSANAEI:
         return None
 
     def _verify_token_auth(self) -> None:
-        data = self._request("GET", "/server/status")
-        if not data or data.get("success") is not True:
-            msg = (
-                data.get("msg")
-                if isinstance(data, dict) and data.get("msg")
-                else "Invalid API token or unreachable panel"
-            )
-            raise XUIAuthenticationError(
-                f"API token authentication failed for host '{self._host.name}': {msg}"
-            )
+        response = self._session.request(
+            method="GET",
+            url=f"{self._base_api_url}/server/status",
+            headers={
+                "Accept": "application/json",
+                "Authorization": f"Bearer {self._api_token}",
+                # Without it x-ui answers a wrong token with 404, like a wrong path
+                "X-Requested-With": "XMLHttpRequest",
+            },
+            verify=self._verify_ssl,
+            timeout=self._timeout,
+        )
+        kind = self._refusal(response, rejected="token")
+        if kind:
+            raise self._sign_in_error(kind)
         logger.info(f"Bearer token verified for host {self._host.name}")
+
+    @staticmethod
+    def _refusal(response: requests.Response, rejected: str) -> Optional[str]:
+        """The kind of error, or None when x-ui accepted the sign-in."""
+        if (
+            response.status_code == 400
+            and "HTTP request to an HTTPS server" in response.text
+        ):
+            return "plain_http"
+        if response.status_code == 401 and rejected == "token":
+            return rejected
+        try:
+            body = response.json()
+        except ValueError:
+            return "path"
+        if (
+            response.status_code == 404
+            or not isinstance(body, dict)
+            or not isinstance(body.get("success"), bool)
+        ):
+            return "path"
+        if response.status_code == 200 and body["success"]:
+            return None
+        return rejected
+
+    def _sign_in_error(self, kind: str) -> XUIAuthenticationError:
+        message = SIGN_IN_MESSAGES[kind].format(port=self._host.port)
+        logger.error(f"Login failed for host {self._host.name}: {message}")
+        return XUIAuthenticationError(message, kind)
+
+    def _asks_two_factor(self, headers: Dict[str, str]) -> bool:
+        try:
+            response = self._session.post(
+                f"{self._base_panel_url}/getTwoFactorEnable",
+                headers=headers,
+                verify=self._verify_ssl,
+                timeout=self._timeout,
+            )
+            body = response.json()
+            return isinstance(body, dict) and body.get("obj") is True
+        except (OSError, ValueError):
+            return False
 
     def _fetch_csrf_from_session(self, stage: str) -> Optional[str]:
         csrf_url = f"{self._base_panel_url}/csrf-token"
@@ -136,7 +213,7 @@ class MHSANAEI:
                 csrf_url,
                 headers={"Accept": "application/json"},
                 verify=self._verify_ssl,
-                timeout=config.X_UI_REQUEST_TIMEOUT,
+                timeout=self._timeout,
             )
             if resp.status_code == 200:
                 body = resp.json()
@@ -171,29 +248,14 @@ class MHSANAEI:
             json=payload,
             headers=headers,
             verify=self._verify_ssl,
-            timeout=config.X_UI_REQUEST_TIMEOUT,
+            timeout=self._timeout,
         )
 
-        body: Optional[Dict[str, Any]] = None
-        try:
-            parsed = req.json()
-            if isinstance(parsed, dict):
-                body = parsed
-        except ValueError:
-            body = None
-
-        if req.status_code != 200 or not body or body.get("success") is not True:
-            if body and body.get("msg"):
-                err_msg = str(body["msg"])
-            elif req.status_code != 200:
-                err_msg = f"HTTP {req.status_code}"
-            else:
-                err_msg = "Authentication rejected by panel"
-
-            logger.error(f"Login failed for host {self._host.name}: {err_msg}")
-            raise XUIAuthenticationError(
-                f"Login failed for host '{self._host.name}': {err_msg}"
-            )
+        kind = self._refusal(req, rejected="credentials")
+        if kind == "credentials" and self._asks_two_factor(headers):
+            kind = "two_factor"
+        if kind:
+            raise self._sign_in_error(kind)
 
         logger.info(f"Login successful for host {self._host.name}")
         return self._session.cookies
@@ -208,7 +270,9 @@ class MHSANAEI:
         *,
         params: Optional[Dict[str, Any]] = None,
         json_body: Any = None,
+        timeout: Optional[float] = None,
     ) -> Optional[Dict[str, Any]]:
+        timeout = self._timeout if timeout is None else timeout
         url = f"{self._base_api_url}{path}"
         upper_method = method.upper()
         headers: Dict[str, str] = {"Accept": "application/json"}
@@ -227,7 +291,7 @@ class MHSANAEI:
             json=json_body,
             headers=headers,
             verify=self._verify_ssl,
-            timeout=config.X_UI_REQUEST_TIMEOUT,
+            timeout=timeout,
         )
 
         if (
@@ -246,15 +310,14 @@ class MHSANAEI:
                     json=json_body,
                     headers=headers,
                     verify=self._verify_ssl,
-                    timeout=config.X_UI_REQUEST_TIMEOUT,
+                    timeout=timeout,
                 )
 
         logger.debug(f"{upper_method} {url} -> status {response.status_code}")
 
         if response.status_code != 200:
             logger.warning(
-                f"3x-ui {upper_method} {path} returned HTTP {response.status_code}: "
-                f"{response.text[:200]}"
+                f"3x-ui {upper_method} {path} returned HTTP {response.status_code}"
             )
             return None
 
@@ -333,6 +396,29 @@ class MHSANAEI:
             return None
 
         return real_email
+
+    def get_status(self) -> Optional[Dict[str, Any]]:
+        data = self._request("GET", "/server/status")
+        if not data or data.get("success") is not True:
+            return None
+        obj = data.get("obj")
+        return obj if isinstance(obj, dict) else None
+
+    def list_inbounds(
+        self, timeout: Optional[float] = None
+    ) -> Optional[List[Dict[str, Any]]]:
+        """`None` on any failure, `[]` when there are none."""
+        try:
+            data = self._request("GET", "/inbounds/list", timeout=timeout)
+            if not data or data.get("success") is not True:
+                return None
+            inbounds = data.get("obj")
+            if inbounds is None:
+                return []
+            return inbounds if isinstance(inbounds, list) else None
+        except Exception as error:
+            logger.warning(error)
+            return None
 
     def _get_inbound_obj(self, inbound_id: int) -> Optional[Dict[str, Any]]:
         data = self._request("GET", f"/inbounds/get/{inbound_id}")

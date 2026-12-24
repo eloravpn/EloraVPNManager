@@ -1,0 +1,772 @@
+import json
+import socket
+import ssl
+import threading
+import time
+import unittest
+from contextlib import ExitStack
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+import requests
+from fastapi import HTTPException
+
+from src.admins.schemas import Admin
+from src.hosts import check
+from src.hosts.check import CustomerAddress, check_host, customer_addresses
+from src.hosts.schemas import HostCheckRequest, HostConnection, HostType
+from src.inbounds.schemas import InboundNetwork
+from src.middleware import router
+from src.middleware.x_ui import XUIAuthenticationError
+
+ALL_KEYS = [
+    "address",
+    "port",
+    "https",
+    "sign_in",
+    "version",
+    "xray",
+    "inbounds",
+    "customer_addresses",
+]
+FROM_ELORA = " Checked from the Elora server; customers may see something else."
+PATH_MESSAGE = (
+    "x-ui did not answer at this path. "
+    "Check the panel path; it ends with /panel/api."
+)
+STATUS = {"panelVersion": "3.5.0", "xray": {"state": "running"}}
+PLAIN_HTTP_ANSWER = b"HTTP/1.0 400 Bad Request\r\n\r\nbad"
+# What x-ui 3.5.0 answers to plain HTTP on its HTTPS port
+X_UI_REDIRECT = (
+    b"HTTP/0.0 307 Temporary Redirect\r\n"
+    b"Location: https://127.0.0.1/\r\nContent-Length: 0\r\n\r\n"
+)
+
+
+def inbound(key, **changes):
+    data = {
+        "id": key,
+        "remark": f"In {key}",
+        "protocol": "vless",
+        "port": 443,
+        "enable": True,
+        "settings": {},
+        "streamSettings": {},
+    }
+    data.update(changes)
+    return data
+
+
+def closed_port():
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        return server.getsockname()[1]
+
+
+def not_trusted(reason="self signed certificate"):
+    error = ssl.SSLCertVerificationError(1, "certificate verify failed")
+    error.verify_message = reason
+    return error
+
+
+def certificate(days):
+    end = time.gmtime(time.time() + days * 86400 + 3600)
+    return {"notAfter": time.strftime("%b %d %H:%M:%S %Y GMT", end)}
+
+
+class CheckCase(unittest.TestCase):
+    def setUp(self):
+        patcher = patch("src.middleware.x_ui.logger")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def listen(self, answer=None, drip=False):
+        """A server on 127.0.0.1; without an answer it accepts and stays silent."""
+        server = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(server.close)
+        stop = threading.Event()
+        self.addCleanup(stop.set)
+
+        def talk(client):
+            with client:
+                try:
+                    client.recv(65536)
+                    if answer:
+                        client.sendall(answer)
+                    while drip and not stop.wait(0.05):
+                        client.sendall(b"x")
+                    if not answer:
+                        stop.wait()
+                except OSError:
+                    pass
+
+        def accept():
+            while True:
+                try:
+                    client, _ = server.accept()
+                except OSError:
+                    return
+                threading.Thread(target=talk, args=(client,), daemon=True).start()
+
+        threading.Thread(target=accept, daemon=True).start()
+        return server.getsockname()[1]
+
+    def conn(self, **changes):
+        data = dict(
+            name="Host",
+            ip="127.0.0.1",
+            username="admin",
+            password="s3cret",
+            api_path="/p/panel/api",
+        )
+        data.update(changes)
+        if "port" not in data:
+            data["port"] = self.listen(PLAIN_HTTP_ANSWER)
+        return HostConnection(**data)
+
+    def limits(self, **seconds):
+        for name, value in seconds.items():
+            patcher = patch.object(check, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def run_check(
+        self,
+        conn=None,
+        status=STATUS,
+        inbounds=(),
+        sign_in_error=None,
+        certificate=None,
+        selected=None,
+        addresses=(),
+    ):
+        self.api = MagicMock()
+        self.api.get_status.return_value = status
+        self.api.list_inbounds.return_value = (
+            list(inbounds) if isinstance(inbounds, tuple) else inbounds
+        )
+        self.xui = MagicMock(api=self.api)
+        with ExitStack() as stack:
+            self.xui_class = stack.enter_context(
+                patch.object(
+                    check, "XUI", return_value=self.xui, side_effect=sign_in_error
+                )
+            )
+            if certificate:
+                stack.enter_context(
+                    patch.object(check, "_certificate", side_effect=[certificate])
+                )
+            result = check_host(conn or self.conn(), selected, addresses)
+        self.assertEqual([step.key for step in result.steps], ALL_KEYS)
+        self.steps = {s.key: (s.status, s.message) for s in result.steps}
+        return result
+
+    def assert_stops_at(self, key, message, result, skipped="Not checked"):
+        index = ALL_KEYS.index(key)
+        self.assertEqual(self.steps[key], ("fail", message))
+        self.assertFalse(result.ok)
+        for step in result.steps[index + 1 :]:
+            self.assertEqual((step.status, step.message), ("skipped", skipped))
+
+
+class HostCheckTest(CheckCase):
+    def test_a_healthy_host_is_ok(self):
+        conn = self.conn()
+        result = self.run_check(conn, inbounds=(inbound(1), inbound(2, enable=False)))
+        self.assertTrue(result.ok)
+        self.assertRegex(self.steps["port"][1], rf"^Port {conn.port} is open, \d+ ms$")
+        self.assertEqual(
+            self.steps["https"],
+            ("skipped", "HTTPS is off. The password is sent without encryption."),
+        )
+        for key in ("address", "port", "sign_in", "version", "xray"):
+            self.assertEqual(self.steps[key][0], "ok", key)
+        self.assertEqual(self.steps["inbounds"], ("ok", "2 inbounds found"))
+        self.assertEqual(
+            [i.dict() for i in result.inbounds],
+            [
+                dict(key=1, remark="In 1", protocol="vless", port=443, enable=True),
+                dict(key=2, remark="In 2", protocol="vless", port=443, enable=False),
+            ],
+        )
+        self.xui.close.assert_called_once_with()
+
+    # address and port
+
+    def test_an_unknown_address(self):
+        for error in (socket.gaierror(), UnicodeError()):
+            with patch.object(check.socket, "getaddrinfo", side_effect=error):
+                result = self.run_check(self.conn(domain="no.example.com", port=1))
+            self.assert_stops_at(
+                "address",
+                "no.example.com was not found. Check the panel address.",
+                result,
+            )
+            self.xui_class.assert_not_called()
+
+    def test_a_blank_address_is_not_this_server(self):
+        result = self.run_check(self.conn(ip="", port=1))
+        self.assertEqual(self.steps["address"][0], "fail")
+        self.assertFalse(result.ok)
+
+    def test_a_slow_name_lookup_is_not_waited_for(self):
+        self.limits(STEP_SECONDS=0.2)
+        stop = threading.Event()
+        self.addCleanup(stop.set)
+        started = time.monotonic()
+        with patch.object(
+            check.socket, "getaddrinfo", side_effect=lambda *a, **k: stop.wait(5)
+        ):
+            result = self.run_check(self.conn(domain="slow.example.com", port=1))
+        self.assertLess(time.monotonic() - started, 2)
+        self.assert_stops_at(
+            "address",
+            "slow.example.com was not found. Check the panel address.",
+            result,
+        )
+
+    def test_a_refused_port(self):
+        port = closed_port()
+        result = self.run_check(self.conn(port=port))
+        self.assert_stops_at(
+            "port",
+            f"127.0.0.1 refused port {port}. "
+            "Check the port, and that x-ui is running.",
+            result,
+        )
+
+    def test_a_port_without_an_answer(self):
+        for error in (socket.timeout(), OSError("No route to host")):
+            with patch.object(check, "_connect", side_effect=error):
+                result = self.run_check(self.conn(port=2053))
+            self.assert_stops_at(
+                "port", "No answer on port 2053. A firewall may block it.", result
+            )
+
+    # https
+
+    def test_a_valid_certificate(self):
+        self.run_check(self.conn(master=True), certificate=certificate(60))
+        self.assertEqual(
+            self.steps["https"], ("ok", "Certificate is valid for 60 more days")
+        )
+
+    def test_a_certificate_that_expires_soon_warns(self):
+        for days, status in ((13, "warn"), (14, "ok")):
+            result = self.run_check(
+                self.conn(master=True), certificate=certificate(days)
+            )
+            self.assertEqual(self.steps["https"][0], status)
+            self.assertTrue(result.ok)
+            if status == "warn":
+                self.assertEqual(
+                    self.steps["https"][1], "Certificate expires in 13 days"
+                )
+
+    def test_a_self_signed_certificate_only_warns(self):
+        message = "Certificate is not trusted: self signed certificate"
+        with patch.object(check, "_VERIFY_SSL", False):
+            result = self.run_check(self.conn(master=True), certificate=not_trusted())
+        self.assertEqual(self.steps["https"], ("warn", message))
+        self.assertEqual(self.steps["sign_in"][0], "ok")
+        self.assertTrue(result.ok)
+
+        with patch.object(check, "_VERIFY_SSL", True):
+            result = self.run_check(self.conn(master=True), certificate=not_trusted())
+        self.assert_stops_at("https", message, result)
+
+    def test_a_port_that_does_not_speak_https(self):
+        conn = self.conn(master=True)
+        result = self.run_check(conn)
+        self.assert_stops_at(
+            "https",
+            f"Port {conn.port} does not speak HTTPS. "
+            "Turn HTTPS off, or check the port.",
+            result,
+        )
+        self.xui_class.assert_not_called()
+
+    # sign-in
+
+    def test_each_refused_sign_in_has_its_own_message(self):
+        conn = self.conn()
+        for kind, message in {
+            "plain_http": f"Port {conn.port} expects HTTPS. Turn HTTPS on.",
+            "path": PATH_MESSAGE,
+            "credentials": "x-ui refused the username or password. After several "
+            "wrong tries it also blocks correct ones for a while.",
+            "two_factor": "This x-ui asks for a two-factor code. "
+            "Use an API token instead.",
+            "token": "x-ui refused the API token.",
+        }.items():
+            with self.subTest(kind):
+                error = XUIAuthenticationError("raw reply", kind)
+                result = self.run_check(conn, sign_in_error=error)
+                self.assert_stops_at("sign_in", message, result)
+
+    def test_a_lost_connection_during_sign_in(self):
+        error = requests.ConnectionError("raw reply")
+        result = self.run_check(sign_in_error=error)
+        self.assert_stops_at(
+            "sign_in", "x-ui stopped answering during sign-in.", result
+        )
+
+    def test_no_status_after_the_login_is_a_wrong_path(self):
+        result = self.run_check(status=None)
+        self.assert_stops_at("sign_in", PATH_MESSAGE, result)
+        self.xui.close.assert_called_once_with()
+
+    def test_https_off_on_an_https_port_says_so(self):
+        # the real client against x-ui's own answer, which requests cannot read
+        conn = self.conn(port=self.listen(X_UI_REDIRECT))
+        for handshake in (certificate(60), not_trusted()):
+            with patch.object(check, "_certificate", side_effect=[handshake]):
+                result = check_host(conn)
+            self.steps = {s.key: (s.status, s.message) for s in result.steps}
+            self.assert_stops_at(
+                "sign_in", f"Port {conn.port} expects HTTPS. Turn HTTPS on.", result
+            )
+
+    # version and Xray
+
+    def test_an_old_version_stops_the_check(self):
+        for version in ("3.4.2", "v2.9.10"):
+            result = self.run_check(status={**STATUS, "panelVersion": version})
+            self.assert_stops_at(
+                "version",
+                f"x-ui {version.lstrip('v')} is too old. "
+                "Elora needs 3.5.0 or newer.",
+                result,
+            )
+
+    def test_a_new_version_is_ok(self):
+        for version in ("3.5.0", "3.10.1", "v4.0.0"):
+            self.run_check(status={**STATUS, "panelVersion": version})
+            self.assertEqual(self.steps["version"][0], "ok", version)
+
+    def test_a_version_that_cannot_be_read_warns(self):
+        for version in (None, "dev+1a2b3c4d", 3, ["3.5.0"]):
+            result = self.run_check(status={**STATUS, "panelVersion": version})
+            self.assertEqual(
+                self.steps["version"],
+                (
+                    "warn",
+                    "x-ui did not report its version. Elora needs 3.5.0 or newer.",
+                ),
+            )
+            self.assertTrue(result.ok)
+
+    def test_a_stopped_xray_warns(self):
+        for xray in ({"state": "stop"}, None, "running"):
+            result = self.run_check(status={**STATUS, "xray": xray})
+            self.assertEqual(
+                self.steps["xray"], ("warn", "Xray is not running on this server.")
+            )
+            self.assertEqual(self.steps["inbounds"][0], "ok")
+            self.assertTrue(result.ok)
+
+    # inbounds
+
+    def test_a_selected_inbound_that_is_missing_or_off_is_named(self):
+        result = self.run_check(
+            inbounds=(inbound(1), inbound(2, enable=False)),
+            selected={1: "Fine", 2: "Off one", 7: "Gone", 8: "Lost"},
+        )
+        self.assertEqual(
+            self.steps["inbounds"],
+            ("warn", "Not in x-ui: Gone, Lost. Off in x-ui: Off one."),
+        )
+        self.assertTrue(result.ok)
+
+    def test_an_unreadable_inbound_is_counted_and_the_others_are_listed(self):
+        result = self.run_check(
+            inbounds=(inbound(1), inbound(2, settings="{"), None, {"id": []}),
+            selected={2: "Unreadable"},
+        )
+        self.assertEqual(self.steps["inbounds"], ("warn", "3 could not be read."))
+        self.assertEqual([i.key for i in result.inbounds], [1])
+
+    def test_no_inbound_list_fails_but_does_not_stop(self):
+        result = self.run_check(
+            inbounds=None,
+            addresses=[CustomerAddress("A", "127.0.0.1", self.listen(), False)],
+        )
+        self.assertEqual(
+            self.steps["inbounds"], ("fail", "x-ui did not return its inbounds.")
+        )
+        self.assertEqual(self.steps["customer_addresses"][0], "ok")
+        self.assertFalse(result.ok)
+
+    # customer addresses
+
+    def test_customer_addresses_that_answer(self):
+        self.run_check(
+            addresses=[
+                CustomerAddress("A", "127.0.0.1", self.listen(), False),
+                CustomerAddress("K", "192.0.2.1", 443, True),
+            ]
+        )
+        self.assertEqual(
+            self.steps["customer_addresses"],
+            (
+                "ok",
+                "1 addresses answer"
+                + FROM_ELORA
+                + " 1 UDP addresses cannot be checked.",
+            ),
+        )
+
+    def test_customer_addresses_without_an_answer_are_named(self):
+        self.limits(STEP_SECONDS=0.3)
+        started = time.monotonic()
+        with patch.object(
+            check, "_connect", side_effect=self.connect_only_to("127.0.0.1")
+        ):
+            result = self.run_check(
+                addresses=[
+                    CustomerAddress("A", "127.0.0.1", 1, False),
+                    CustomerAddress("Blank", "", 443, False),
+                    *(
+                        CustomerAddress(f"S{n}", "192.0.2.1", n, False)
+                        for n in range(1, 4)
+                    ),
+                ]
+            )
+        self.assertLess(time.monotonic() - started, 0.9)  # side by side
+        self.assertEqual(
+            self.steps["customer_addresses"],
+            (
+                "warn",
+                "No answer: Blank (:443), S1 (192.0.2.1:1), S2 (192.0.2.1:2), "
+                "S3 (192.0.2.1:3)" + FROM_ELORA,
+            ),
+        )
+        self.assertTrue(result.ok)
+
+    def test_an_impossible_customer_port_does_not_hide_the_others(self):
+        self.run_check(
+            addresses=[
+                CustomerAddress("Bad", "127.0.0.1", 70000, False),
+                CustomerAddress("A", "127.0.0.1", self.listen(), False),
+            ]
+        )
+        self.assertEqual(
+            self.steps["customer_addresses"],
+            ("warn", "No answer: Bad (127.0.0.1:70000)" + FROM_ELORA),
+        )
+
+    def connect_only_to(self, reachable):
+        stop = threading.Event()
+        self.addCleanup(stop.set)
+
+        def connect(address, port, seconds):
+            if address != reachable:
+                stop.wait(5)
+
+        return connect
+
+    # limits and surprises
+
+    def test_a_silent_server_ends_in_time(self):
+        self.limits(
+            TOTAL_SECONDS=1.5, STEP_SECONDS=0.2, LIST_SECONDS=0.2, START_SECONDS=0.1
+        )
+        port = self.listen()
+        for https, key, message in (
+            (
+                True,
+                "https",
+                f"Port {port} does not speak HTTPS. "
+                "Turn HTTPS off, or check the port.",
+            ),
+            (False, "sign_in", "x-ui stopped answering during sign-in."),
+        ):
+            started = time.monotonic()
+            result = check_host(self.conn(port=port, master=https))
+            self.assertLess(time.monotonic() - started, 2)
+            self.steps = {s.key: (s.status, s.message) for s in result.steps}
+            self.assert_stops_at(key, message, result)
+
+    def test_a_server_that_drips_ends_in_time(self):
+        self.limits(TOTAL_SECONDS=1.5, STEP_SECONDS=0.2, START_SECONDS=0.1)
+        answer = b"HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n"
+        conn = self.conn(port=self.listen(answer, drip=True))
+        started = time.monotonic()
+        result = check_host(conn)
+        self.assertLess(time.monotonic() - started, 2)
+        self.steps = {s.key: (s.status, s.message) for s in result.steps}
+        self.assert_stops_at(
+            "sign_in", "x-ui stopped answering during sign-in.", result
+        )
+
+    def test_an_inbound_list_that_drips_is_cut_off(self):
+        self.limits(LIST_SECONDS=0.2)
+        stop = threading.Event()
+        self.addCleanup(stop.set)
+        api = MagicMock()
+        api.get_status.return_value = STATUS
+        api.list_inbounds.side_effect = lambda timeout: stop.wait(5)
+        with patch.object(check, "XUI", return_value=MagicMock(api=api)):
+            result = check_host(self.conn())
+        self.assertEqual(result.steps[6].message, "x-ui did not return its inbounds.")
+
+    def test_steps_that_do_not_fit_in_the_time_are_skipped(self):
+        self.limits(TOTAL_SECONDS=2.3)
+        conn = self.conn()
+
+        def slow(*args, **kwargs):
+            time.sleep(0.4)
+            return MagicMock(api=MagicMock(get_status=lambda: STATUS))
+
+        with patch.object(check, "XUI", side_effect=slow):
+            result = check_host(conn)
+        self.assertEqual([s.key for s in result.steps], ALL_KEYS)
+        self.assertEqual(result.steps[3].status, "ok")
+        for step in result.steps[4:]:
+            self.assertEqual(
+                (step.status, step.message),
+                ("skipped", "Not checked: the server is too slow"),
+            )
+
+    def test_requests_get_a_share_of_the_time_left(self):
+        self.run_check()
+        self.assertEqual(self.xui_class.call_args.kwargs["timeout"], 4)
+        self.assertEqual(self.api.list_inbounds.call_args.kwargs["timeout"], 10)
+        self.limits(TOTAL_SECONDS=10)
+        self.run_check()
+        self.assertLessEqual(self.xui_class.call_args.kwargs["timeout"], 2)
+        self.assertLess(self.api.list_inbounds.call_args.kwargs["timeout"], 10)
+
+    def test_an_unexpected_error_fails_its_step_only(self):
+        with patch.object(
+            check, "read_inbound", side_effect=RuntimeError("raw s3cret")
+        ), self.assertLogs(check.logger, "ERROR") as logs:
+            result = self.run_check(
+                inbounds=(inbound(1),),
+                addresses=[CustomerAddress("A", "127.0.0.1", self.listen(), False)],
+            )
+        self.assertEqual(
+            self.steps["inbounds"], ("fail", "The check failed. See the server log.")
+        )
+        self.assertEqual(self.steps["customer_addresses"][0], "ok")
+        self.assertFalse(result.ok)
+        self.assertIn("RuntimeError", logs.output[0])
+        self.assertNotIn("raw", "".join(logs.output))
+
+    def test_nothing_secret_is_in_the_result(self):
+        secret = inbound(1, settings={"decryption": "pl4nted", "clients": ["pl4nted"]})
+        result = self.run_check(
+            inbounds=(secret, inbound(2, settings="pl4nted")),
+            status={**STATUS, "panelVersion": "pl4nted", "xray": {"state": "pl4nted"}},
+        )
+        failed = self.run_check(
+            sign_in_error=XUIAuthenticationError("s3cret pl4nted", "credentials")
+        )
+        for body in (result.json(), failed.json()):
+            self.assertNotIn("s3cret", body)
+            self.assertNotIn("pl4nted", body)
+
+    def test_the_other_x_ui_type_is_only_checked_up_to_https(self):
+        result = self.run_check(self.conn(type=HostType.x_ui_kafka))
+        self.assertTrue(result.ok)
+        for step in result.steps[3:]:
+            self.assertEqual((step.status, step.message), ("skipped", "Not checked"))
+        self.xui_class.assert_not_called()
+
+
+class FakePanel(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.answer(
+            {
+                "/p/csrf-token": "csrf",
+                "/p/panel/api/server/status": STATUS,
+                "/p/panel/api/inbounds/list": [inbound(1)],
+            }.get(self.path)
+        )
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"] or 0))
+        self.answer("" if self.path == "/p/login" else None)
+
+    def answer(self, obj):
+        body = json.dumps({"success": True, "msg": "", "obj": obj}).encode()
+        self.send_response(404 if obj is None else 200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+class RealClientTest(CheckCase):
+    def test_the_real_client_passes_every_step(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), FakePanel)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        port = server.server_port
+
+        result = check_host(self.conn(port=port), {1: "One"})
+        self.assertTrue(result.ok, result)
+        self.assertEqual([i.key for i in result.inbounds], [1])
+
+        wrong_path = check_host(self.conn(port=port, api_path="/x/panel/api"))
+        self.assertEqual(wrong_path.steps[3].message, PATH_MESSAGE)
+
+
+def config(address="a.example.com", port=443, **changes):
+    data = dict(
+        remark=f"{address}:{port}",
+        address=address,
+        port=port,
+        network=InboundNetwork.ws,
+        enable=True,
+        develop=False,
+    )
+    data.update(changes)
+    return SimpleNamespace(**data)
+
+
+def db_host(*configs, enable=True, inbound_enable=True):
+    row = SimpleNamespace(
+        key=3, remark="Three", enable=inbound_enable, inbound_configs=configs
+    )
+    return SimpleNamespace(
+        id=1,
+        name="Host",
+        domain="panel.example.com",
+        ip="192.0.2.10",
+        port=2053,
+        username="admin",
+        password="s3cret",
+        api_path="/p/panel/api",
+        master=True,
+        type=HostType.x_ui_sanaei,
+        enable=enable,
+        inbounds=[row],
+    )
+
+
+class CustomerAddressesTest(unittest.TestCase):
+    def test_only_shown_configs_and_each_address_once(self):
+        host = db_host(
+            config(),
+            config(remark="Same again"),
+            config(port=8443, network=InboundNetwork.kcp),
+            config("off.example.com", enable=False),
+            config("test.example.com", develop=True),
+            config("null.example.com", develop=None),
+        )
+        self.assertEqual(
+            customer_addresses(host),
+            [
+                ("a.example.com:443", "a.example.com", 443, False),
+                ("a.example.com:8443", "a.example.com", 8443, True),
+                ("null.example.com:443", "null.example.com", 443, False),
+            ],
+        )
+
+    def test_nothing_is_shown_for_a_host_or_inbound_that_is_off(self):
+        self.assertEqual(customer_addresses(db_host(config(), enable=False)), [])
+        self.assertEqual(
+            customer_addresses(db_host(config(), inbound_enable=False)), []
+        )
+
+    def test_the_first_twenty(self):
+        host = db_host(*(config(port=n) for n in range(1, 30)))
+        self.assertEqual([a.port for a in customer_addresses(host)], [*range(1, 21)])
+
+
+class EndpointTest(unittest.TestCase):
+    def setUp(self):
+        self.host = db_host(config())
+        for target, name, value in (
+            (router.service, "get_host", self.host),
+            (router, "check_host", "result"),
+        ):
+            patcher = patch.object(target, name, return_value=value)
+            setattr(self, name, patcher.start())
+            self.addCleanup(patcher.stop)
+
+    def body(self, **changes):
+        data = {
+            name: getattr(self.host, name)
+            for name in "id name domain ip port username api_path master type".split()
+        }
+        data.update(changes)
+        return HostCheckRequest(**data)
+
+    def post(self, **changes):
+        return router.test_unsaved_host_connection(
+            self.body(**changes), db=None, admin=None
+        )
+
+    def test_a_saved_host(self):
+        result = router.test_host_connection(1, db=None, admin=None)
+        self.assertEqual(result, "result")
+        self.check_host.assert_called_once_with(
+            HostConnection.from_orm(self.host),
+            {3: "Three"},
+            customer_addresses(self.host),
+        )
+
+    def test_an_unknown_host_is_404(self):
+        self.get_host.return_value = None
+        for call in (
+            lambda: router.test_host_connection(9, db=None, admin=None),
+            lambda: self.post(id=9),
+            lambda: self.post(id=9, password="n3w"),
+        ):
+            with self.assertRaises(HTTPException) as raised:
+                call()
+            self.assertEqual(raised.exception.status_code, 404)
+        self.check_host.assert_not_called()
+
+    def test_a_blank_password_uses_the_saved_one(self):
+        for blank in ({}, {"password": None}, {"password": " "}):
+            self.post(name="Renamed", **blank)
+            conn = self.check_host.call_args.args[0]
+            self.assertIs(type(conn), HostConnection)
+            self.assertEqual((conn.name, conn.password), ("Renamed", "s3cret"))
+
+    def test_a_moved_host_needs_the_password_and_nothing_is_contacted(self):
+        for change in ({"port": 2054}, {"domain": "x.example.com"}, {"master": False}):
+            with self.assertRaises(HTTPException) as raised:
+                self.post(password="", **change)
+            self.assertEqual(raised.exception.status_code, 400)
+            self.assertEqual(
+                raised.exception.detail,
+                "Enter the password again: "
+                "the panel address, port, path or HTTPS changed",
+            )
+        self.check_host.assert_not_called()
+
+    def test_a_typed_password_is_used(self):
+        self.post(port=2054, password="n3w")
+        self.assertEqual(self.check_host.call_args.args[0].password, "n3w")
+        self.post(id=None, password="n3w")
+        self.assertEqual(self.check_host.call_args.args[0].password, "n3w")
+
+    def test_a_new_host_never_gets_a_saved_password(self):
+        self.post(id=None)
+        self.assertEqual(self.check_host.call_args.args[0].password, "")
+
+    def test_the_request_does_not_print_the_password(self):
+        self.assertNotIn("n3w", repr(self.body(password="n3w")))
+
+    def test_both_need_an_admin(self):
+        routes = {
+            route.path: route
+            for route in router.middleware_router.routes
+            if route.path.endswith("/test-connection")
+        }
+        self.assertEqual(len(routes), 2)
+        for route in routes.values():
+            self.assertIn(
+                Admin.get_current, [d.call for d in route.dependant.dependencies]
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

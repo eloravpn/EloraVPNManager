@@ -62,6 +62,11 @@ def create_host(db: Session, host: HostCreate, db_host_zone: HostZone = None):
     return db_host
 
 
+PASSWORD_REQUIRED = (
+    "Enter the password again: the panel address, port, path or HTTPS changed"
+)
+
+
 class PasswordRequired(ValueError):
     pass
 

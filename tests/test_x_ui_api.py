@@ -3,8 +3,10 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import requests
 from fastapi import HTTPException
 
+from src import config
 from src.hosts.schemas import HostConnection, HostType
 from src.inbounds.schemas import InboundFlow, InboundType
 from src.jobs import account_jobs
@@ -90,32 +92,93 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
         self.assertEqual(session.get.call_count, 2)
 
     @patch("src.middleware.x_ui.requests.Session")
-    def test_login_failure_http_400_raises_auth_error(self, mock_session_cls):
-        session = MagicMock()
-        mock_session_cls.return_value = session
+    def test_a_refused_login_says_why_without_the_reply(self, mock_session_cls):
+        refused = {"success": False, "msg": "planted secret"}
+        session = mock_session_cls.return_value
         session.get.return_value = _json_response(200, {"success": True, "obj": "t1"})
-        session.post.return_value = _json_response(
-            400, {"success": False, "msg": "Wrong username or password"}
-        )
+        two_factor_on = _json_response(200, {"success": True, "obj": True})
+        two_factor_off = _json_response(200, {"success": True, "obj": False})
+        plain_http = "Client sent an HTTP request to an HTTPS server.\n"
+        for kind, answers in (
+            ("credentials", [_json_response(200, refused), two_factor_off]),
+            ("credentials", [_json_response(400, refused), two_factor_off]),
+            ("credentials", [_json_response(200, refused), requests.Timeout()]),
+            ("credentials", [_json_response(200, refused), _json_response(403)]),
+            ("two_factor", [_json_response(200, refused), two_factor_on]),
+            ("path", [_json_response(404, text="planted secret")]),
+            ("path", [_json_response(404, refused)]),
+            ("path", [_json_response(401, text="planted secret")]),
+            ("path", [_json_response(200, text="<html>planted secret")]),
+            ("path", [_json_response(200, {"other": "planted secret"})]),
+            ("plain_http", [_json_response(400, text=plain_http)]),
+        ):
+            with self.subTest(kind=kind, answers=answers):
+                session.post.side_effect = answers
+                with self.assertLogs("uvicorn.default", "ERROR") as logs:
+                    with self.assertRaises(XUIAuthenticationError) as ctx:
+                        MHSANAEI(host=_make_connection())
+                self.assertEqual(ctx.exception.kind, kind)
+                shown = str(ctx.exception) + "".join(logs.output)
+                self.assertNotIn("secret", shown)
 
-        with self.assertRaises(XUIAuthenticationError) as ctx:
+        session.post.side_effect = [_json_response(200, refused), two_factor_on]
+        with self.assertRaises(XUIAuthenticationError):
             MHSANAEI(host=_make_connection())
-        self.assertIn("Wrong username or password", str(ctx.exception))
+        url = session.post.call_args.args[0]
+        self.assertEqual(
+            url, "https://panel.example.com:2053/secretpath/getTwoFactorEnable"
+        )
+        headers = session.post.call_args.kwargs["headers"]
+        self.assertEqual(headers["X-CSRF-Token"], "t1")
 
     @patch("src.middleware.x_ui.requests.Session")
-    def test_login_failure_http_200_success_false_raises_auth_error(
-        self, mock_session_cls
-    ):
-        session = MagicMock()
-        mock_session_cls.return_value = session
-        session.get.return_value = _json_response(200, {"success": True, "obj": "t1"})
-        session.post.return_value = _json_response(
-            200, {"success": False, "msg": "Invalid 2FA code"}
-        )
+    def test_a_refused_token_is_not_a_wrong_path(self, mock_session_cls):
+        session = mock_session_cls.return_value
+        host = _make_connection(username="bearer", password="scoped-token-xyz")
+        for status, kind in ((401, "token"), (404, "path"), (200, "path")):
+            session.request.return_value = _json_response(status, text="planted")
+            with self.assertLogs("uvicorn.default", "ERROR") as logs:
+                with self.assertRaises(XUIAuthenticationError) as ctx:
+                    MHSANAEI(host=host)
+            self.assertEqual(ctx.exception.kind, kind)
+            shown = str(ctx.exception) + "".join(logs.output)
+            self.assertNotIn("planted", shown)
+            self.assertNotIn("scoped-token-xyz", shown)
+        # x-ui answers a wrong token with 404 without this header
+        headers = session.request.call_args.kwargs["headers"]
+        self.assertEqual(headers["X-Requested-With"], "XMLHttpRequest")
 
-        with self.assertRaises(XUIAuthenticationError) as ctx:
+    @patch("src.middleware.x_ui.requests.Session")
+    def test_a_lost_connection_is_not_a_refused_sign_in(self, mock_session_cls):
+        session = mock_session_cls.return_value
+        session.get.side_effect = requests.ConnectionError()
+        session.post.side_effect = requests.ConnectionError()
+        session.request.side_effect = requests.Timeout()
+        with self.assertRaises(requests.ConnectionError):
             MHSANAEI(host=_make_connection())
-        self.assertIn("Invalid 2FA code", str(ctx.exception))
+        with self.assertRaises(requests.Timeout):
+            MHSANAEI(host=_make_connection(username="bearer"))
+
+    @patch("src.middleware.x_ui.requests.Session")
+    def test_every_request_uses_the_given_timeout(self, mock_session_cls):
+        session = mock_session_cls.return_value
+        ok = _json_response(200, {"success": True, "obj": "t1"})
+        session.get.return_value = session.post.return_value = ok
+        session.request.return_value = ok
+        for given, used in ((None, config.X_UI_REQUEST_TIMEOUT), (1.5, 1.5)):
+            session.reset_mock()
+            xui = XUI(host=_make_connection(), timeout=given)
+            xui.api.get_status()
+            xui.api.list_inbounds()
+            XUI(host=_make_connection(username="bearer"), timeout=given)
+            calls = (
+                session.get.call_args_list
+                + session.post.call_args_list
+                + session.request.call_args_list
+            )
+            self.assertEqual({c.kwargs["timeout"] for c in calls}, {used})
+            xui.api.list_inbounds(timeout=9)
+            self.assertEqual(session.request.call_args.kwargs["timeout"], 9)
 
     @patch("src.middleware.x_ui.requests.Session")
     def test_bearer_token_skips_login_and_csrf_and_verifies_status(
@@ -162,6 +225,44 @@ class TestMHSANAEIEndpoints(unittest.TestCase):
             200, {"success": True, "msg": "ok"}
         )
         self.client = MHSANAEI(host=_make_connection())
+
+    def test_get_status(self):
+        self.session.request.return_value = _json_response(
+            200, {"success": True, "obj": {"panelVersion": "3.5.0"}}
+        )
+        self.assertEqual(self.client.get_status(), {"panelVersion": "3.5.0"})
+        self.assertTrue(
+            self.session.request.call_args.kwargs["url"].endswith("/server/status")
+        )
+        for payload in ({"success": True, "obj": None}, {"success": False, "obj": {}}):
+            self.session.request.return_value = _json_response(200, payload)
+            self.assertIsNone(self.client.get_status())
+        self.session.request.side_effect = requests.Timeout()
+        with self.assertRaises(requests.Timeout):
+            self.client.get_status()
+
+    def test_list_inbounds(self):
+        for payload, expected in (
+            ({"success": True, "obj": [{"id": 1}]}, [{"id": 1}]),
+            ({"success": True, "obj": None}, []),
+            ({"success": True, "obj": {}}, None),
+            ({"success": False, "obj": []}, None),
+            (None, None),
+        ):
+            self.session.request.return_value = _json_response(200, payload)
+            self.assertEqual(self.client.list_inbounds(), expected)
+        self.assertTrue(
+            self.session.request.call_args.kwargs["url"].endswith("/inbounds/list")
+        )
+        self.session.request.side_effect = requests.Timeout()
+        self.assertIsNone(self.client.list_inbounds())
+
+    def test_a_failed_request_does_not_log_the_reply(self):
+        self.session.request.return_value = _json_response(500, text="planted")
+        with self.assertLogs("uvicorn.default", "WARNING") as logs:
+            self.assertIsNone(self.client.list_inbounds())
+        self.assertIn("500", logs.output[0])
+        self.assertNotIn("planted", "".join(logs.output))
 
     def test_add_client_omits_alter_id_and_supports_trojan_password(self):
         self.session.request.return_value = _json_response(
@@ -392,22 +493,6 @@ class TestMHSANAEIEndpoints(unittest.TestCase):
 
 
 class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
-    def test_router_test_connection_returns_error_on_auth_failure(self):
-        fake_host = _make_db_host()
-        with patch.object(
-            middleware_router.service, "get_host", return_value=fake_host
-        ), patch.object(
-            middleware_router,
-            "XUI",
-            side_effect=XUIAuthenticationError("Wrong username or password"),
-        ):
-            res = middleware_router.test_host_connection(
-                host_id=1, db=MagicMock(), admin=MagicMock()
-            )
-        self.assertEqual(res["result"], "ERROR")
-        self.assertEqual(res["error_type"], "XUIAuthenticationError")
-        self.assertIn("Wrong username or password", res["message"])
-
     def test_router_delete_all_clients_404_when_inbound_missing(self):
         with patch.object(
             middleware_router.inbounds_service, "get_inbound", return_value=None

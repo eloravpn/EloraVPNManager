@@ -55,11 +55,7 @@ def modify_host(
     try:
         db_host = service.update_host(db=db, db_host=db_host, modify=host)
     except service.PasswordRequired:
-        raise HTTPException(
-            status_code=400,
-            detail="Enter the password again: "
-            "the panel address, port, path or HTTPS changed",
-        )
+        raise HTTPException(status_code=400, detail=service.PASSWORD_REQUIRED)
     except IntegrityError as error:
         raise HTTPException(status_code=409, detail="Host already exists")
 
