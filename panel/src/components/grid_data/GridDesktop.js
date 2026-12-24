@@ -38,6 +38,8 @@ const style = {
     borderBottomStartRadius: '8px'
   },
   '& .MuiDataGrid-cell, & .MuiDataGrid-columnHeader': { padding: '0 8px' },
+  // Both lines of a two-line amount end at the same edge.
+  '& .MuiDataGrid-cell--textRight': { textAlign: 'right' },
   // Row actions stay on screen when a wide table scrolls sideways.
   '& .MuiDataGrid-cell[data-field="actions"]': {
     position: 'sticky',

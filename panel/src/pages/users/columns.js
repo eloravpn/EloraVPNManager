@@ -1,7 +1,12 @@
-﻿// Users list columns. Aggregates (accounts, invited, bonus, paid, spent, referrer_name)
+﻿import { renderCell, TwoLines } from 'components/grid_data/cells';
+import { separateNum } from 'utils';
+
+// Users list columns. Aggregates (accounts, invited, bonus, paid, spent, referrer_name)
 // come from GET /users/?with_stats=true; see EloraVPNManager src/users/service.py.
 // Money cells carry no unit; the header tooltip names it, so the columns stay narrow.
-const money = { renderCell: 'amount', minWidth: 92, align: 'right', headerAlign: 'right' };
+const money = { minWidth: 100, align: 'right', headerAlign: 'right' };
+
+const count = (value) => separateNum(Number(value) || 0, ',', '');
 
 const columns = [
   {
@@ -9,14 +14,14 @@ const columns = [
     description: 'Name, then Telegram username or chat ID',
     field: 'full_name',
     renderCell: 'user',
-    minWidth: 150,
+    minWidth: 140,
     flex: 1.6
   },
   {
     headerName: 'Referred by',
     field: 'referral_user_id',
     renderCell: 'referrer',
-    minWidth: 120,
+    minWidth: 108,
     sortable: false
   },
   {
@@ -24,7 +29,7 @@ const columns = [
     description: 'Wallet balance in Toman; red means the user owes',
     field: 'balance',
     renderCell: 'balance',
-    minWidth: 100,
+    minWidth: 110,
     align: 'right',
     headerAlign: 'right'
   },
@@ -38,43 +43,39 @@ const columns = [
     sortable: false
   },
   {
-    headerName: 'Invited',
-    description: 'Friends who joined with this user as referrer',
-    field: 'invited_count',
-    renderCell: 'amount',
-    minWidth: 70,
-    flex: 0.5,
-    align: 'right',
-    headerAlign: 'right',
-    sortable: false
-  },
-  {
     ...money,
     headerName: 'Bonus',
-    description: 'Total bonus in Toman (top-up and manual bonuses), without reversed ones',
+    description:
+      'Total bonus in Toman (top-up and manual bonuses), without reversed ones; then the friends who joined with this user as referrer',
     field: 'bonus_total',
+    renderCell: ({ row }) => (
+      <TwoLines
+        main={renderCell('amount', row, 'bonus_total')}
+        sub={`${count(row.invited_count)} invited`}
+      />
+    ),
     sortable: false
-  },
-  {
-    ...money,
-    headerName: 'Paid',
-    description: 'Sum of PAID payments in Toman',
-    field: 'total_paid',
-    sortable: false,
-    hideOnMobile: true
   },
   {
     ...money,
     headerName: 'Spent',
-    description: 'Paid and completed orders in Toman, after discounts and refunds',
+    description:
+      'Paid and completed orders in Toman, after discounts and refunds; then the sum of PAID payments',
     field: 'total_spent',
+    minWidth: 130,
+    renderCell: ({ row }) => (
+      <TwoLines
+        main={renderCell('amount', row, 'total_spent')}
+        sub={`Paid ${count(row.total_paid)}`}
+      />
+    ),
     sortable: false
   },
   {
     headerName: 'Enabled',
     field: 'enable',
     renderCell: 'status',
-    width: 72,
+    width: 70,
     align: 'center',
     headerAlign: 'center',
     sortable: false,
@@ -84,7 +85,7 @@ const columns = [
     headerName: 'Joined',
     field: 'created_at',
     renderCell: 'date',
-    width: 145,
+    width: 136,
     sortable: false
   }
 ];
