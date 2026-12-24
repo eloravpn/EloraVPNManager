@@ -440,7 +440,9 @@ const ComposerBody = ({ formik, initial }) => {
 
   return (
     <Stack spacing={3} sx={{ p: { xs: 1, md: 2 } }}>
-      <Typography variant="h5">New campaign</Typography>
+      <Typography variant="h4" component="h1">
+        New campaign
+      </Typography>
       {narrow && (
         <Tabs
           name="composer"

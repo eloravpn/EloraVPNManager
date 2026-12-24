@@ -1,15 +1,14 @@
 import { Add, Send } from '@mui/icons-material';
-import { Stack, Typography } from '@mui/material';
+import { Stack } from '@mui/material';
 import { Box } from '@mui/system';
 import Button from 'components/button';
-import CustomDrawer from 'components/drawer';
-import Grid from 'components/grid';
+import FilterDrawer from 'components/filter_drawer';
+import PageHeader from 'components/page_header';
 import CustomGrid from 'components/grid_data';
 import HttpService from 'components/httpService';
 import Http from 'components/httpService/Http';
 import api from 'components/httpService/api';
 import GLOBAL from 'components/variables';
-import { Form, Formik } from 'formik';
 import { memo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { convertByteToInt } from 'utils';
@@ -21,7 +20,8 @@ import Select from 'components/formik/select';
 import SelectBadge from 'components/formik/badge';
 import Chip from 'components/chip';
 
-const pageName = 'Noifications';
+const pageName = 'Notifications';
+const EMPTY_FILTERS = { type_: null, approve: -1 };
 const url = api.notifications;
 
 const Notifications = () => {
@@ -85,52 +85,23 @@ const Notifications = () => {
 
   return (
     <>
-      <Formik
-        initialValues={{
-          type_: null,
-          status: null,
-          approve: -1
-        }}
-        onSubmit={(values) => {
-          gridRef.current.filters(values);
-          filterRef.current.onChange();
-        }}
-      >
-        <CustomDrawer ref={filterRef}>
-          <Form>
-            <Grid container spacing={2}>
-              <Grid item xs={12}>
-                <Select options={GLOBAL.typeNotifications} name="type_" label={'Type'} />
-              </Grid>
-              <Grid item xs={12}>
-                <SelectBadge
-                  options={[
-                    { id: -1, name: 'All' },
-                    { id: 0, name: 'Not Approve' },
-                    { id: 1, name: 'Approve' }
-                  ]}
-                  name="approve"
-                />
-              </Grid>
-              <Grid item xs={9}>
-                <Button fullWidth type={'submit'}>
-                  Search
-                </Button>
-              </Grid>
-              <Grid item xs={3}>
-                <Button color="error" type={'reset'}>
-                  reset
-                </Button>
-              </Grid>
-            </Grid>
-          </Form>
-        </CustomDrawer>
-      </Formik>
+      <FilterDrawer ref={filterRef} gridRef={gridRef} initialValues={EMPTY_FILTERS}>
+        <Select options={GLOBAL.typeNotifications} name="type_" label="Type" />
+        <SelectBadge
+          options={[
+            { id: -1, name: 'All' },
+            { id: 0, name: 'Not approved' },
+            { id: 1, name: 'Approved' }
+          ]}
+          name="approve"
+          label="Approval"
+        />
+      </FilterDrawer>
       <Danger
         refrence={deleteRef}
         onDelete={handleDelete}
         onDeleteLoading={isLoadingDelete}
-        title={`Are you sure want Delete "${item?.name ?? 'No Name'}" ?`}
+        title={`Delete notification #${item?.id}? This can't be undone.`}
       />
 
       <Information pageName={pageName} refrence={infoRef} initial={item} />
@@ -143,22 +114,20 @@ const Notifications = () => {
         editRow={editRow}
       />
       <Box>
-        <Typography variant="h4" gutterBottom>
-          {pageName}
-        </Typography>
-        <Button
-          sx={{ mb: 1 }}
-          onClick={() => {
-            createRef.current.changeStatus();
-            setItem('');
-          }}
-          icon={<Add />}
-        >
-          Create
-        </Button>
-        <Button sx={{ mb: 1 }} onClick={() => navigate('/campaigns/new')} icon={<Send />}>
-          Send Bulk
-        </Button>
+        <PageHeader title={pageName}>
+          <Button variant="outlined" onClick={() => navigate('/campaigns/new')} icon={<Send />}>
+            Send campaign
+          </Button>
+          <Button
+            onClick={() => {
+              createRef.current.changeStatus();
+              setItem('');
+            }}
+            icon={<Add />}
+          >
+            New notification
+          </Button>
+        </PageHeader>
         {campaignId && (
           <Chip
             label={`Campaign #${campaignId}`}
@@ -170,7 +139,7 @@ const Notifications = () => {
         )}
         <CustomGrid
           key={campaignId ?? 'all'}
-          propsFilter={campaignId ? { campaign_id: campaignId } : [{ status: '' }]}
+          propsFilter={campaignId ? { campaign_id: campaignId } : {}}
           name="notifications"
           tabsName="status"
           tabs={[{ name: 'All', id: null }, ...GLOBAL.statusNotifications]}

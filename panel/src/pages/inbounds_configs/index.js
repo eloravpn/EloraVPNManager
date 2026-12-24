@@ -6,7 +6,8 @@ import { Stack, Typography } from '@mui/material';
 import columns from './columns';
 import HttpService from 'components/httpService';
 import AddEdit from './add_edit';
-import CustomDrawer from 'components/drawer';
+import FilterDrawer from 'components/filter_drawer';
+import PageHeader from 'components/page_header';
 import { Form, Formik } from 'formik';
 import Radio from 'components/formik/radio';
 import api from 'components/httpService/api';
@@ -16,11 +17,11 @@ import Button from 'components/button';
 import useInbounds from 'hooks/useInbound';
 import SelectBadge from 'components/formik/badge';
 import Select from 'components/formik/select';
-import Grid from 'components/grid';
 import GLOBAL from 'components/variables';
 import FormObserver from 'components/formik/observer';
 
-const pageName = 'Inbound Config';
+const pageName = 'Inbound Configs';
+const EMPTY_FILTERS = { enable: -1 };
 
 const InboundConfigs = () => {
   const createRef = useRef();
@@ -95,46 +96,20 @@ const InboundConfigs = () => {
 
   return (
     <>
-      <Formik
-        initialValues={{
-          enable: -1,
-          inbound_id: null
-        }}
-        onSubmit={(values) => {
-          gridRef.current.filters(values);
-          filterRef.current.onChange();
-        }}
-      >
-        <CustomDrawer ref={filterRef}>
-          <Form>
-            <SelectBadge name="enable" options={GLOBAL.allEnableStatus} label={'Status'} />
-
-            <Grid container spacing={1}>
-              <Grid item xs={9}>
-                <Button fullWidth type={'submit'}>
-                  Search
-                </Button>
-              </Grid>
-              <Grid item xs={3}>
-                <Button color="error" type={'reset'}>
-                  reset
-                </Button>
-              </Grid>
-            </Grid>
-          </Form>
-        </CustomDrawer>
-      </Formik>
+      <FilterDrawer ref={filterRef} gridRef={gridRef} initialValues={EMPTY_FILTERS}>
+        <SelectBadge name="enable" options={GLOBAL.allEnableStatus} label="Status" />
+      </FilterDrawer>
       <Danger
         refrence={deleteRef}
         onDelete={handleDelete}
         onDeleteLoading={isLoadingDelete}
-        title={`Are you sure want Delete "${item?.remark ?? 'No Name'}" ?`}
+        title={`Delete "${item?.remark ?? 'No Name'}"? This can't be undone.`}
       />
       <Alert
         refrence={copyRef}
         onSubmit={handleCopy}
-        onDeleteLoading={isLoadingCopy}
-        title={`Are you sure to copy this inbound config?`}
+        isLoadingSubmit={isLoadingCopy}
+        title={`Make a copy of ${item?.remark}?`}
       />
       <AddEdit
         pageName={pageName}
@@ -144,20 +119,17 @@ const InboundConfigs = () => {
         editRow={editRow}
       />
       <Box>
-        <Typography variant="h4" gutterBottom>
-          Inbound Configs
-        </Typography>
-
-        <Button
-          sx={{ mb: 1 }}
-          onClick={() => {
-            createRef.current.changeStatus();
-            setItem('');
-          }}
-          icon={<Add />}
-        >
-          Create
-        </Button>
+        <PageHeader title={pageName}>
+          <Button
+            onClick={() => {
+              createRef.current.changeStatus();
+              setItem('');
+            }}
+            icon={<Add />}
+          >
+            New inbound config
+          </Button>
+        </PageHeader>
         <CustomGrid
           name="inbound_configs"
           url={api.inboundConfigs}
@@ -171,7 +143,7 @@ const InboundConfigs = () => {
               }}
             >
               <Form>
-                <FormObserver onChange={(values) => gridRef.current.filters(values)} />
+                <FormObserver onChange={(values) => gridRef.current.mergeFilters(values)} />
                 <Box mx={1} width={1}>
                   <Select
                     fullWidth={true}

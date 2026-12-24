@@ -7,8 +7,8 @@ const AddEditForm = ({ refrence, ...props }) => {
       ref={refrence}
       onBackClose={false}
       maxWidth="lg"
-      icon="signal_cellular_alt"
-      title={`${props?.initial?.id ? 'Edit' : 'Create'} Inbound`}
+      icon="input"
+      title={`${props?.initial?.id ? 'Edit' : 'New'} inbound`}
     >
       <AddEdit refrence={refrence} {...props} />
     </Modal>

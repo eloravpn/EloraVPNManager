@@ -9,7 +9,6 @@ import {
 import {
   Box,
   Button,
-  Chip,
   Collapse,
   Divider,
   Grid,
@@ -22,7 +21,7 @@ import {
   Stack,
   Typography
 } from '@mui/material';
-import GLOBAL from 'components/variables';
+import Status from 'components/chip/Status';
 import React, { Fragment, useMemo, useState } from 'react';
 import { getDayPersian, separateNum } from 'utils';
 import { getOrderNetAmount, summarizeCustomerContext } from './customerStats';
@@ -167,17 +166,7 @@ export const OrderInfo = ({ orders = [], user = null, balance = 0, isLoading = f
                 const orderDate = order?.modified_at || order?.created_at;
                 return (
                   <Fragment key={order?.id || idx}>
-                    <ListItem
-                      disableGutters
-                      secondaryAction={
-                        <Chip
-                          size="small"
-                          label={order?.status || 'UNKNOWN'}
-                          color={GLOBAL.statusColors[order?.status] || 'default'}
-                          variant="outlined"
-                        />
-                      }
-                    >
+                    <ListItem disableGutters secondaryAction={<Status value={order?.status} />}>
                       <ListItemIcon sx={{ minWidth: 32 }}>
                         <ShoppingBagOutlined fontSize="small" color="action" />
                       </ListItemIcon>

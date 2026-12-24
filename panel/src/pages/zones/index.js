@@ -1,12 +1,11 @@
 import { memo, useRef, useState } from 'react';
 import CustomGrid from 'components/grid_data';
 import { Box } from '@mui/system';
-import { Stack, Typography } from '@mui/material';
 import columns from './columns';
 import HttpService from 'components/httpService';
 import AddEdit from './add_edit';
-import CustomDrawer from 'components/drawer';
-import { Form, Formik } from 'formik';
+import FilterDrawer from 'components/filter_drawer';
+import PageHeader from 'components/page_header';
 import api from 'components/httpService/api';
 import { Danger } from '../components/alert';
 import Http from 'components/httpService/Http';
@@ -15,11 +14,11 @@ import Button from 'components/button';
 import { Add } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import SelectBadge from 'components/formik/badge';
-import Grid from 'components/grid';
 import GLOBAL from 'components/variables';
 import AddEditAccount from 'pages/accounts/add_edit';
 
 const pageName = 'Zones';
+const EMPTY_FILTERS = { enable: null };
 
 const Zones = () => {
   const navigate = useNavigate();
@@ -72,40 +71,14 @@ const Zones = () => {
 
   return (
     <>
-      <Formik
-        initialValues={{
-          enable: null
-        }}
-        onSubmit={(values) => {
-          gridRef.current.filters(values);
-          filterRef.current.onChange();
-        }}
-      >
-        <CustomDrawer ref={filterRef}>
-          <Form>
-            <Stack spacing={1} paddingLeft={1}>
-              <SelectBadge name="enable" options={GLOBAL.enableStatus} label={'Status'} />
-            </Stack>
-            <Grid container spacing={1}>
-              <Grid item xs={9}>
-                <Button fullWidth type={'submit'}>
-                  Search
-                </Button>
-              </Grid>
-              <Grid item xs={3}>
-                <Button color="error" type={'reset'}>
-                  reset
-                </Button>
-              </Grid>
-            </Grid>
-          </Form>
-        </CustomDrawer>
-      </Formik>
+      <FilterDrawer ref={filterRef} gridRef={gridRef} initialValues={EMPTY_FILTERS}>
+        <SelectBadge name="enable" options={GLOBAL.enableStatus} label="Status" />
+      </FilterDrawer>
       <Danger
         refrence={deleteRef}
         onDelete={handleDelete}
         onDeleteLoading={isLoadingDelete}
-        title={`Are you sure want Delete "${item?.name ?? 'No Name'}" ?`}
+        title={`Delete "${item?.name ?? 'No Name'}"? This can't be undone.`}
       />
 
       <AddEdit
@@ -117,19 +90,17 @@ const Zones = () => {
       />
       <AddEditAccount pageName={pageName} refrence={createAccountRef} initial={item} />
       <Box>
-        <Typography variant="h4" gutterBottom>
-          {pageName}
-        </Typography>
-        <Button
-          sx={{ mb: 1 }}
-          onClick={() => {
-            createRef.current.changeStatus();
-            setItem('');
-          }}
-          icon={<Add />}
-        >
-          Create
-        </Button>
+        <PageHeader title={pageName}>
+          <Button
+            onClick={() => {
+              createRef.current.changeStatus();
+              setItem('');
+            }}
+            icon={<Add />}
+          >
+            New zone
+          </Button>
+        </PageHeader>
         <CustomGrid
           name="host_zones"
           url={api.hostZones}

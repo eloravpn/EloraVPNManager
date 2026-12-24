@@ -6,6 +6,7 @@ function useFetch(url, search, pageNum, paginateServ, name, filters) {
   const [isLoading, setIsLoading] = useState(true);
   const [data, setData] = useState([]);
   const [total, setTotal] = useState(0);
+  const [failed, setFailed] = useState(false);
   const requestIdRef = useRef(0);
   const refresh = () => {
     setData([]);
@@ -29,6 +30,7 @@ function useFetch(url, search, pageNum, paginateServ, name, filters) {
       })
       .then((res) => {
         if (requestId !== requestIdRef.current) return;
+        setFailed(false);
         if (!paginateServ) {
           if (name) setData(res.data[name]);
           else setData(res.data.data || res.data);
@@ -44,7 +46,9 @@ function useFetch(url, search, pageNum, paginateServ, name, filters) {
       })
       .catch((err) => {
         if (requestId !== requestIdRef.current) return;
-        setData([]);
+        // a failed next part leaves the loaded ones
+        if (pageNum === 0) setData([]);
+        setFailed(true);
         Http.error(err);
       })
       .finally(() => {
@@ -76,6 +80,8 @@ function useFetch(url, search, pageNum, paginateServ, name, filters) {
     createRow,
     total,
     refresh,
+    failed,
+    retry: get,
     setData
   };
 }

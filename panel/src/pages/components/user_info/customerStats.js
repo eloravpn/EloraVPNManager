@@ -1,9 +1,11 @@
+import { parseServerTime } from 'utils';
+
 export const isAccountActive = (account, now = new Date()) => {
   if (!account || !account.enable) return false;
 
   if (account.expired_at) {
-    const expiry = new Date(account.expired_at);
-    if (!Number.isNaN(expiry.getTime()) && expiry <= now) {
+    const expiry = parseServerTime(account.expired_at);
+    if (expiry.isValid() && !expiry.isAfter(now)) {
       return false;
     }
   }

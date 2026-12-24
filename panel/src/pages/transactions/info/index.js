@@ -6,17 +6,17 @@ import UserInfo from 'pages/components/user_info';
 import { isPositive, separateNum } from 'utils';
 import { sanitizeTelegramHtml } from 'pages/campaigns/telegramHtml';
 
-const InfoTransaction = ({ refrence, pageName, initial }) => {
+const InfoTransaction = ({ refrence, initial }) => {
   return (
     <Modal
       ref={refrence}
       onBackClose={false}
       maxWidth="sm"
-      icon="manage_accounts"
-      title={`Info ${pageName}`}
+      icon="paid"
+      title={`Transaction #${initial?.id}`}
       dialogActions={
-        <Button variant={'outlined'} color="error" onClick={() => refrence.current.close()}>
-          Cancel
+        <Button variant="text" color="inherit" onClick={() => refrence.current.close()}>
+          Close
         </Button>
       }
     >
@@ -27,7 +27,7 @@ const InfoTransaction = ({ refrence, pageName, initial }) => {
         <Typography
           variant="h6"
           component={'span'}
-          color={isPositive(initial.amount) ? 'success' : 'error'}
+          color={isPositive(initial.amount) ? 'success.main' : 'error.main'}
         >
           {separateNum(initial.amount)}
         </Typography>

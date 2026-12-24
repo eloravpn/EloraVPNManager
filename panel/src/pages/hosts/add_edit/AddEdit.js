@@ -102,35 +102,35 @@ const AddEdit = (props) => {
         <Form>
           <Grid container spacing={12} rowSpacing={2}>
             <Grid item xs={12} md={4}>
-              <TextField name="name" label="name" />
+              <TextField name="name" label="Name" />
             </Grid>
             <Grid item xs={12} md={4}>
-              <TextField name="domain" label="domain" />
+              <TextField name="domain" label="Domain" />
             </Grid>
             <Grid item xs={12} md={4}>
-              <TextField name="port" label="port" />
-            </Grid>
-
-            <Grid item xs={12} md={4}>
-              <Select name="type" label="type" options={types} />
+              <TextField name="port" label="Port" />
             </Grid>
 
             <Grid item xs={12} md={4}>
-              <TextField name="username" label="username" />
+              <Select name="type" label="Type" options={types} />
+            </Grid>
+
+            <Grid item xs={12} md={4}>
+              <TextField name="username" label="Username" />
             </Grid>
             <Grid item xs={12} md={4}>
-              <TextField name="password" label="password" type="password" />
+              <TextField name="password" label="Password" type="password" />
             </Grid>
             <Grid item xs={12} md={4}>
-              <TextField name="ip" label="ip" />
+              <TextField name="ip" label="IP" />
             </Grid>
             <Grid item xs={12} md={4}>
-              <TextField name="api_path" label="api_path" />
+              <TextField name="api_path" label="API path" />
             </Grid>
             <Grid item xs={12} md={4}>
               <Select
                 name="host_zone_id"
-                label="HostZones"
+                label="Zone"
                 labelName={'name'}
                 options={hostZones}
                 isLoading={isLoading}
@@ -143,21 +143,11 @@ const AddEdit = (props) => {
             </Grid>
           </Grid>
           <DialogActions>
-            <Button
-              autoFocus
-              variant={'outlined'}
-              type="submit"
-              isLoading={postDataLoading}
-              color="primary"
-            >
-              Submit
-            </Button>
-            <Button
-              variant={'outlined'}
-              color="error"
-              onClick={() => refrence.current.changeStatus()}
-            >
+            <Button variant="text" color="inherit" onClick={() => refrence.current.changeStatus()}>
               Cancel
+            </Button>
+            <Button type="submit" isLoading={postDataLoading} color="primary">
+              Save
             </Button>
           </DialogActions>
         </Form>

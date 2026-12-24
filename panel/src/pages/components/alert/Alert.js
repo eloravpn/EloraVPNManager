@@ -1,10 +1,10 @@
-import { DialogContentText, IconButton, Stack, Typography } from '@mui/material';
+import { DialogContentText } from '@mui/material';
 import Button from 'components/button';
 import Modal from 'components/modal_v2';
-import { Message } from '@mui/icons-material';
 
 const Alert = ({
   refrence,
+  heading = 'Please confirm',
   title,
   cancelBtn,
   onSubmit,
@@ -22,23 +22,23 @@ const Alert = ({
       <Modal
         dialogActions={
           <>
-            {onSubmit && (
-              <Button
-                color="primary"
-                variant={'text'}
-                isLoading={isLoadingSubmit}
-                onClick={(data) => handleSubmit(data)}
-              >
-                {onSubmitLabel ? onSubmitLabel : 'Submit'}
-              </Button>
-            )}
-
             {!hideCancel && (
               <Button
-                variant={'standard'}
+                variant="text"
+                color="inherit"
                 onClick={() => (cancelBtn ? cancelBtn() : refrence?.current?.close())}
               >
                 Cancel
+              </Button>
+            )}
+            {onSubmit && (
+              <Button
+                color="primary"
+                variant="contained"
+                isLoading={isLoadingSubmit}
+                onClick={(data) => handleSubmit(data)}
+              >
+                {onSubmitLabel ? onSubmitLabel : 'Confirm'}
               </Button>
             )}
           </>
@@ -46,16 +46,7 @@ const Alert = ({
         popup={true}
         ref={refrence}
         maxWidth={'sm'}
-        title={
-          <Stack direction={'row'} alignItems="center">
-            <IconButton size="lg" disableRipple>
-              <Message fontSize="large" color="primary" />
-            </IconButton>
-            <Typography variant="h5" color={'socondary'}>
-              Message
-            </Typography>
-          </Stack>
-        }
+        title={heading}
       >
         <DialogContentText>{children || title}</DialogContentText>
       </Modal>

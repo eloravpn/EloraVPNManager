@@ -47,12 +47,7 @@ a {
   justify-content: center;
   padding: 24px 16px;
   overflow-y: auto;
-  background: radial-gradient(
-      ellipse 70% 50% at 50% 0%,
-      rgba(118, 53, 220, 0.28),
-      transparent 70%
-    ),
-    #15111f;
+  background: #15111f;
 }
 
 .login,
@@ -74,7 +69,9 @@ a {
 .login__logo {
   display: block;
   border-radius: 16px;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px -8px rgba(0, 0, 0, 0.6);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 8px 24px -8px rgba(0, 0, 0, 0.6);
 }
 
 .login__card {
@@ -82,13 +79,15 @@ a {
   padding: 32px 28px 28px;
   background: #fff;
   border-radius: 16px;
-  box-shadow: 0 1px 2px rgba(10, 6, 20, 0.2), 0 24px 48px -12px rgba(10, 6, 20, 0.55);
+  box-shadow:
+    0 1px 2px rgba(10, 6, 20, 0.2),
+    0 24px 48px -12px rgba(10, 6, 20, 0.55);
 }
 
 .login__title.MuiTypography-root {
-  font-size: 26px;
+  font-size: 24px;
   line-height: 1.2;
-  font-weight: 700;
+  font-weight: 600;
   color: #1c1530;
   margin: 0 0 6px;
 }

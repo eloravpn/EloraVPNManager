@@ -20,6 +20,7 @@ import { Fragment, memo, useEffect, useState } from 'react';
 import { convertByteToInt, formValues, separateNum } from 'utils';
 import * as yup from 'yup';
 import { canEditOrder } from 'pages/orders/rules';
+import { isConfirmed, waitsForApproval } from '../columns';
 import PriceSummary from './PriceSummary';
 import { calculateDiscounts, formatPaymentAccountLabel } from './discountUtils';
 
@@ -72,6 +73,8 @@ const AddEdit = (props) => {
 
   const [postDataLoading, setPostDataLoading] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
+  // when the form opened, not when the panel was loaded
+  const [openedAt] = useState(() => new Date().getTime());
 
   const { getUser, user, setUser, isLoading: isLoadingUser } = useUsers();
   const { orders, isLoading: isLoadingOrders, getOrders } = useOrders();
@@ -143,7 +146,7 @@ const AddEdit = (props) => {
 
   const formInitialValues = isEditMode
     ? { ...editInitialForm, ...initial, discount_percent: 0 }
-    : createInitialForm;
+    : { ...createInitialForm, paid_at: openedAt };
 
   return (
     <Formik
@@ -254,6 +257,27 @@ const AddEdit = (props) => {
                 </Grid>
               )}
 
+              {isEditMode && waitsForApproval(initial) && (
+                <Grid item xs={12}>
+                  <Alert
+                    severity="info"
+                    action={
+                      <Button
+                        variant="text"
+                        color="inherit"
+                        size="small"
+                        onClick={() => setFieldValue('total', initial.submitted_amount)}
+                      >
+                        Use this amount
+                      </Button>
+                    }
+                  >
+                    The customer submitted {separateNum(initial.submitted_amount)} in the bot. Check
+                    the receipt, then enter the amount that arrived.
+                  </Alert>
+                </Grid>
+              )}
+
               <Grid item xs={12} sm={isEditMode ? 12 : 7}>
                 <TextField label="Amount" price name="total" disabled={isLockedEdit} />
               </Grid>
@@ -315,7 +339,16 @@ const AddEdit = (props) => {
               </Grid>
 
               <Grid item xs={12} sm={6} display="flex" alignItems="center">
-                <CheckBox name="verify" label="Verified" disabled={isLockedEdit} />
+                <CheckBox
+                  name="verify"
+                  // on by default for a bot top-up: it counts only once the payment is approved
+                  label={
+                    initial?.verify && !isConfirmed(initial)
+                      ? 'Mark verified when saved as Paid'
+                      : 'Verified'
+                  }
+                  disabled={isLockedEdit}
+                />
               </Grid>
 
               {!isEditMode && (
@@ -327,20 +360,19 @@ const AddEdit = (props) => {
 
             <DialogActions>
               <Button
-                variant="outlined"
+                variant="text"
+                color="inherit"
+                onClick={() => refrence.current.changeStatus()}
+              >
+                Cancel
+              </Button>
+              <Button
                 type="submit"
                 isLoading={postDataLoading}
                 color="primary"
                 disabled={isLockedEdit}
               >
                 {isEditMode ? 'Save Changes' : 'Submit Payment'}
-              </Button>
-              <Button
-                variant="outlined"
-                color="error"
-                onClick={() => refrence.current.changeStatus()}
-              >
-                Cancel
               </Button>
             </DialogActions>
           </Form>

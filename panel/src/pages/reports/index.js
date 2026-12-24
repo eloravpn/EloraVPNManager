@@ -10,6 +10,7 @@ import {
   TableRow,
   Typography
 } from '@mui/material';
+import Button from 'components/button';
 import dayjs from 'dayjs';
 import { useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
@@ -59,7 +60,10 @@ const accountLabel = (row) =>
     ? `#${row.payment_account_id} ${formatPaymentAccountLabel(row)}`.trim()
     : 'No bank account';
 
+const SHOWN_DIFFERENCES = 5;
+
 const MoneyReport = () => {
+  const [showAll, setShowAll] = useState(false);
   const [initial] = useState(() => ({
     start_date: dayjs().subtract(29, 'day'),
     end_date: dayjs()
@@ -67,7 +71,7 @@ const MoneyReport = () => {
 
   return (
     <>
-      <Typography variant="h4" gutterBottom>
+      <Typography variant="h4" component="h1" gutterBottom>
         Money Report
       </Typography>
       <Typography color="text.secondary" mb={2}>
@@ -81,7 +85,10 @@ const MoneyReport = () => {
               <Alert severity="warning" sx={{ mb: 2 }}>
                 Today, the balance of these customers does not match their transactions. The report
                 uses the transactions.
-                {report.balance_differences.map((row) => (
+                {(showAll
+                  ? report.balance_differences
+                  : report.balance_differences.slice(0, SHOWN_DIFFERENCES)
+                ).map((row) => (
                   <Typography key={row.user_id} variant="body2">
                     <Link component={RouterLink} to={`/users/${row.user_id}/statement`}>
                       Customer #{row.user_id}
@@ -89,6 +96,16 @@ const MoneyReport = () => {
                     : balance {money(row.balance)}, transactions {money(row.transactions)}
                   </Typography>
                 ))}
+                {report.balance_differences.length > SHOWN_DIFFERENCES && (
+                  <Button
+                    variant="text"
+                    color="inherit"
+                    size="small"
+                    onClick={() => setShowAll(!showAll)}
+                  >
+                    {showAll ? 'Show fewer' : `Show all ${report.balance_differences.length}`}
+                  </Button>
+                )}
               </Alert>
             )}
             <Grid container spacing={2}>

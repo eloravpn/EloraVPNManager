@@ -19,14 +19,15 @@ export const tokens = {
 
   // Text
   ink: '#1C1530', // primary text, 17:1 on white
-  inkMuted: '#637381', // secondary text and nav labels, 4.9:1 on white
+  inkMuted: '#5A6876', // secondary text and nav labels, 5.8:1 on white
 
   // Status (text-safe on white)
   error: '#C62828', // 5.6:1
   errorStrong: '#B71D18', // 6.2:1, small text
-  success: '#118D57', // 4.6:1
-  warning: '#B76E00', // 4.5:1
-  info: '#006C9C' // 5.6:1
+  success: '#0B6E43', // 6.3:1, and 5.4:1 on its own tint
+  warning: '#965A00', // 5.7:1
+  info: '#006C9C', // 5.6:1
+  attention: '#F5AE16' // the logo's yellow dot; a mark, never text
 };
 
 // Mirrored as CSS custom properties so index.css never repeats a hex value.

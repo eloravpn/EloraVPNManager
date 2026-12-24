@@ -13,13 +13,13 @@ const columns = [
     field: 'ip'
   },
   {
-    headerName: 'MASTER',
+    headerName: 'Master',
     field: 'master',
     renderCell: 'status'
   },
 
   {
-    headerName: 'Enable',
+    headerName: 'Enabled',
     field: 'enable',
     renderCell: 'status'
   },

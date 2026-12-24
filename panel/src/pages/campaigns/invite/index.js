@@ -152,7 +152,7 @@ const InviteCampaign = () => {
 
   return (
     <Stack spacing={3} sx={{ p: { xs: 1, md: 2 }, maxWidth: 720 }}>
-      <Typography variant="h5" component="h1">
+      <Typography variant="h4" component="h1">
         Invite friends campaign
       </Typography>
       <Typography variant="body2" color="text.secondary">

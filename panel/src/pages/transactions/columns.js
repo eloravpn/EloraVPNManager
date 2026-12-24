@@ -13,7 +13,8 @@ const columns = [
   {
     headerName: 'Amount',
     field: 'amount',
-    renderCell: 'transactionStatus'
+    renderCell: 'transactionStatus',
+    minWidth: 150
   },
   {
     headerName: 'Order',

@@ -1,9 +1,9 @@
 import { Add, PersonAdd } from '@mui/icons-material';
-import { Stack, Typography } from '@mui/material';
 import { Box } from '@mui/system';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Button from 'components/button';
+import PageHeader from 'components/page_header';
 import CustomGrid from 'components/grid_data';
 import HttpService from 'components/httpService';
 import Http from 'components/httpService/Http';
@@ -81,17 +81,18 @@ const Campaigns = () => {
         )} already delivered can't be recalled.`}
       />
       <Box>
-        <Typography variant="h4" gutterBottom>
-          {pageName}
-        </Typography>
-        <Stack direction="row" spacing={1} sx={{ mb: 1 }} flexWrap="wrap">
+        <PageHeader title={pageName}>
+          <Button
+            variant="outlined"
+            onClick={() => navigate('/campaigns/invite')}
+            icon={<PersonAdd />}
+          >
+            Invite friends
+          </Button>
           <Button onClick={() => navigate('/campaigns/new')} icon={<Add />}>
             New campaign
           </Button>
-          <Button onClick={() => navigate('/campaigns/invite')} icon={<PersonAdd />}>
-            Invite friends
-          </Button>
-        </Stack>
+        </PageHeader>
         <CustomGrid
           name="campaigns"
           url={url}

@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, constr, validator
 from src.accounts.schemas import AccountResponse
 from src.hosts.schemas import HostZoneResponse
 from src.users.schemas import UserResponse
+from src.utils.dates import naive_utc
 
 
 class TransactionType(str, Enum):
@@ -112,6 +113,8 @@ class PaymentBase(BaseModel):
     method: PaymentMethod = PaymentMethod.money_order
     status: PaymentStatus = PaymentStatus.pending
 
+    _utc = validator("paid_at", allow_reuse=True)(naive_utc)
+
 
 class PaymentCreate(PaymentBase):
     # a negative payment would debit past zero; responses stay lenient for old rows
@@ -201,6 +204,8 @@ class OrderPay(BaseModel):
     verify: bool = True
     is_debt: bool = False
 
+    _utc = validator("paid_at", allow_reuse=True)(naive_utc)
+
 
 class OrderComplete(BaseModel):
     account_id: int
@@ -247,6 +252,8 @@ class PaymentResponse(PaymentBase):
     user: Optional[UserResponse]
     order: Optional[OrderResponse]
     payment_account: Optional["PaymentAccountResponse"] = None
+    # what the customer typed in the bot; `total` stays 0 until an admin approves it
+    submitted_amount: Optional[int] = None
     verified_by: Optional[str] = None
     verified_at: Optional[datetime] = None
     created_at: datetime
@@ -466,6 +473,8 @@ class PaymentWithOrderCreate(BaseModel):
     order_status: OrderStatus = OrderStatus.paid
     price: Optional[int] = None  # what the admin saw; a different price is refused
     is_debt: bool = False
+
+    _utc = validator("paid_at", allow_reuse=True)(naive_utc)
 
 
 class PaymentWithOrderResponse(BaseModel):

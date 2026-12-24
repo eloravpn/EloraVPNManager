@@ -18,7 +18,7 @@ const columns = [
     renderCell: 'multiBadge'
   },
   {
-    headerName: 'Enable',
+    headerName: 'Enabled',
     field: 'enable',
     renderCell: 'status',
     width: 70

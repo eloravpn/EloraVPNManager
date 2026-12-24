@@ -2,7 +2,8 @@ const columns = [
   {
     headerName: 'Name',
     field: 'name',
-    width: 200
+    minWidth: 160,
+    flex: 1.5
   },
   {
     headerName: 'Duration',
@@ -13,7 +14,9 @@ const columns = [
   {
     headerName: 'Zones',
     field: 'host_zones',
-    renderCell: 'array'
+    renderCell: 'array',
+    minWidth: 180,
+    flex: 2
   },
   {
     headerName: 'Price',
@@ -21,12 +24,12 @@ const columns = [
     renderCell: 'price'
   },
   {
-    headerName: 'Data(GB)',
+    headerName: 'Data (GB)',
     field: 'data_limit',
     renderCell: 'datalimit'
   },
   {
-    headerName: 'Enable',
+    headerName: 'Enabled',
     field: 'enable',
     renderCell: 'status',
     width: 100
@@ -34,7 +37,8 @@ const columns = [
   {
     headerName: 'Modified',
     field: 'modified_at',
-    renderCell: 'date'
+    renderCell: 'date',
+    minWidth: 145
   }
 ];
 

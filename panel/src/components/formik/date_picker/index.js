@@ -2,6 +2,7 @@ import * as React from 'react';
 import { useField, useFormikContext } from 'formik';
 import { MobileDatePicker } from '@mui/x-date-pickers/MobileDatePicker';
 import dayjs from 'dayjs';
+import { parseServerTime } from 'utils';
 
 export default function Date({ name, options, label, slotProps, ...otherProps }) {
   const [field, mata] = useField(name);
@@ -14,7 +15,11 @@ export default function Date({ name, options, label, slotProps, ...otherProps })
   const hasError = Boolean(mata && mata.touched && mata.error);
   const rawValue = field.value;
   const parsedValue =
-    rawValue === null || rawValue === undefined || rawValue === '' ? null : dayjs(rawValue);
+    rawValue === null || rawValue === undefined || rawValue === ''
+      ? null
+      : typeof rawValue === 'string' && rawValue.includes('T')
+        ? parseServerTime(rawValue)
+        : dayjs(rawValue);
   const safeValue = parsedValue && parsedValue.isValid() ? parsedValue : null;
 
   return (

@@ -1,13 +1,11 @@
 import { Add } from '@mui/icons-material';
-import { Stack, Typography } from '@mui/material';
 import { Box } from '@mui/system';
 import Button from 'components/button';
-import CustomDrawer from 'components/drawer';
-import Grid from 'components/grid';
+import FilterDrawer from 'components/filter_drawer';
+import PageHeader from 'components/page_header';
 import CustomGrid from 'components/grid_data';
 import api from 'components/httpService/api';
 import GLOBAL from 'components/variables';
-import { Form, Formik } from 'formik';
 import useOrders from 'hooks/useOrders';
 import UserSelect from 'pages/components/select/users';
 import { memo, useRef, useState } from 'react';
@@ -33,6 +31,9 @@ const Orders = () => {
   let [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
+  // the customer of the link stays in the filter
+  const initialFilters = { user_id: Number(searchParams.get('userId')) || null };
+
   const [item, setItem] = useState([]);
 
   const handleEdit = ({ row }) => {
@@ -45,36 +46,9 @@ const Orders = () => {
 
   return (
     <>
-      <Formik
-        initialValues={{
-          user_id: null,
-          enable: null
-        }}
-        onSubmit={(values) => {
-          gridRef.current.filters(values);
-          filterRef.current.onChange();
-        }}
-      >
-        <CustomDrawer ref={filterRef}>
-          <Form>
-            <Stack spacing={1} paddingLeft={1} mb={2}>
-              <UserSelect name="user_id" label={'Users'} />
-            </Stack>
-            <Grid container spacing={1}>
-              <Grid item xs={9}>
-                <Button fullWidth type={'submit'}>
-                  Search
-                </Button>
-              </Grid>
-              <Grid item xs={3}>
-                <Button color="error" type={'reset'}>
-                  reset
-                </Button>
-              </Grid>
-            </Grid>
-          </Form>
-        </CustomDrawer>
-      </Formik>
+      <FilterDrawer ref={filterRef} gridRef={gridRef} initialValues={initialFilters}>
+        <UserSelect name="user_id" label="Customer" />
+      </FilterDrawer>
       <CancelOrder ref={cancelRef} onDone={refresh} />
       <TakePayment ref={payRef} onDone={refresh} />
       <CompleteOrder ref={completeRef} onDone={refresh} />
@@ -83,19 +57,17 @@ const Orders = () => {
       <AddEdit refrence={createRef} initial={item} onDone={refresh} />
       <>
         <Box>
-          <Typography variant="h4" gutterBottom>
-            {pageName}
-          </Typography>
-          <Button
-            sx={{ mb: 1 }}
-            onClick={() => {
-              createRef.current.changeStatus();
-              setItem('');
-            }}
-            icon={<Add />}
-          >
-            New order
-          </Button>
+          <PageHeader title={pageName}>
+            <Button
+              onClick={() => {
+                createRef.current.changeStatus();
+                setItem('');
+              }}
+              icon={<Add />}
+            >
+              New order
+            </Button>
+          </PageHeader>
         </Box>
 
         <CustomGrid
@@ -107,7 +79,8 @@ const Orders = () => {
           data={orders}
           columns={columns}
           propsFilter={{
-            user_id: searchParams.get('userId')
+            user_id: searchParams.get('userId'),
+            status: searchParams.get('status')
           }}
           moreActions={[
             {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { convertByteToInt, getDayPersian } from 'utils';
+import { convertByteToInt } from 'utils';
 
 const TableUsage = ({ reportHosts, totalDownload, totalUpload, avgDownload }) => {
   return (
@@ -13,7 +13,7 @@ const TableUsage = ({ reportHosts, totalDownload, totalUpload, avgDownload }) =>
         </tr>
       </thead>
 
-      {reportHosts.map(({ download, upload, date }, idx) => (
+      {reportHosts.map(({ download, upload, when }, idx) => (
         <tbody
           key={idx}
           className={
@@ -25,7 +25,7 @@ const TableUsage = ({ reportHosts, totalDownload, totalUpload, avgDownload }) =>
             <td>{(convertByteToInt(download) + convertByteToInt(upload)).toFixed(2)}</td>
             <td> {convertByteToInt(upload).toFixed(2)}</td>
             <td>{convertByteToInt(download).toFixed(2)}</td>
-            <td>{getDayPersian(date)}</td>
+            <td>{when}</td>
           </tr>
         </tbody>
       ))}

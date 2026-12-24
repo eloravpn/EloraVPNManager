@@ -28,7 +28,7 @@ const Http = {
           Notification.danger(detail || 'Not Found');
           break;
         case 405:
-          Notification.danger('درخواست مورد نطر قابل تغییر نمی باشد...!');
+          Notification.danger('This cannot be changed');
           break;
         case 409:
           Notification.danger(detail || 'Conflict');
@@ -39,13 +39,16 @@ const Http = {
           }
           break;
         case 500:
-          Notification.danger('مشکل از سمت سرور می باشد لطفا با راهبر تماس بگیرید');
+          Notification.danger('Server error. Try again, or contact the administrator');
           break;
         default:
+          Notification.danger(
+            typeof detail === 'string' && detail ? detail : 'The request failed. Try again'
+          );
           break;
       }
     } else {
-      Notification.danger('لطفا اینترنت را بررسی کنید و دوباره سعی کنید!');
+      Notification.danger('No connection. Check your internet and try again');
     }
   }
 };

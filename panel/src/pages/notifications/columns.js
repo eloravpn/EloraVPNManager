@@ -2,15 +2,18 @@ const columns = [
   {
     headerName: 'Message',
     field: 'message',
-    width: 200
+    renderCell: 'message',
+    minWidth: 220,
+    flex: 3
   },
   {
     headerName: 'Status',
     field: 'status',
-    width: 100
+    renderCell: 'orderStatus',
+    minWidth: 100
   },
   {
-    headerName: 'Approve',
+    headerName: 'Approved',
     field: 'approve',
     renderCell: 'status',
     width: 100
@@ -18,18 +21,19 @@ const columns = [
   {
     headerName: 'Type',
     field: 'type',
-    width: 100
+    renderCell: 'label',
+    minWidth: 110
   },
   {
-    headerName: 'Detail',
+    headerName: 'Details',
     field: 'details',
-    width: 100
+    minWidth: 120
   },
   {
     headerName: 'Modified',
     field: 'modified_at',
     renderCell: 'date',
-    width: 150
+    minWidth: 145
   }
 ];
 

@@ -22,7 +22,6 @@ const Usages = (props) => {
 
   const [isLoadingGetReport, setIsLoadingGetReport] = useState(false);
   const [reportHosts, setReportHosts] = useState([]);
-  const [labelReportHost, setLabelReportHost] = useState([]);
   const { getUser, user, isLoading } = useUsers();
 
   useEffect(() => {
@@ -80,13 +79,19 @@ const Usages = (props) => {
         account_id: initial.id,
         ...obj
       });
-      setReportHosts(data);
-      setLabelReportHost(
-        data?.map((i) =>
-          obj.trunc === 'hour'
-            ? dayjs.utc(i.date).tz('Asia/Tehran').format('HH:mm')
-            : getDayPersian(dayjs.tz(i.date, 'Asia/Tehran').format('YYYY-MM-DD'))
-        ) ?? []
+      // newest first, as the table shows it
+      setReportHosts(
+        (data ?? []).map((i) => ({
+          ...i,
+          when:
+            obj.trunc === 'hour'
+              ? getDayPersian(i.date)
+              : getDayPersian(i.date.slice(0, 10), 'jYYYY/jM/jD'),
+          label:
+            obj.trunc === 'hour'
+              ? dayjs.utc(i.date).tz('Asia/Tehran').format('HH:mm')
+              : getDayPersian(i.date.slice(0, 10), 'jYYYY/jM/jD')
+        }))
       );
 
       setIsLoadingGetReport(false);
@@ -96,6 +101,7 @@ const Usages = (props) => {
   };
   const [showTabel, setShowTabel] = useState(false);
   const usageRef = useRef();
+  const oldestFirst = [...reportHosts].reverse(); // the chart reads left to right
 
   const htmlToImageConvert = () => {
     setShowTabel(true);
@@ -203,12 +209,10 @@ const Usages = (props) => {
           <UserInfo user={user} isLoading={isLoading}>
             <Box display={'flex'} alignItems={'center'}>
               <Typography variant="h6" component={'div'}>
-                Expire Date:
-                {getDayPersian(dayjs(user.expired_at).format('YYYY-MM-D')) || null}
+                Expire Date:{' '}
+                {initial?.expired_at && getDayPersian(initial.expired_at, 'jYYYY/jM/jD')}
               </Typography>
-              {!getDayPersian(dayjs(user.expired_at).format('YYYY-MM-D')) && (
-                <AllInclusiveOutlined fontSize="large" />
-              )}
+              {!initial?.expired_at && <AllInclusiveOutlined fontSize="large" />}
             </Box>
           </UserInfo>
           <TableUsage
@@ -223,16 +227,16 @@ const Usages = (props) => {
           isLoading={isLoadingGetReport}
           type={'area'}
           data={{
-            labels: labelReportHost,
+            labels: oldestFirst.map(({ label }) => label),
             data: [
               {
                 type: 'column',
-                data: reportHosts.map(({ download }) => convertByteToInt(download).toFixed(2)),
+                data: oldestFirst.map(({ download }) => convertByteToInt(download).toFixed(2)),
                 name: 'Download'
               },
               {
                 type: 'column',
-                data: reportHosts.map(({ upload }) => convertByteToInt(upload).toFixed(2)),
+                data: oldestFirst.map(({ upload }) => convertByteToInt(upload).toFixed(2)),
                 name: 'Upload'
               }
             ]

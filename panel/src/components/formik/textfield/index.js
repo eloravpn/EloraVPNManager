@@ -78,7 +78,7 @@ const TextField = ({ id, name, price, helperText, helperTooltip, defaultValue, .
       InputProps={{
         endAdornment: helperTooltip ? (
           <Tooltip title={helperTooltip} arrow>
-            <IconButton size="small">
+            <IconButton size="small" aria-label={`Help: ${otherProps.label || name}`}>
               <HelpOutlineIcon fontSize="small" />
             </IconButton>
           </Tooltip>

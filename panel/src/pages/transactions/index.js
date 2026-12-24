@@ -1,12 +1,11 @@
 import { memo, useRef, useState } from 'react';
 import CustomGrid from 'components/grid_data';
 import { Box } from '@mui/system';
-import { Stack, Typography } from '@mui/material';
 import columns from './columns';
 import { CancelOrder, ReversePayment, canCancelOrder } from '../components/correction';
 import AddEdit from './add_edit';
-import CustomDrawer from 'components/drawer';
-import { Form, Formik } from 'formik';
+import FilterDrawer from 'components/filter_drawer';
+import PageHeader from 'components/page_header';
 import api from 'components/httpService/api';
 import { Add } from '@mui/icons-material';
 import Button from 'components/button';
@@ -15,7 +14,6 @@ import TextField from 'components/formik/textfield';
 import UserSelect from 'pages/components/select/users';
 import { periodParams } from 'pages/reports/periodUtils';
 import { useSearchParams } from 'react-router-dom';
-import Grid from 'components/grid';
 import GLOBAL from 'components/variables';
 import Info from './info';
 
@@ -72,38 +70,18 @@ const Transactions = () => {
 
   return (
     <>
-      <Formik
+      <FilterDrawer
+        ref={filterRef}
+        gridRef={gridRef}
         initialValues={initialFilters}
-        onSubmit={(values) => {
-          gridRef.current.mergeFilters(toParams(values));
-          filterRef.current.onChange();
-        }}
-        onReset={() => gridRef.current.mergeFilters(toParams(initialFilters))}
+        toParams={toParams}
       >
-        <CustomDrawer ref={filterRef}>
-          <Form>
-            <Stack spacing={1} paddingLeft={1} mb={2}>
-              <UserSelect name="user_id" label={'Users'} />
-              <TextField name="order_id" label="Order ID" type="number" />
-              <TextField name="payment_id" label="Payment ID" type="number" />
-              <DatePicker name="start_date" label="From" />
-              <DatePicker name="end_date" label="To (included)" />
-            </Stack>
-            <Grid container spacing={1}>
-              <Grid item xs={9}>
-                <Button fullWidth type={'submit'}>
-                  Search
-                </Button>
-              </Grid>
-              <Grid item xs={3}>
-                <Button color="error" type={'reset'}>
-                  reset
-                </Button>
-              </Grid>
-            </Grid>
-          </Form>
-        </CustomDrawer>
-      </Formik>
+        <UserSelect name="user_id" label="Customer" />
+        <TextField name="order_id" label="Order ID" type="number" />
+        <TextField name="payment_id" label="Payment ID" type="number" />
+        <DatePicker name="start_date" label="From" />
+        <DatePicker name="end_date" label="To (included)" />
+      </FilterDrawer>
       <CancelOrder ref={cancelRef} onDone={refresh} />
       <ReversePayment ref={reverseRef} onDone={refresh} />
 
@@ -111,19 +89,17 @@ const Transactions = () => {
       <Info pageName={pageName} refrence={infoRef} initial={item} />
       <>
         <Box>
-          <Typography variant="h4" gutterBottom>
-            {pageName}
-          </Typography>
-          <Button
-            sx={{ mb: 1 }}
-            onClick={() => {
-              createRef.current.changeStatus();
-              setItem('');
-            }}
-            icon={<Add />}
-          >
-            Create
-          </Button>
+          <PageHeader title={pageName}>
+            <Button
+              onClick={() => {
+                createRef.current.changeStatus();
+                setItem('');
+              }}
+              icon={<Add />}
+            >
+              New transaction
+            </Button>
+          </PageHeader>
         </Box>
 
         <CustomGrid

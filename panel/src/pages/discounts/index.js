@@ -1,9 +1,9 @@
 import { Add } from '@mui/icons-material';
-import { Stack, Typography } from '@mui/material';
 import { Box } from '@mui/system';
 import { memo, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Button from 'components/button';
+import PageHeader from 'components/page_header';
 import CustomGrid from 'components/grid_data';
 import HttpService from 'components/httpService';
 import Http from 'components/httpService/Http';
@@ -95,9 +95,17 @@ const Discounts = () => {
     },
     {
       onClick: togglePause,
+      hidden: ({ row }) => !row.active,
       icon: 'pause_circle',
       color: 'primary',
-      name: 'Pause / Resume'
+      name: 'Pause'
+    },
+    {
+      onClick: togglePause,
+      hidden: ({ row }) => row.active,
+      icon: 'play_circle',
+      color: 'primary',
+      name: 'Resume'
     },
     {
       onClick: ({ row }) => navigate('/discounts/new', { state: { from: row } }),
@@ -117,14 +125,11 @@ const Discounts = () => {
         title={`Delete "${target?.name ?? ''}"? An offer that was already used cannot be deleted; pause it instead.`}
       />
       <Box>
-        <Typography variant="h4" gutterBottom>
-          Discount Codes
-        </Typography>
-        <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
+        <PageHeader title="Discount Codes">
           <Button onClick={() => navigate('/discounts/new')} icon={<Add />}>
             New discount
           </Button>
-        </Stack>
+        </PageHeader>
         <CustomGrid
           name="discounts"
           url={url}

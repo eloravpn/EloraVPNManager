@@ -91,15 +91,11 @@ const AddEdit = ({ refrence, initial, createRow }) => {
             {user && <BalanceChange balance={user.balance || 0} change={signedAmount(values)} />}
           </Stack>
           <DialogActions>
-            <Button variant="outlined" type="submit" isLoading={postDataLoading} color="primary">
-              Submit
+            <Button variant="text" color="inherit" onClick={() => refrence.current.changeStatus()}>
+              Cancel
             </Button>
-            <Button
-              variant="outlined"
-              color="error"
-              onClick={() => refrence.current.changeStatus()}
-            >
-              Close
+            <Button type="submit" isLoading={postDataLoading} color="primary">
+              Save
             </Button>
           </DialogActions>
         </Form>

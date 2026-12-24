@@ -3,49 +3,51 @@ const columns = [
     headerName: 'User',
     field: 'user.full_name',
     renderCell: 'complexField',
-    width: 100
+    minWidth: 120,
+    flex: 1.3
   },
   {
-    headerName: 'Account Email',
+    headerName: 'Account',
     field: 'account.email',
     renderCell: 'complexField',
-    width: 80
+    minWidth: 90
   },
   {
     headerName: 'Service',
     field: 'service.name',
     renderCell: 'complexField',
-    width: 120
+    minWidth: 120,
+    flex: 1.2
   },
   {
     headerName: 'Final price',
     field: 'total',
     renderCell: 'total',
-    width: 120
+    minWidth: 128
   },
   {
     headerName: 'Paid',
     field: 'paid_amount',
     renderCell: 'price',
-    width: 120
+    minWidth: 128
   },
   {
     headerName: 'Status',
     field: 'status',
     renderCell: 'orderStatus',
-    width: 130
+    minWidth: 115
   },
   {
     headerName: 'Created',
     field: 'created_at',
     renderCell: 'date',
-    width: 120
+    minWidth: 140
   },
   {
     headerName: 'Modified',
     field: 'modified_at',
     renderCell: 'date',
-    width: 120
+    minWidth: 140
   }
 ];
 
