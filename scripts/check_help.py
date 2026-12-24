@@ -16,6 +16,11 @@ from typing import Dict, List, Optional, Tuple
 HELP = "docs/help"
 MANIFEST = HELP + "/manifest.json"
 LANGUAGES = ("en", "fa")
+# the words the panel shows for these are in panel/src/pages/help/index.js
+TYPES = {
+    "operators": ("getting-started", "how-to", "reference", "concepts"),
+    "customers": ("guide",),
+}
 SOURCES = ("src/", "panel/src/pages/", "install.sh", "panel/src/layout/MenuConfig.js")
 
 CODE = re.compile(r"^ *(```|~~~).*?^ *\1|`[^`\n]+`", re.M | re.S)
@@ -24,6 +29,7 @@ IMAGE = re.compile(r"!\[|<img", re.I)
 LINK = re.compile(r"\]\(\s*([^)\s]*)")
 EXTERNAL = re.compile(r"(https?|mailto|tg):", re.I)
 TRAILER = "help-not-needed:"
+PLACEHOLDER = "<reason>"  # copied from our own message without filling it in
 
 
 def _under(path: str, prefixes) -> bool:
@@ -81,6 +87,18 @@ def check_tree(root: Path, files: List[str]) -> List[str]:
     pages = _paths(manifest["pages"])
     problems = []
 
+    for entry in manifest["pages"]:
+        audience = entry["path"].split("/")[0]
+        title = entry.get("title") or {}
+        if (
+            entry.get("audience") != audience
+            or entry.get("type") not in TYPES.get(audience, ())
+            or not all((title.get(lang) or "").strip() for lang in LANGUAGES)
+        ):
+            problems.append(
+                f"{entry['path']}: wrong audience, type or title in {MANIFEST}"
+            )
+
     for page in pages:
         headings = []
         for lang in LANGUAGES:
@@ -131,8 +149,14 @@ def check_diff(
     if waived:
         return problems
 
+    # the base counts too: dropping a page or its `covers` is not a way around the check
+    covers: Dict[str, List[str]] = {}
+    for source in (manifest, base_manifest or {"pages": []}):
+        for entry in source["pages"]:
+            covers.setdefault(entry["path"], []).extend(entry["covers"])
+
     touched: Dict[str, List[str]] = {}
-    for page in _paths(manifest["pages"]):
+    for page in covers:
         langs = [lang for lang in LANGUAGES if _file(lang, page) in changed]
         if langs:
             touched[page] = langs
@@ -143,7 +167,7 @@ def check_diff(
     missing: Dict[Tuple[str, ...], List[str]] = {}
     for path in filter(_needs_help, changed):
         covering = tuple(
-            page["path"] for page in manifest["pages"] if _under(path, page["covers"])
+            page for page, prefixes in covers.items() if _under(path, prefixes)
         )
         if covering and not any(page in touched for page in covering):
             missing.setdefault(covering, []).append(path)
@@ -163,7 +187,8 @@ def parse_reasons(log: str) -> Tuple[List[str], bool]:
         for line in log.splitlines()
         if line.lower().startswith(TRAILER)
     ]
-    return [reason for reason in found if reason], "" in found
+    empty = ("", PLACEHOLDER)
+    return [r for r in found if r not in empty], any(r in empty for r in found)
 
 
 def _git(*args: str) -> str:

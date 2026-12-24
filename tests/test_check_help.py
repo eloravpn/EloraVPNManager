@@ -147,6 +147,19 @@ class CheckTreeTest(HelpTree):
         self.manifest["excluded"][0]["reason"] = " "
         self.assertNames("src/utils/")
 
+    def test_page_details_are_checked(self):
+        for wrong in (
+            {"audience": "customers"},
+            {"type": "howto"},
+            {"title": {"en": "A", "fa": " "}},
+            {"title": None},
+        ):
+            with self.subTest(wrong):
+                before = dict(self.manifest["pages"][0])
+                self.manifest["pages"][0].update(wrong)
+                self.assertNames("operators/how-to/a")
+                self.manifest["pages"][0] = before
+
 
 class CheckDiffTest(unittest.TestCase):
     manifest = MANIFEST
@@ -185,7 +198,20 @@ class CheckDiffTest(unittest.TestCase):
         head["pending"] = [{"path": "src/jobs/x.py", "page": "x"}]
         self.assertEqual(check_diff([], head, self.manifest, False), [])
 
+    def test_removing_the_coverage_does_not_remove_the_duty(self):
+        head = copy.deepcopy(self.manifest)
+        head["pages"][0]["covers"] = []
+        changed = ["src/topup/flow.py"]
+        self.assertEqual(len(check_diff(changed, head, self.manifest, False)), 1)
+
+    def test_feature_and_its_page_can_be_removed_together(self):
+        head = copy.deepcopy(self.manifest)
+        head["pages"] = []
+        changed = ["src/topup/flow.py", HELP.format("en"), HELP.format("fa")]
+        self.assertEqual(check_diff(changed, head, self.manifest, False), [])
+
     def test_reasons(self):
+        self.assertEqual(parse_reasons("Help-Not-Needed: <reason>\n"), ([], True))
         self.assertEqual(
             parse_reasons("Help-Not-Needed: rename only\n"), (["rename only"], False)
         )

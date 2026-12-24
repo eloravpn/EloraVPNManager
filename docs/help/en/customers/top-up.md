@@ -12,7 +12,7 @@ Add money to your balance in the bot, so you can buy or renew a service. The bot
 
 1. In the bot's menu, press «💰 افزایش موجودی» (top up balance).
 2. Choose the bank you want to pay into.
-3. Send the amount in Toman, for example `500000`. Some accounts have a minimum amount, and the bot tells you what it is. If the account has a bonus, the bot tells you that too.
+3. Send the amount in Toman, for example `500000`. Some accounts have a minimum amount, and the bot tells you what it is. If the account has a bonus, the bot tells you that too. Send the amount within 15 minutes. If the bot does not answer, press «💰 افزایش موجودی» again.
 4. The bot sends the bank account details. Tap a number to copy it.
 5. Transfer **exactly** the amount you entered. If you want another amount, send «انصراف» (cancel) and start again before you pay.
 6. Send the receipt to the bot, as a picture or a PDF. You have 24 hours after entering the amount.

@@ -5,7 +5,7 @@ Check a receipt that a customer sent to the bot, then approve or reject it, so t
 ## Before you start
 
 - Open the bank account the customer paid into. The decision is about money that arrived, not about the receipt picture.
-- You can decide in two places: the payment bot or the **Payments** page of the panel. The result is the same, and each request can be decided only once.
+- You can decide in two places: the payment bot or the **Payments** page of the panel. Only the admin account set in the panel's settings can decide in the bot. The result is the same, and each request can be decided only once.
 - Until you decide, the customer's balance does not change, and they cannot send another top-up.
 
 ## Decide in the payment bot
@@ -21,7 +21,7 @@ Check a receipt that a customer sent to the bot, then approve or reject it, so t
 | «✏️ اصلاح مبلغ» (correct the amount) | A different amount arrived | Send the real amount in Toman. The bot shows the amount, the bonus and the total. Press «✅ تأیید نهایی» (final approval) to finish. |
 | «❌ رد» (reject) | The money did not arrive, or the receipt is not valid | Choose a reason, write your own (up to 300 characters), or choose «بدون دلیل» (no reason). Nothing is rejected until you choose. |
 
-To see the open requests again, send `/pending`. It lists the 10 newest. To leave a step you started, send `/cancel`. A step you leave open closes by itself after 15 minutes.
+To see the open requests again, send `/pending`. It lists the 10 newest. A card opened from this list comes without the receipt picture. To leave a step you started, send `/cancel`. A step you leave open closes by itself after 15 minutes.
 
 ## Decide in the panel
 
@@ -42,7 +42,7 @@ If you correct the amount, the bonus is calculated again on the corrected amount
 
 ## Check that it worked
 
-- In the payment bot, the card changes to «✅ تأیید شد» (approved), «✅ با اصلاح مبلغ تأیید شد» (approved with a corrected amount) or «❌ رد شد» (rejected), and its buttons disappear.
+- If you decided in the payment bot, the card changes to «✅ تأیید شد» (approved), «✅ با اصلاح مبلغ تأیید شد» (approved with a corrected amount) or «❌ رد شد» (rejected), and its buttons disappear. If you decided in the panel, the card in the bot stays as it was. Its buttons no longer do anything.
 - In **Payments**, the status is **Paid** or **Canceled**.
 - After an approval, **Transactions** has a row for the payment and, if there is one, a second row for the bonus.
 - The customer gets a message with the tracking number. For an approval it gives the amount and what was added to the balance. For a rejection it gives your reason, if you chose one.

@@ -1,4 +1,5 @@
 from typing import Optional
+from urllib.parse import urlsplit
 
 from telebot import types  # noqa
 
@@ -6,6 +7,18 @@ from src import config
 from src.accounts.models import Account
 from src.telegram import utils
 from src.telegram.user import captions, discount_messages, messages
+
+
+def _usable(url: str) -> bool:
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    return (
+        parts.scheme in ("http", "https")
+        and bool(parts.hostname)
+        and not any(char.isspace() for char in url)
+    )
 
 
 class BotUserKeyboard:
@@ -50,7 +63,7 @@ class BotUserKeyboard:
 
     @staticmethod
     def help_links() -> Optional[types.InlineKeyboardMarkup]:
-        """None when no address is usable: Telegram rejects a button without a URL."""
+        """None when no address is usable: Telegram rejects a message with a bad URL."""
         keyboard = types.InlineKeyboardMarkup()
         for row in (
             (
@@ -67,7 +80,7 @@ class BotUserKeyboard:
             buttons = [
                 types.InlineKeyboardButton(text=text, url=url)
                 for text, url in links
-                if url.startswith(("http://", "https://"))
+                if _usable(url)
             ]
             if buttons:
                 keyboard.add(*buttons)

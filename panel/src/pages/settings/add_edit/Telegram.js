@@ -155,7 +155,7 @@ const TelgramSettings = (props) => {
                   name={'CUSTOMER_GUIDE_URL'}
                   label="Customer guide URL"
                   type="text"
-                  helperText="ex: https://yourdomain.com/guide. Customers will see this domain. Leave empty for no button. Restart to apply."
+                  helperText="ex: https://yourdomain.com/guide. Must start with https://. Customers will see this domain. Leave empty for no button. Restart to apply."
                 />
                 <TextField
                   id={'TEST_SERVICE_ID'}

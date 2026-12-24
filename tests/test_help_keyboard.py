@@ -46,6 +46,12 @@ class HelpKeyboardTest(unittest.TestCase):
             [[("مک", "https://t.me/x/4")]],
         )
 
+    def test_malformed_addresses_are_left_out(self):
+        for url in ("https://", "https:// a.com", "https://a b.com/x", "https://[a"):
+            with self.subTest(url):
+                self.assertIsNone(self.keyboard(GUIDE=url))
+        self.assertIsNotNone(self.keyboard(GUIDE="HTTPS://a.com/guide"))
+
     def test_no_address_means_no_keyboard(self):
         self.assertIsNone(self.keyboard())
 
