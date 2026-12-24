@@ -35,6 +35,6 @@ Spec: [Merged inbounds and host setup](superpowers/specs/2026-12-24-merged-inbou
 | 1 | Safe reading from x-ui and a connection test that says what is wrong | H-05, H-06, H-08 | Waiting for approval |
 | 2 | Inbounds and Inbound Configs are one entity; customers' links stay the same | H-01 | Waiting for approval |
 | 3 | Correct links for every type, following x-ui | H-02, H-03 | Waiting for approval |
-| 4 | New host form: connect, pick inbounds, save; safe turn-off and removal | H-04, H-07 | Waiting for approval |
+| 4 | New host form: connect, pick several inbounds, save; turning a host off turns off its inbounds; safe removal | H-04, H-07 | Waiting for approval |
 | 5 | New types: Shadowsocks 2022, Hysteria2, TUIC | H-09 | Waiting for approval |
 | 6 | Old table and columns dropped; live checks | - | Waiting for approval |

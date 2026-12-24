@@ -10,13 +10,14 @@ Admins type the same connection settings twice (Inbound, then Inbound Config), a
 
 ## Goals
 
-1. Adding a host shows its x-ui inbounds. The admin ticks the ones to use. **[owner]**
+1. Adding a host shows its x-ui inbounds. The admin ticks the ones to use: one, several or all. One host holds any number of inbounds. **[owner]**
 2. Inbound and Inbound Config become one entity and one page. **[owner]**
 3. Only the name is typed. Everything else follows x-ui unless a link overrides it. **[owner]**
 4. A change in x-ui reaches customers' links within about a minute.
 5. Subscription links keep working while a host is down, and during the upgrade. **[owner]**
 6. The current x-ui connection types and options are supported.
 7. The host form and the connection test are redesigned. **[owner]**
+8. The host is the parent of its inbounds: turning it off turns all of them off. **[owner]**
 
 **Non-goals:** creating or editing inbounds in x-ui from Elora; reading x-ui's own "Hosts" or external proxy entries; new subscription formats (Clash, sing-box JSON); custom link order; the unused `X-UI-FRANZKAFKAYU` host type.
 
@@ -29,7 +30,7 @@ Admins type the same connection settings twice (Inbound, then Inbound Config), a
 | H-01 | Inbound's address, SNI, request host, path, port, domain, security and develop never reach a link. Links use the config's own copy, plus the inbound's flow and on/off state. |
 | H-02 | Every link is written as `vless://`, whatever the type. VMess, Trojan and Shadowsocks links cannot work. |
 | H-03 | gRPC links have no `serviceName`. `splithttp` is called `xhttp` in x-ui now. Missing: VLESS encryption, ECH, post-quantum REALITY, most fingerprints, KCP and XHTTP options. |
-| H-04 | Turning off or removing an inbound, or deleting a host, leaves its accounts working on the server with nobody counting their traffic. |
+| H-04 | Turning off or removing an inbound, or turning off or deleting a host, leaves its accounts working on the server with nobody counting their traffic. |
 | H-05 | The connection test only signs in, and only for a saved host. A wrong path, wrong password and closed port look much the same. |
 | H-06 | Host passwords are returned to the browser by the host, inbound and config endpoints. |
 | H-07 | "Master" only means HTTPS. The IP is required and unique, but used to connect only when the domain is empty, which the form does not allow. Copying a host invents a random IP and domain and leaves out its configs. |
@@ -47,7 +48,9 @@ Asking x-ui on every subscription request was ruled out: links would fail with t
 
 ### Inbound
 
-One row per x-ui inbound on a host; `(host_id, key)` stays unique and existing ids stay.
+A host has any number of inbounds. One row per x-ui inbound on a host; `(host_id, key)` stays unique, so the same x-ui inbound cannot be added twice, and existing ids stay.
+
+An inbound is active only when both its own switch and its host's are on.
 
 | Field | Source |
 |---|---|
@@ -166,7 +169,7 @@ New host
      ok    Signed in, x-ui 3.13.0, Xray running
      ok    5 inbounds found
 
- 2 Inbounds
+ 2 Inbounds                       [x] Select all    2 of 5 selected
    [x] VLESS  ws   TLS      443    Name [Germany fast ]
    [x] VLESS  tcp  REALITY  8443   Name [Germany direct] Flow [vision v]
    [ ] Trojan tcp  TLS      2087   Name [             ]
@@ -198,7 +201,12 @@ New host
 - **Inbounds already off at the upgrade** are left alone, so nobody is cut off unexpectedly. The page marks them "Off, accounts may still work on the server" with a button to disable them there. **[call]**
 - **Remove an inbound (or untick it), or delete a host:** disable Elora's accounts on the server, count the last traffic, delete the accounts, then remove the rows (including old config rows that point to them). Clients not made by Elora are never touched.
 - If the server cannot be reached, nothing is removed. The admin gets a second choice, "Remove from Elora only", which says that accounts stay on the server.
-- Turning a host off works as today: its server is not contacted.
+- **Turn off a host:** it does to all its inbounds what turning off one inbound does. **[owner]** Links hide at once, Elora disables its accounts on every inbound of that host, then counts the last traffic. **[call]** on the details:
+  - Each inbound keeps its own switch. Turning the host on brings back only the inbounds that were on before.
+  - The form first says how many inbounds and accounts are affected. The Inbounds page shows "Off: host is off" for them.
+  - If the server cannot be reached, the host is off in Elora at once and shows "Turning off". The jobs try again at growing intervals, so a dead server does not slow down the others. "Stop trying" ends this for a server that is gone, and says that accounts may still work there.
+  - Hosts already off at the upgrade are left alone and marked, like inbounds.
+  - Deleting a host that is off still cleans up its server first.
 
 ## Connection check
 
@@ -229,7 +237,7 @@ One check serves the form (unsaved values) and the Hosts page (saved host). It s
 
 ## Data and upgrade
 
-- Additive migration: new table `inbound_link`, filled from `inbound_config`; new nullable columns on `inbound` (saved settings, missing-since, unfinished turn-off or flow change) and `host` (address for customer links, last contact, last error). A host with an empty domain gets its IP as panel address.
+- Additive migration: new table `inbound_link`, filled from `inbound_config`; new nullable columns on `inbound` (saved settings, missing-since, unfinished turn-off or flow change) and `host` (address for customer links, last contact, last error, unfinished turn-off). A host with an empty domain gets its IP as panel address.
 - The IP becomes optional in the form. Until phase 6 the old column gets the panel address as a filler when it is blank, because the previous version cannot read an empty one.
 - The old table and columns stay until the last phase. Up to phase 4, going back to the previous version works without a database change; only edits made after the upgrade are lost. New rows must therefore still fill the old required columns. From phase 5, inbounds of the new types must be removed first, because the previous version would treat them as VLESS.
 - `/api/inbound-configs` goes in the same release as the merged page, so nothing can write to the old table unnoticed.
@@ -245,7 +253,7 @@ Each phase is its own pull request, can be released alone, and gets a security r
 | 1. Safe reading and a real test | Read inbounds from x-ui, the allow list, the connection check and its dialog, write-only password, zone filter, fingerprint script | Every check step has a test for success and failure. No response contains a password or server key, and the jobs still sign in |
 | 2. One entity | Migration, merged page, pinned links, refresh in the sync job, pause for missing or changed inbounds, last contact. Adding stays manual as today: an inbound by its x-ui id, and links with all values (pinned) | `/sub` output is byte-for-byte the same for every option. Refresh, unreachable, missing and off are tested |
 | 3. Correct links | Blank link fields, new writer for VLESS, VMess, Trojan and Shadowsocks with all transports, "Switch to x-ui" with preview | Fixed examples match x-ui's format per type and transport. Nothing changes until an admin switches |
-| 4. New host form | Picker (replaces adding by id), saving in one step, copy, turn off and remove with server cleanup, flow changes | Add, edit, copy, unreachable, turn off and remove are tested, on desktop and phone widths |
+| 4. New host form | Picker (replaces adding by id), saving in one step, copy, turn off and remove with server cleanup, flow changes | Add (several inbounds at once), edit, copy, unreachable, turn off and remove are tested, on desktop and phone widths. Host off and on again: every inbound goes off, and only those that were on come back |
 | 5. New types | Shadowsocks 2022, Hysteria2, TUIC; keys and cleanup job | Two runs of the jobs in a row change nothing for every type. A replaced subscription link still updates |
 | 6. Clean up and live checks | Drop the old table and columns, at least one release after phase 2. Live check on a real host | The owner confirms one link per used type connects |
 
