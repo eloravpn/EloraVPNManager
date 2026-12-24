@@ -17,7 +17,7 @@ from src.hosts import check
 from src.hosts.check import CustomerAddress, check_host, customer_addresses
 from src.hosts.schemas import HostCheckRequest, HostConnection, HostType
 from src.inbounds.schemas import InboundNetwork
-from src.middleware import router
+from src.middleware import bounded, router
 from src.middleware.x_ui import XUIAuthenticationError
 
 ALL_KEYS = [
@@ -30,7 +30,7 @@ ALL_KEYS = [
     "inbounds",
     "customer_addresses",
 ]
-FROM_ELORA = " Checked from the Elora server; customers may see something else."
+FROM_ELORA = ". Checked from the Elora server; customers may see something else."
 PATH_MESSAGE = (
     "x-ui did not answer at this path. "
     "Check the panel path; it ends with /panel/api."
@@ -80,7 +80,7 @@ class CheckCase(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def listen(self, answer=None, drip=False):
+    def listen(self, answer=None, endless=b"", pause=0.05):
         """A server on 127.0.0.1; without an answer it accepts and stays silent."""
         server = socket.create_server(("127.0.0.1", 0))
         self.addCleanup(server.close)
@@ -93,8 +93,8 @@ class CheckCase(unittest.TestCase):
                     client.recv(65536)
                     if answer:
                         client.sendall(answer)
-                    while drip and not stop.wait(0.05):
-                        client.sendall(b"x")
+                    while endless and not stop.wait(pause):
+                        client.sendall(endless)
                     if not answer:
                         stop.wait()
                 except OSError:
@@ -160,6 +160,15 @@ class CheckCase(unittest.TestCase):
         self.assertEqual([step.key for step in result.steps], ALL_KEYS)
         self.steps = {s.key: (s.status, s.message) for s in result.steps}
         return result
+
+    def assert_no_worker_is_left(self):
+        def workers():
+            return [t for t in threading.enumerate() if t.name == "host-check"]
+
+        end = time.monotonic() + 1
+        while workers() and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertEqual(workers(), [])
 
     def assert_stops_at(self, key, message, result, skipped="Not checked"):
         index = ALL_KEYS.index(key)
@@ -416,6 +425,13 @@ class HostCheckTest(CheckCase):
             ),
         )
 
+    def test_only_udp_customer_addresses(self):
+        self.run_check(addresses=[CustomerAddress("K", "192.0.2.1", 443, True)])
+        self.assertEqual(
+            self.steps["customer_addresses"],
+            ("skipped", "1 UDP addresses cannot be checked."),
+        )
+
     def test_customer_addresses_without_an_answer_are_named(self):
         self.limits(STEP_SECONDS=0.3)
         started = time.monotonic()
@@ -444,6 +460,7 @@ class HostCheckTest(CheckCase):
         self.assertTrue(result.ok)
 
     def test_an_impossible_customer_port_does_not_hide_the_others(self):
+        self.limits(STEP_SECONDS=0.5)
         self.run_check(
             addresses=[
                 CustomerAddress("Bad", "127.0.0.1", 70000, False),
@@ -498,13 +515,43 @@ class HostCheckTest(CheckCase):
     def test_a_server_that_drips_ends_in_time(self):
         self.limits(TOTAL_SECONDS=1.5, STEP_SECONDS=0.2, START_SECONDS=0.1)
         answer = b"HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n"
-        conn = self.conn(port=self.listen(answer, drip=True))
+        conn = self.conn(port=self.listen(answer, endless=b"x"))
         started = time.monotonic()
         result = check_host(conn)
         self.assertLess(time.monotonic() - started, 2)
         self.steps = {s.key: (s.status, s.message) for s in result.steps}
         self.assert_stops_at(
             "sign_in", "x-ui stopped answering during sign-in.", result
+        )
+
+    def test_a_server_that_never_stops_sending_leaves_no_thread(self):
+        self.limits(TOTAL_SECONDS=1.5, STEP_SECONDS=0.2, START_SECONDS=0.1)
+        ok = b"HTTP/1.1 200 OK\r\n"
+        for name, https, answer, endless, pause in (
+            ("flood", False, ok + b"\r\n", b"x" * 65536, 0),
+            ("body", False, ok + b"Content-Length: 100000\r\n\r\n", b"x", 0.02),
+            ("header", False, ok + b"X-Long: ", b"x", 0.02),
+            ("interim", False, b"", b"HTTP/1.1 100 Continue\r\n\r\n", 0.02),
+            ("handshake", True, b"\x16\x03\x03\x40\x00\x02\x00\x3f\xfc", b"x", 0.02),
+        ):
+            with self.subTest(name):
+                conn = self.conn(port=self.listen(answer, endless, pause), master=https)
+                result = check_host(conn)
+                step = result.steps[2 if https else 3]
+                self.assertEqual(step.status, "fail")
+                if not https:
+                    self.assertEqual(
+                        step.message, "x-ui stopped answering during sign-in."
+                    )
+                self.assert_no_worker_is_left()
+
+    def test_a_reply_over_the_size_limit_is_a_lost_connection(self):
+        body = b'{"success": true, "obj": "' + b"x" * 5000 + b'"}'
+        answer = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(body)
+        with patch.object(bounded, "MAX_REPLY_BYTES", 1000):
+            result = check_host(self.conn(port=self.listen(answer + body)))
+        self.assertEqual(
+            result.steps[3].message, "x-ui stopped answering during sign-in."
         )
 
     def test_an_inbound_list_that_drips_is_cut_off(self):
@@ -583,6 +630,10 @@ class HostCheckTest(CheckCase):
 
 
 class FakePanel(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"  # keeps the connection, as x-ui does
+    endless = None  # the path whose reply never ends
+    login = True
+
     def do_GET(self):
         self.answer(
             {
@@ -594,10 +645,22 @@ class FakePanel(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.rfile.read(int(self.headers["Content-Length"] or 0))
-        self.answer("" if self.path == "/p/login" else None)
+        self.answer(
+            {"/p/login": "", "/p/getTwoFactorEnable": False}.get(self.path),
+            success=self.login or self.path != "/p/login",
+        )
 
-    def answer(self, obj):
-        body = json.dumps({"success": True, "msg": "", "obj": obj}).encode()
+    def answer(self, obj, success=True):
+        if self.path == self.endless:
+            self.send_response(200)
+            self.end_headers()
+            try:
+                while True:
+                    self.wfile.write(b"x" * 65536)
+            except OSError:
+                self.close_connection = True
+                return
+        body = json.dumps({"success": success, "msg": "", "obj": obj}).encode()
         self.send_response(404 if obj is None else 200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -608,12 +671,78 @@ class FakePanel(BaseHTTPRequestHandler):
 
 
 class RealClientTest(CheckCase):
-    def test_the_real_client_passes_every_step(self):
-        server = ThreadingHTTPServer(("127.0.0.1", 0), FakePanel)
+    def panel(self, **settings):
+        handler = type("Panel", (FakePanel,), settings)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        port = server.server_port
+        return server.server_port
+
+    def test_no_reply_can_go_on_forever(self):
+        self.limits(
+            TOTAL_SECONDS=4, STEP_SECONDS=0.3, LIST_SECONDS=0.3, START_SECONDS=0.1
+        )
+        lost = ("fail", "x-ui stopped answering during sign-in.")
+        for path, login, key, expected in (
+            # both are optional: the login goes on without an answer
+            ("/p/csrf-token", True, "sign_in", ("ok", "Signed in")),
+            (
+                "/p/getTwoFactorEnable",
+                False,
+                "sign_in",
+                ("fail", check.SIGN_IN_MESSAGES["credentials"]),
+            ),
+            ("/p/login", True, "sign_in", lost),
+            ("/p/panel/api/server/status", True, "sign_in", lost),
+            (
+                "/p/panel/api/inbounds/list",
+                True,
+                "inbounds",
+                ("fail", "x-ui did not return its inbounds."),
+            ),
+        ):
+            with self.subTest(path):
+                port = self.panel(endless=path, login=login)
+                result = check_host(self.conn(port=port))
+                step = result.steps[ALL_KEYS.index(key)]
+                self.assertEqual((step.status, step.message), expected)
+                self.assert_no_worker_is_left()
+
+    def test_a_silent_address_does_not_hide_the_one_that_works(self):
+        self.limits(STEP_SECONDS=0.6)
+        connect = socket.create_connection
+        shares = []
+
+        def silent_first(target, timeout):
+            if target[0] == "192.0.2.1":
+                shares.append(timeout)
+                time.sleep(timeout)
+                raise socket.timeout()
+            return connect(target, timeout)
+
+        port = self.panel()
+        found = [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port))
+            for ip in ("192.0.2.1", "127.0.0.1")
+        ]
+        real = socket.getaddrinfo
+        with patch.object(
+            socket,
+            "getaddrinfo",
+            side_effect=lambda host, *a, **k: (
+                found if host == "panel.example.com" else real(host, *a, **k)
+            ),
+        ), patch.object(bounded.socket, "create_connection", side_effect=silent_first):
+            result = check_host(self.conn(domain="panel.example.com", port=port))
+        self.assertTrue(result.ok, result)
+        self.assertEqual(result.steps[3].status, "ok")
+        self.assertEqual(len(shares), 2)  # the port step and the client
+        for share in shares:
+            self.assertAlmostEqual(share, 0.3, delta=0.1)
+
+    def test_the_real_client_passes_every_step(self):
+        port = self.panel()
 
         result = check_host(self.conn(port=port), {1: "One"})
         self.assertTrue(result.ok, result)

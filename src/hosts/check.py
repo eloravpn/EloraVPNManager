@@ -18,6 +18,7 @@ from src.hosts.schemas import HostConnection, HostType
 from src.inbounds.remote import UnreadableInbound, read_inbound
 from src.inbounds.schemas import InboundNetwork
 from src.logger import logger
+from src.middleware.bounded import Cutter, connect
 from src.middleware.x_ui import (
     _VERIFY_SSL,
     SIGN_IN_MESSAGES,
@@ -137,10 +138,8 @@ def customer_addresses(db_host: Host) -> List[CustomerAddress]:
 def _start(work: Callable[[], Any]) -> Future:
     """Runs work in a thread that neither the check nor process exit waits for.
 
-    A socket timeout only limits each read, and a name lookup has none.
+    A name lookup has no time limit of its own.
     """
-    # shortcut: a server that never stops sending keeps its thread, limit the
-    # reply size in the x-ui client if threads ever pile up
     future = Future()
 
     def run():
@@ -149,20 +148,25 @@ def _start(work: Callable[[], Any]) -> Future:
         except Exception as error:
             future.set_exception(error)
 
-    threading.Thread(target=run, daemon=True).start()
+    threading.Thread(target=run, name="host-check", daemon=True).start()
     return future
 
 
 def _connect(address: str, port: int, seconds: float) -> None:
-    socket.create_connection((address, port), timeout=seconds).close()
+    connect(address, port, seconds).close()
 
 
 def _certificate(address: str, port: int, seconds: float) -> Dict[str, Any]:
     # the certificates that the x-ui client trusts
     context = ssl.create_default_context(cafile=requests.certs.where())
-    with socket.create_connection((address, port), timeout=seconds) as raw:
-        with context.wrap_socket(raw, server_hostname=address) as secure:
-            return secure.getpeercert()
+    cutter = Cutter()
+    try:
+        with cutter.limit(seconds), connect(address, port, seconds) as raw:
+            cutter.watch(raw)
+            with context.wrap_socket(raw, server_hostname=address) as secure:
+                return secure.getpeercert()
+    finally:
+        cutter.close()
 
 
 def _sign_in(conn: HostConnection, seconds: float) -> Tuple[XUI, Dict[str, Any]]:
@@ -356,6 +360,10 @@ class _Check:
         if not self.addresses:
             return "skipped", NOT_CHECKED
         tcp = [address for address in self.addresses if not address.udp]
+        udp = len(self.addresses) - len(tcp)
+        not_tried = f"{udp} UDP addresses cannot be checked."
+        if not tcp:
+            return "skipped", not_tried
         seconds = self.limit(STEP_SECONDS)
         end = time.monotonic() + seconds
         tries = [
@@ -382,8 +390,7 @@ class _Check:
             status, message = "warn", f"No answer: {names}"
         else:
             status, message = "ok", f"{len(tcp)} addresses answer"
-        message += " Checked from the Elora server; customers may see something else."
-        udp = len(self.addresses) - len(tcp)
+        message += ". Checked from the Elora server; customers may see something else."
         if udp:
-            message += f" {udp} UDP addresses cannot be checked."
+            message += f" {not_tried}"
         return status, message

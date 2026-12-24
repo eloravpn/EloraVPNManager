@@ -8,7 +8,7 @@ from src.hosts.check import HostCheck, check_host, customer_addresses
 from src.hosts.schemas import HostCheckRequest, HostConnection
 from src.inbounds import service as inbounds_service
 from src.logger import logger
-from src.middleware.x_ui import XUI
+from src.middleware.x_ui import XUI, XUIAuthenticationError
 
 middleware_router = APIRouter()
 
@@ -94,7 +94,10 @@ def delete_all_inbound_clients(
 
     except Exception as error:
         error_type = type(error).__name__
-        error_message = str(error)
+        # any other error can quote x-ui's reply
+        error_message = (
+            str(error) if isinstance(error, XUIAuthenticationError) else error_type
+        )
 
         logger.error(
             f"Failed to delete clients on host '{db_host.name}' (Inbound ID: {inbound_id}): {error_type}: {error_message}"

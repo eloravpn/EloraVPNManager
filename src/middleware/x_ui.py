@@ -9,6 +9,7 @@ import urllib3
 from src import config
 from src.hosts.schemas import HostConnection, HostType
 from src.logger import logger
+from src.middleware.bounded import BoundedAdapter
 
 _VERIFY_SSL: bool = bool(getattr(config, "X_UI_VERIFY_SSL", False))
 if not _VERIFY_SSL:
@@ -81,6 +82,9 @@ class MHSANAEI:
         )
         self._session = requests.Session()
         self._session.verify = self._verify_ssl
+        if timeout is not None:
+            for scheme in ("http://", "https://"):
+                self._session.mount(scheme, BoundedAdapter())
 
         try:
             self._base_api_url = self._generate_base_url(
@@ -223,7 +227,7 @@ class MHSANAEI:
                         logger.debug(f"{stage} CSRF token fetched successfully")
                         return token
         except Exception as exc:
-            logger.warning(f"Could not fetch {stage} CSRF token: {exc}")
+            logger.warning(f"Could not fetch {stage} CSRF token: {type(exc).__name__}")
         return None
 
     def _get_login_cookie(self):
@@ -417,7 +421,7 @@ class MHSANAEI:
                 return []
             return inbounds if isinstance(inbounds, list) else None
         except Exception as error:
-            logger.warning(error)
+            logger.warning(f"Could not list the inbounds: {type(error).__name__}")
             return None
 
     def _get_inbound_obj(self, inbound_id: int) -> Optional[Dict[str, Any]]:
