@@ -14,6 +14,7 @@ const styles = {
   '& h3': { fontSize: '1.7rem', lineHeight: 1.5, mt: 3, mb: 1 },
   '& p, & ul, & ol, & blockquote': { mt: 0, mb: 2 },
   '& ul, & ol': { paddingInlineStart: '2.4rem' },
+  '&[lang=fa] ol': { listStyleType: 'persian' },
   '& li': { mb: 0.5 },
   '& blockquote': { mx: 0, px: 2, py: 1, bgcolor: tokens.primaryTint, borderRadius: 1 },
   '& blockquote > :last-child': { mb: 0 },
