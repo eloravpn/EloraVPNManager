@@ -5,7 +5,7 @@ VPN account manager: FastAPI backend (`src/`) + React admin panel (`panel/`), wi
 ## Versions that matter (pinned old — don't write newer APIs)
 
 - Python **3.9** (CI and `.venv`). No `match`, no `X | Y` type unions at runtime.
-- FastAPI **0.95**, **Pydantic v1** (`.dict()`, `class Config`, `orm_mode` — not `model_dump`/`ConfigDict`).
+- FastAPI **0.125** (last line that supports Pydantic v1), **Pydantic v1** (`.dict()`, `class Config`, `orm_mode` — not `model_dump`/`ConfigDict`).
 - SQLAlchemy 2.0, Alembic, PostgreSQL in prod (SQLite default in `src/db_config.py`).
 - Panel: React 18, CRA (`react-scripts`), MUI **5**, Formik + Yup, Redux, react-router 6.22. Uses **yarn**.
 
