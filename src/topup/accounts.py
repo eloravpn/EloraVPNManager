@@ -162,13 +162,17 @@ class AccountAdmin:
         )
         self._admin.send_text(chat_id, prompt)
 
-    def handle_edit_input(self, chat_id: int, text: Optional[str]) -> None:
+    def handle_edit_input(
+        self, user_id: int, chat_id: int, text: Optional[str]
+    ) -> None:
         reply = None
         with self._session() as db:
             state = flow.get_step(db, chat_id, "admin")
             if state is None or state.step not in EDIT_STEPS:
                 return
             admin_id = state.payload["admin_id"]
+            if user_id != admin_id:  # someone else in a group
+                return
             # they may have lost the right since the question was asked
             if not self._may_edit(admin_id, chat_id):
                 flow.clear(db, chat_id, "admin")

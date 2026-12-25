@@ -2,7 +2,7 @@ import math
 import threading
 import time
 from collections import OrderedDict, deque
-from typing import Callable, NamedTuple
+from typing import Callable, NamedTuple, Union
 
 FREE_TRIES = 5
 FIRST_WAIT = 30
@@ -36,11 +36,17 @@ class _Name:
         self.reported = None
 
 
+def _name_key(who: Union[str, int]) -> Union[str, int]:
+    return who.lower()[:128] if isinstance(who, str) else who
+
+
 class Throttle:
     """Slows down guessing passwords. In memory: the app runs as one process.
 
     A try is counted before the password is checked and taken back when it was
     right, so that tries sent at the same moment cannot slip past the limit.
+    who is a typed username, or the id of an admin who is signed in: these two
+    are counted apart.
     """
 
     def __init__(
@@ -62,9 +68,9 @@ class Throttle:
         return entries[key]
 
     def begin(
-        self, username: str, address: str, *, limit_username: bool = True
+        self, who: Union[str, int], address: str, *, limit_username: bool = True
     ) -> Attempt:
-        name_key = username.lower()[:128]
+        name_key = _name_key(who)
         with self._lock:
             now = self._clock()
             pair = self._entry(self._pairs, (name_key, address), _Pair)
@@ -93,9 +99,9 @@ class Throttle:
             return Attempt(0, False)
 
     def succeed(
-        self, username: str, address: str, *, limit_username: bool = True
+        self, who: Union[str, int], address: str, *, limit_username: bool = True
     ) -> None:
-        name_key = username.lower()[:128]
+        name_key = _name_key(who)
         with self._lock:
             self._pairs.pop((name_key, address), None)
             name = self._names.get(name_key)

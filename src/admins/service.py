@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple, Union
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_
@@ -49,13 +49,13 @@ def _signed_in_from(db: Session, admin_id: int, address: str) -> bool:
 
 def _count_try(
     db: Session,
-    username: str,
+    who: Union[str, int],
     address: str,
     row: Optional[AdminAccount],
-    limit_username: bool,
+    limit_username: bool = True,
 ) -> None:
     """Counts a password about to be checked, or refuses to check it."""
-    attempt = throttle.begin(username, address, limit_username=limit_username)
+    attempt = throttle.begin(who, address, limit_username=limit_username)
     if attempt.report:
         # the typed name is left out: people type their password there by mistake
         audit.record(
@@ -73,13 +73,17 @@ def _count_try(
 def sign_in(db: Session, username: str, password: str, address: str) -> str:
     """Returns a token. Unknown, wrong and disabled all get the same answer."""
     row = find_by_username(db, username)
+    # the database may match spellings that Python keeps apart: one limit for all
+    name = row.username if row else username
     # Strangers must not be able to keep an admin out by using up the limit that
     # counts all addresses. A temporary password is random: it cannot be guessed.
     trusted = row is not None and (
         row.must_change_password or _signed_in_from(db, row.id, address)
     )
-    _count_try(db, username, address, row, limit_username=not trusted)
+    _count_try(db, name, address, row, limit_username=not trusted)
 
+    # read together with the password: if that is reset now, this session ends too
+    session_version = row.session_version if row else None
     correct = check_password(password, row.hashed_password if row else None)
     if not correct or not row.enable:
         raise HTTPException(
@@ -87,28 +91,53 @@ def sign_in(db: Session, username: str, password: str, address: str) -> str:
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    throttle.succeed(username, address, limit_username=not trusted)
+    throttle.succeed(name, address, limit_username=not trusted)
     row.last_login_at = datetime.utcnow()
     audit.record(db, "sign_in", actor_id=row.id, ip=address)
+    admin_id = row.id
     db.commit()
-    return create_admin_token(row.id, row.session_version)
+    return create_admin_token(admin_id, session_version)
+
+
+def locked_admin(db: Session, admin_id: int) -> AdminAccount:
+    """The admin as saved now. Nobody else can change them until the commit.
+
+    Whoever also changes their link codes locks the admin first: always in the
+    same order, so that two requests cannot wait for each other.
+    """
+    row = (
+        db.query(AdminAccount)
+        .filter(AdminAccount.id == admin_id)
+        .with_for_update(key_share=True)
+        .populate_existing()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Admin not found"
+        )
+    return row
 
 
 def confirm_password(
-    db: Session, admin_id: int, password: str, address: str
+    db: Session, admin_id: int, password: str, address: str, *, lock: bool = False
 ) -> AdminAccount:
     """Asks someone who is signed in for their password again.
 
+    lock: the password stays the confirmed one until the commit.
     400 and not 401: the panel signs out on every 401.
     """
     row = db.get(AdminAccount, admin_id)
-    _count_try(db, row.username, address, row, limit_username=False)
+    # counted by id, so that strangers at the sign-in page cannot use this limit up
+    _count_try(db, admin_id, address, row)
+    if lock:
+        row = locked_admin(db, admin_id)
     if not check_password(password, row.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Your current password is wrong",
         )
-    throttle.succeed(row.username, address, limit_username=False)
+    throttle.succeed(admin_id, address)
     return row
 
 
@@ -117,6 +146,26 @@ def cancel_codes(db: Session, admin_id: int) -> None:
     db.query(AdminLinkCode).filter(
         AdminLinkCode.admin_id == admin_id, AdminLinkCode.used_at.is_(None)
     ).update({"used_at": datetime.utcnow()}, synchronize_session=False)
+
+
+def unlink_telegram(
+    db: Session, row: AdminAccount, *, actor_id: int, ip: str
+) -> Optional[int]:
+    """Without a commit. Returns the Telegram ID that was linked."""
+    cancel_codes(db, row.id)
+    old_id = row.telegram_id
+    if old_id is not None:
+        row.telegram_id = None
+        row.telegram_username = None
+        audit.record(
+            db,
+            "telegram_unlinked",
+            actor_id=actor_id,
+            target_id=row.id,
+            details={"old": old_id, "new": None},
+            ip=ip,
+        )
+    return old_id
 
 
 def end_sessions(row: AdminAccount) -> None:
@@ -192,7 +241,7 @@ def change_password(
     db: Session, admin_id: int, current: str, new: str, *, ip: str
 ) -> str:
     """Ends all sessions and returns the token of a new one."""
-    row = confirm_password(db, admin_id, current, ip)
+    row = confirm_password(db, admin_id, current, ip, lock=True)
     problem = password_problem(new, row.username)
     if problem is None and new == current:
         problem = "The new password must differ from the current one"
@@ -203,8 +252,11 @@ def change_password(
     end_sessions(row)
     cancel_codes(db, row.id)
     audit.record(db, "password_changed", actor_id=row.id, target_id=row.id, ip=ip)
+    db.flush()
+    # read before the commit: a reset right after it ends this session too
+    session_version = row.session_version
     db.commit()
-    return create_admin_token(row.id, row.session_version)
+    return create_admin_token(admin_id, session_version)
 
 
 def sign_out_everywhere(db: Session, admin_id: int, *, ip: str) -> None:
@@ -239,7 +291,7 @@ def _keep_an_owner(db: Session, target_id: int) -> None:
             AdminAccount.role == AdminRole.owner.value, AdminAccount.enable.is_(True)
         )
         .order_by(AdminAccount.id)
-        .with_for_update()
+        .with_for_update(key_share=True)
         .populate_existing()
         .all()
     )
@@ -281,18 +333,23 @@ def change_admin(
 
 def reset_password(
     db: Session, admin_id: int, *, actor_id: int, ip: str
-) -> Tuple[AdminAccount, str]:
+) -> Tuple[AdminAccount, str, Optional[int]]:
+    """Returns the admin, the temporary password and the unlinked Telegram ID.
+
+    Whoever knew the old password may have linked their own Telegram.
+    """
     if admin_id == actor_id:
         raise _conflict("Change your own password in your profile")
-    row = get_admin(db, admin_id)
     password = temporary_password()
-    row.hashed_password = hash_password(password)
+    hashed_password = hash_password(password)
+    row = locked_admin(db, admin_id)
+    row.hashed_password = hashed_password
     row.must_change_password = True
     end_sessions(row)
-    cancel_codes(db, admin_id)
     audit.record(db, "password_reset", actor_id=actor_id, target_id=admin_id, ip=ip)
+    old_id = unlink_telegram(db, row, actor_id=actor_id, ip=ip)
     db.commit()
-    return row, password
+    return row, password, old_id
 
 
 def list_activity(

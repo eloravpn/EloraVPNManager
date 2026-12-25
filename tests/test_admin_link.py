@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import src.telegram
 from src import app
 from src.admins import directory, link, service
-from src.admins.models import AdminAuditLog, AdminLinkCode
+from src.admins.models import AdminAccount, AdminAuditLog, AdminLinkCode
 from src.admins.throttle import Throttle
 from src.config_setting.models import ConfigSetting
 from src.database import get_db
@@ -118,6 +118,19 @@ class CodeTest(LinkCase):
             self.db, self.reza.id, actor_id=self.boss.id, ip="1.1.1.1"
         )
         self.refused(code)
+
+    def test_a_password_reset_unlinks(self):
+        self.reza.telegram_id, self.reza.telegram_username = 20, "someone"
+        self.db.commit()
+        for _ in range(2):  # the second one has nothing to unlink
+            service.reset_password(
+                self.db, self.reza.id, actor_id=self.boss.id, ip="1.1.1.1"
+            )
+            self.assertIsNone(self.reza.telegram_id)
+            self.assertIsNone(self.reza.telegram_username)
+        (row,) = self.log("telegram_unlinked")
+        self.assertEqual((row.actor_id, row.target_id), (self.boss.id, self.reza.id))
+        self.assertEqual(row.details, {"old": 20, "new": None})
 
     def test_a_disabled_admin(self):
         code = link.create_code(self.db, self.reza.id)
@@ -239,6 +252,42 @@ class RouteTest(LinkCase):
         self.assertEqual(sorted(self.told()), [10, 20])
         scope = self.payment_bot.delete_my_commands.call_args.args[0]
         self.assertEqual(scope.chat_id, 20)
+
+    def test_a_password_reset_tells_the_old_account(self):
+        self.reza.telegram_id = 20
+        self.db.commit()
+        path = f"/admins/{self.reza.id}/reset-password"
+        answer = self.call("POST", path, {"current_password": PASSWORD})
+        self.assertEqual(answer.status, 200, answer.text)
+        self.assertIsNone(answer.json()["admin"]["telegram_id"])
+        self.assertEqual(sorted(self.told()), [10, 20])
+        scope = self.payment_bot.delete_my_commands.call_args.args[0]
+        self.assertEqual(scope.chat_id, 20)
+        self.bot.reset_mock()
+        self.call("POST", path, {"current_password": PASSWORD})
+        self.assertEqual(self.told(), [])
+
+    def test_no_link_when_something_changed_after_the_password_was_checked(self):
+        confirm = service.confirm_password
+        ended = {"session_version": AdminAccount.session_version + 1}
+        for path, by, changed, values, status in (
+            ("/admin/me", self.reza, self.reza, ended, 401),
+            (f"/admins/{self.reza.id}", self.boss, self.boss, ended, 401),
+            (f"/admins/{self.reza.id}", self.boss, self.reza, {"enable": False}, 409),
+        ):
+
+            def confirm_then_change(*args, **kwargs):
+                row = confirm(*args, **kwargs)
+                self.db.query(AdminAccount).filter_by(id=changed.id).update(
+                    values, synchronize_session=False
+                )
+                return row
+
+            with patch.object(service, "confirm_password", confirm_then_change):
+                body = {"current_password": PASSWORD}
+                answer = self.call("POST", path + "/telegram-link", body, by=by)
+            self.assertEqual(answer.status, status, answer.text)
+            self.assertEqual(self.db.query(AdminLinkCode).count(), 0)
 
     def test_unlink_oneself(self):
         self.reza.telegram_id = 20

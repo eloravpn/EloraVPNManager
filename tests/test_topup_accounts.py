@@ -114,9 +114,18 @@ class TestAccountAdmin(unittest.TestCase):
         self.accounts.show_account(999, 999, 404)
         self.assertEqual(self.last_text(), "حساب پیدا نشد.")
 
+    def test_in_a_group_only_the_one_who_was_asked_can_answer(self):
+        self.accounts.start_edit(999, -100, 5, "pct")
+        self.accounts.handle_edit_input(777, -100, "100")
+        self.db.expire_all()
+        self.assertEqual(self.db.get(PaymentAccount, 5).bonus_percent, 15)
+        self.accounts.handle_edit_input(999, -100, "20")
+        self.db.expire_all()
+        self.assertEqual(self.db.get(PaymentAccount, 5).bonus_percent, 20)
+
     def test_edit_threshold_saves_and_audits(self):
         self.accounts.start_edit(999, 999, 5, "thr")
-        self.accounts.handle_edit_input(999, "۶۰۰٬۰۰۰")
+        self.accounts.handle_edit_input(999, 999, "۶۰۰٬۰۰۰")
         self.db.expire_all()
         account = self.db.get(PaymentAccount, 5)
         self.assertEqual(account.bonus_threshold, 600_000)
@@ -128,32 +137,32 @@ class TestAccountAdmin(unittest.TestCase):
 
     def test_threshold_dash_removes_threshold(self):
         self.accounts.start_edit(999, 999, 5, "thr")
-        self.accounts.handle_edit_input(999, "-")
+        self.accounts.handle_edit_input(999, 999, "-")
         self.db.expire_all()
         self.assertIsNone(self.db.get(PaymentAccount, 5).bonus_threshold)
 
     def test_threshold_zero_is_allowed(self):
         self.accounts.start_edit(999, 999, 5, "thr")
-        self.accounts.handle_edit_input(999, "0")
+        self.accounts.handle_edit_input(999, 999, "0")
         self.db.expire_all()
         self.assertEqual(self.db.get(PaymentAccount, 5).bonus_threshold, 0)
 
     def test_invalid_threshold_reprompts_and_keeps_step(self):
         self.accounts.start_edit(999, 999, 5, "thr")
-        self.accounts.handle_edit_input(999, "abc")
+        self.accounts.handle_edit_input(999, 999, "abc")
         self.db.expire_all()
         self.assertEqual(self.db.get(PaymentAccount, 5).bonus_threshold, 500_000)
         self.assertEqual(flow.get_step(self.db, 999, "admin").step, "EDIT_THRESHOLD")
 
     def test_edit_percent_accepts_persian_digits(self):
         self.accounts.start_edit(999, 999, 5, "pct")
-        self.accounts.handle_edit_input(999, "۲۰")
+        self.accounts.handle_edit_input(999, 999, "۲۰")
         self.db.expire_all()
         self.assertEqual(self.db.get(PaymentAccount, 5).bonus_percent, 20)
 
     def test_percent_over_100_is_rejected(self):
         self.accounts.start_edit(999, 999, 5, "pct")
-        self.accounts.handle_edit_input(999, "101")
+        self.accounts.handle_edit_input(999, 999, "101")
         self.db.expire_all()
         self.assertEqual(self.db.get(PaymentAccount, 5).bonus_percent, 15)
         self.assertEqual(flow.get_step(self.db, 999, "admin").step, "EDIT_PERCENT")

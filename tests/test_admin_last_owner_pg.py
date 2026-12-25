@@ -1,9 +1,10 @@
-"""Two admins at the same moment: owners demoting each other, one link code used twice.
+"""Two at the same moment: owners demoting each other, a link code or a password reset.
 Needs a migrated, throwaway PostgreSQL in TEST_POSTGRES_URL: SQLite has no row locks."""
 
 import os
 import threading
 import unittest
+from unittest.mock import patch
 
 from fastapi import HTTPException
 from sqlalchemy import create_engine
@@ -11,7 +12,9 @@ from sqlalchemy.orm import sessionmaker
 
 from src.admins import link, service
 from src.admins.models import AdminAccount, AdminAuditLog, AdminLinkCode
-from tests.admin_db import make_admin
+from src.admins.passwords import check_password
+from src.admins.throttle import Throttle
+from tests.admin_db import PASSWORD, make_admin
 
 URL = os.environ.get("TEST_POSTGRES_URL")
 
@@ -106,6 +109,125 @@ class LinkCodeRaceTest(unittest.TestCase):
                 db.commit()
             self.assertEqual((len(linked), len(refused)), (1, 1))
             self.assertEqual([saved], linked)
+
+
+@unittest.skipUnless(URL, "TEST_POSTGRES_URL is not set")
+class ResetRaceTest(unittest.TestCase):
+    """What a thief has under way must not outlive the reset of the password."""
+
+    def setUp(self):
+        engine = create_engine(URL)
+        self.addCleanup(engine.dispose)
+        self.new_session = sessionmaker(bind=engine)
+        with self.new_session() as db:
+            self.assertEqual(db.query(AdminAccount).count(), 0, "not a throwaway one")
+            self.boss_id = make_admin(db, "boss").id
+            self.nima_id = make_admin(db, "nima", role="admin").id
+        self.addCleanup(self.empty)
+        patcher = patch.object(service, "throttle", Throttle())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def empty(self):
+        with self.new_session() as db:
+            for model in (AdminAuditLog, AdminLinkCode, AdminAccount):
+                db.query(model).delete()
+            db.commit()
+
+    def reset(self):
+        with self.new_session() as db:
+            service.reset_password(db, self.nima_id, actor_id=self.boss_id, ip="1")
+
+    def test_a_password_change_under_way(self):
+        reset = threading.Thread(target=self.reset)
+        hash_password = service.hash_password
+
+        def hash_during_a_reset(password):
+            if password == "the password of a thief":
+                reset.start()
+                reset.join(2)  # it finishes now, or waits for this change
+            return hash_password(password)
+
+        with patch.object(service, "hash_password", hash_during_a_reset):
+            with self.new_session() as db:
+                service.change_password(
+                    db, self.nima_id, PASSWORD, "the password of a thief", ip="2"
+                )
+            reset.join(30)
+        with self.new_session() as db:
+            row = db.get(AdminAccount, self.nima_id)
+            self.assertTrue(row.must_change_password)
+            self.assertFalse(
+                check_password("the password of a thief", row.hashed_password)
+            )
+
+    def test_two_owners_reset_each_other(self):
+        with self.new_session() as db:
+            other_id = make_admin(db, "other").id
+        for _ in range(20):
+            barrier, errors = threading.Barrier(2), []
+
+            def reset(actor_id, target_id):
+                with self.new_session() as db:
+                    barrier.wait()
+                    try:
+                        service.reset_password(db, target_id, actor_id=actor_id, ip="1")
+                    except Exception as error:
+                        errors.append(error)
+
+            pair = (self.boss_id, other_id)
+            threads = [
+                threading.Thread(target=reset, args=ids) for ids in (pair, pair[::-1])
+            ]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(30)
+            self.assertEqual(errors, [])
+
+    def test_a_link_code_being_used(self):
+        for _ in range(20):
+            with self.new_session() as db:
+                code = link.create_code(db, self.nima_id)
+            barrier, errors = threading.Barrier(2), []
+
+            def run(work):
+                barrier.wait()
+                try:
+                    work()
+                except link.BadCode:
+                    pass
+                except Exception as error:
+                    errors.append(error)
+
+            def redeem():
+                with self.new_session() as db:
+                    link.redeem(db, code, 20, None)
+
+            threads = [
+                threading.Thread(target=run, args=(work,))
+                for work in (redeem, self.reset)
+            ]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(30)
+            self.assertEqual(errors, [])
+            with self.new_session() as db:
+                self.assertIsNone(db.get(AdminAccount, self.nima_id).telegram_id)
+
+    def test_other_spellings_of_a_name_share_its_limit(self):
+        # PostgreSQL may turn the capital I with a dot into a plain i, Python does not
+        statuses = []
+        with self.new_session() as db:
+            if service.find_by_username(db, "N\u0130MA") is None:
+                self.skipTest("this database keeps the two apart")
+            for i in range(51):
+                name = "nima" if i % 2 else "N\u0130MA"
+                with self.assertRaises(HTTPException) as ctx:
+                    service.sign_in(db, name, "wrong", f"10.0.0.{i}")
+                statuses.append(ctx.exception.status_code)
+        self.assertEqual(statuses, [401] * 50 + [429])
 
 
 if __name__ == "__main__":

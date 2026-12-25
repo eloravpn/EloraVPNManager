@@ -82,13 +82,12 @@ def _create_link(
             status_code=status.HTTP_409_CONFLICT,
             detail="The Telegram bot is not set up",
         )
-    if not target.enable:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="This admin is disabled"
-        )
-    service.confirm_password(db, admin.id, password, ip)
+    target_id = target.id
+    confirmed = service.confirm_password(db, admin.id, password, ip)
     expires_at = datetime.utcnow() + link.CODE_LIFETIME
-    code = link.create_code(db, target.id)
+    code = link.create_code(
+        db, target_id, confirmed=(admin.id, confirmed.session_version)
+    )
     return TelegramLink(
         url=f"https://t.me/{bot_name}?start=link_{code}", expires_at=expires_at
     )
@@ -255,12 +254,18 @@ def reset_password(
     admin_id: int,
     body: PasswordConfirmation,
     request: Request,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_owner),
 ):
     ip = client_address(request)
     service.confirm_password(db, admin.id, body.current_password, ip)
-    row, password = service.reset_password(db, admin_id, actor_id=admin.id, ip=ip)
+    row, password, old_id = service.reset_password(
+        db, admin_id, actor_id=admin.id, ip=ip
+    )
+    if old_id is not None:
+        change = link.LinkChange(row.id, row.username, old_id, None)
+        background.add_task(_telegram_changed, change)
     return {"admin": row, "temporary_password": password}
 
 

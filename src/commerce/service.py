@@ -1663,12 +1663,16 @@ def update_payment(
             db, db_payment, db_user, modify, db_payment_account, admin
         )
 
+    claim = {"status": modify.status, "total": modify.total}
+    if modify.status in (PaymentStatus.paid, PaymentStatus.canceled):
+        claim["reviewed_by"] = admin
+
     # claim the row as it was read: a stale request must not credit it twice,
     # or move a paid payment back to a status that can be approved again
     claimed = db.execute(
         update(Payment)
         .where(Payment.id == db_payment.id, Payment.status == db_payment.status)
-        .values(status=modify.status, total=modify.total)
+        .values(**claim)
         .execution_options(synchronize_session=False)
     ).rowcount
     if claimed != 1:

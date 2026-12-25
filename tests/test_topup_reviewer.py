@@ -229,7 +229,7 @@ class AccountScreensTest(ReviewerCase):
                 self.press(OWNER, "ta:pct:5")
                 for group in people:
                     group.remove(OWNER)
-                self.accounts.handle_edit_input(OWNER, "50")
+                self.accounts.handle_edit_input(OWNER, OWNER, "50")
                 self.assertEqual(self.msg.sent[-1][1], messages.NOT_OWNER)
                 self.assertIsNone(flow.get_step(self.db, OWNER, "admin"))
                 self.assertEqual(self.account(), before)
@@ -252,7 +252,7 @@ class AccountScreensTest(ReviewerCase):
 
     def test_the_bonus_record_names_the_owner(self):
         self.press(OWNER, "ta:pct:5")
-        self.accounts.handle_edit_input(OWNER, "50")
+        self.accounts.handle_edit_input(OWNER, OWNER, "50")
         self.press(OWNER, "ta:del:5")
         rows = self.db.query(BonusAuditLog).all()
         self.assertEqual(

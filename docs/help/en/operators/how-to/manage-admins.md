@@ -33,7 +33,7 @@ Choose one of these in the row's actions:
 | Action | What it does |
 |---|---|
 | **Edit** | Changes the name, email, phone or role. A new role needs your password and counts at once. |
-| **Reset password** | Shows a new temporary password, once. The old password stops working and the admin is signed out everywhere. |
+| **Reset password** | Shows a new temporary password, once. The old password stops working, the admin is signed out everywhere and their Telegram account is unlinked. They link it again from their profile. |
 | **Telegram link** | Makes a link that connects this admin's Telegram to the bot. See [Link your Telegram](link-telegram.md). |
 | **Unlink Telegram** | Stops the bot's alerts for this admin, and their rights in the bot. |
 | **Disable** | Signs the admin out at once. They can no longer use the panel or the bot. |

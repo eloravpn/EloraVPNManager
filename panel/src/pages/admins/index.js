@@ -95,7 +95,7 @@ const AdminList = ({ gridRef, form, setForm }) => {
   const resetPassword = ({ row }) =>
     setConfirm({
       title: `Reset the password of ${row.username}?`,
-      text: 'Their old password stops working and they are signed out everywhere.',
+      text: 'Their old password stops working, they are signed out everywhere and their Telegram account is unlinked.',
       submitLabel: 'Reset password',
       onConfirm: (password) => resetAdminPassword(row.id, password).then(showPassword)
     });

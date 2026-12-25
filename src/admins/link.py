@@ -7,8 +7,9 @@ short-lived and usable once, and the database keeps only its hash.
 import hashlib
 import secrets
 from datetime import datetime, timedelta
-from typing import NamedTuple, Optional
+from typing import NamedTuple, Optional, Tuple
 
+from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -37,11 +38,32 @@ def _hash(code: str) -> str:
     return hashlib.sha256(code.encode()).hexdigest()
 
 
-def create_code(db: Session, admin_id: int) -> str:
-    # locked, so that two requests at once cannot leave two codes that work
-    db.query(AdminAccount.id).filter(
-        AdminAccount.id == admin_id
-    ).with_for_update().one()
+def create_code(
+    db: Session, admin_id: int, *, confirmed: Optional[Tuple[int, int]] = None
+) -> str:
+    """confirmed: who gave their password for this, and their session_version then."""
+    # Locked, so that two requests at once cannot leave two codes that work, and a
+    # password reset cannot slip in between. Owners first, as in _keep_an_owner.
+    actor_id, session_version = confirmed or (admin_id, None)
+    rows = {
+        row.id: row
+        for row in db.query(AdminAccount)
+        .filter(AdminAccount.id.in_((admin_id, actor_id)))
+        .order_by(AdminAccount.role.desc(), AdminAccount.id)
+        .with_for_update(key_share=True)
+        .populate_existing()
+    }
+    if confirmed and rows[actor_id].session_version != session_version:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Your session has ended. Sign in again.",
+        )
+    if not rows[admin_id].enable:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="This admin is disabled"
+        )
     service.cancel_codes(db, admin_id)
     code = secrets.token_urlsafe(16)
     db.add(
@@ -60,6 +82,14 @@ def redeem(
 ) -> LinkChange:
     now = datetime.utcnow()
     code_hash = _hash(code)
+    owner = (
+        db.query(AdminLinkCode.admin_id)
+        .filter(AdminLinkCode.code_hash == code_hash)
+        .first()
+    )
+    if owner is None:
+        raise BadCode
+    row = service.locked_admin(db, owner.admin_id)
     # one conditional update: of two who use the code at once, only one gets it
     taken = (
         db.query(AdminLinkCode)
@@ -70,17 +100,7 @@ def redeem(
         )
         .update({"used_at": now}, synchronize_session=False)
     )
-    if not taken:
-        db.rollback()
-        raise BadCode
-    row = (
-        db.query(AdminAccount)
-        .join(AdminLinkCode, AdminLinkCode.admin_id == AdminAccount.id)
-        .filter(AdminLinkCode.code_hash == code_hash, AdminAccount.enable.is_(True))
-        .populate_existing()
-        .first()
-    )
-    if row is None:
+    if not taken or not row.enable:
         db.rollback()
         raise BadCode
 
@@ -105,19 +125,8 @@ def redeem(
 
 
 def unlink(db: Session, admin_id: int, *, actor_id: int, ip: str) -> LinkChange:
-    row = service.get_admin(db, admin_id)
-    change = LinkChange(row.id, row.username, row.telegram_id, None)
-    service.cancel_codes(db, admin_id)
-    if change.old_id is not None:
-        row.telegram_id = None
-        row.telegram_username = None
-        audit.record(
-            db,
-            "telegram_unlinked",
-            actor_id=actor_id,
-            target_id=admin_id,
-            details={"old": change.old_id, "new": None},
-            ip=ip,
-        )
+    row = service.locked_admin(db, admin_id)
+    username = row.username
+    old_id = service.unlink_telegram(db, row, actor_id=actor_id, ip=ip)
     db.commit()
-    return change
+    return LinkChange(admin_id, username, old_id, None)

@@ -329,6 +329,19 @@ class PaymentRecordTest(LedgerCase):
             commerce.update_payment(self.db, payment, data, admin="boss")
             self.assertIsNone(payment.verified_by)
 
+    def test_a_manual_payment_keeps_who_decided_it(self):
+        for status in (PaymentStatus.paid, PaymentStatus.canceled):
+            payment = self.payment(status=PaymentStatus.pending)
+            for new_status, admin, expected in (
+                (PaymentStatus.pending, "ann", None),  # an edit decides nothing
+                (status, "boss", "boss"),
+            ):
+                data = PaymentModify(
+                    total=100, status=new_status, verify=True, paid_at=day(1)
+                )
+                commerce.update_payment(self.db, payment, data, admin=admin)
+                self.assertEqual(payment.reviewed_by, expected)
+
     def test_an_old_copy_does_not_undo_what_another_admin_saved(self):
         payment = self.payment(verify=False, status=PaymentStatus.pending)
         with self.Session() as other:

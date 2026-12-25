@@ -9,7 +9,7 @@ from fastapi import HTTPException
 
 from src import app
 from src.admins import service
-from src.admins.models import AdminAuditLog
+from src.admins.models import AdminAccount, AdminAuditLog
 from src.admins.throttle import Throttle
 from src.database import get_db
 from tests.admin_db import PASSWORD, call, make_admin, make_session
@@ -131,6 +131,47 @@ class SignInTest(unittest.TestCase):
                 service.confirm_password(self.db, self.sara.id, WRONG, "1.1.1.1")
             statuses.append(ctx.exception.status_code)
         self.assertEqual(statuses, [400] * 5 + [429])
+
+    def test_confirming_has_a_limit_over_all_addresses(self):
+        # without a proxy in front, a caller can invent a new address for every try
+        def confirm(password, address):
+            try:
+                service.confirm_password(self.db, self.sara.id, password, address)
+            except HTTPException as error:
+                return error.status_code
+            return 200
+
+        statuses = [confirm(WRONG, f"10.0.0.{i}") for i in range(51)]
+        self.assertEqual(statuses, [400] * 50 + [429])
+        self.assertEqual(confirm(PASSWORD, "6.6.6.6"), 429)
+        self.assertEqual(self.sign_in("sara", PASSWORD).status, 200)
+        self.now += 901
+        self.assertEqual(confirm(PASSWORD, "6.6.6.6"), 200)
+
+    def reset_right_after_the_commit(self):
+        """Another request ends all sessions before this one makes its token."""
+        commit = self.db.commit
+
+        def commit_then_reset():
+            commit()
+            self.db.query(AdminAccount).update(
+                {"session_version": AdminAccount.session_version + 1}
+            )
+            commit()
+
+        return patch.object(self.db, "commit", commit_then_reset)
+
+    def test_a_reset_during_sign_in_ends_that_session_too(self):
+        with self.reset_right_after_the_commit():
+            token = self.sign_in("sara", PASSWORD).json()["access_token"]
+        self.assertEqual(call("GET", "/api/admin/me", token=token).status, 401)
+
+    def test_a_reset_during_a_password_change_ends_that_session_too(self):
+        with self.reset_right_after_the_commit():
+            token = service.change_password(
+                self.db, self.sara.id, PASSWORD, "another good password", ip="1.1.1.1"
+            )
+        self.assertEqual(call("GET", "/api/admin/me", token=token).status, 401)
 
 
 if __name__ == "__main__":

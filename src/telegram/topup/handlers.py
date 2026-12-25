@@ -483,7 +483,7 @@ def topup_account_callback(call):
 
 
 def topup_account_text(message):
-    accounts.handle_edit_input(message.chat.id, message.text)
+    accounts.handle_edit_input(message.from_user.id, message.chat.id, message.text)
 
 
 def topup_admin_adjust_text(message):
