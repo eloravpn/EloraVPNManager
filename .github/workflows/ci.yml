@@ -122,7 +122,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Check scripts
-        run: shellcheck docker/*.sh deploy/tests/*.sh
+        run: shellcheck docker/*.sh deploy/elora deploy/elora-deploy deploy/tests/*.sh scripts/*.sh scripts/tests/*.sh
+
+      # The release itself runs only from a tag, so its parts are tested here.
+      - name: Check the release
+        run: |
+          docker run --rm --volume "$PWD:/repo:ro" --workdir /repo \
+            rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+          scripts/tests/release_test.sh
 
       - name: Build
         run: |
@@ -134,6 +141,9 @@ jobs:
 
       - name: Start the whole stack and check it
         run: deploy/tests/smoke.sh "$IMAGE"
+
+      - name: Rehearse the image steps of a release
+        run: scripts/tests/release_image_test.sh
 
       - name: Start the development database
         run: |
@@ -159,6 +169,46 @@ jobs:
             fi
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # The server command. It needs Docker, systemd, SSH and ports 80 and 443.
+  server:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: elora:ci
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2 # a pull request is compared with its base branch
+
+      - name: Look for changes
+        id: changes
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+            git diff --quiet HEAD^1 HEAD -- deploy docker Dockerfile .dockerignore docs/deployment/install.md .github/workflows/ci.yml; then
+            echo 'Nothing here changed, so the tests are skipped.'
+          else
+            echo 'found=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy key
+        if: steps.changes.outputs.found
+        run: sudo deploy/tests/deploy_key_test.sh
+
+      - name: Build
+        if: steps.changes.outputs.found
+        run: docker build --quiet --tag "$IMAGE" --build-arg VERSION="ci-$GITHUB_RUN_NUMBER" .
+
+      - name: Install, back up and restore
+        if: steps.changes.outputs.found
+        run: sudo deploy/tests/server_test.sh "$IMAGE"
+
+      - name: Follow the installation guide on a clean Debian
+        if: steps.changes.outputs.found
+        run: deploy/tests/install_guide_test.sh "$IMAGE"
+
+      - name: Update
+        if: steps.changes.outputs.found
+        run: sudo deploy/tests/update_test.sh "$IMAGE"
 
   # A report, not a gate: many known advisories need Python 3.10+ or have no fix.
   audit:

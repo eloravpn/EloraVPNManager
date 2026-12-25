@@ -30,6 +30,7 @@ COPY docker/wait_for_db.py docker/wait_for_db.py
 # by name: deploy/ can also hold a server's private settings
 COPY deploy/Caddyfile deploy/compose.env.example deploy/compose.yaml \
   deploy/compose.https.yaml deploy/compose.port.yaml server-files/
+COPY --chmod=755 deploy/elora deploy/elora-deploy server-files/
 COPY main.py alembic.ini ./
 COPY src/ src/
 COPY --from=panel /build/panel/build/ static/

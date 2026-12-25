@@ -1,0 +1,23 @@
+#!/bin/bash -p
+# The only thing the deploy key can do: `deploy vX.Y.Z sha256:<digest>`.
+# SSH runs it as the user elora-deploy. It runs itself again as root through sudo,
+# and checks the request there too. Set up by: elora install-deploy-key
+set -euo pipefail
+export LC_ALL=C
+
+folder=$(cd "$(dirname "$0")" && pwd -P)
+if [ "$(id -u)" -eq 0 ]; then
+  request=${1:-}
+else
+  request=${SSH_ORIGINAL_COMMAND:-}
+fi
+
+if ! [[ $request =~ ^deploy\ (v[0-9]+\.[0-9]+\.[0-9]+)\ (sha256:[0-9a-f]{64})$ ]]; then
+  echo "Only this is allowed: deploy vX.Y.Z sha256:<digest>" >&2
+  exit 64
+fi
+
+if [ "$(id -u)" -eq 0 ]; then
+  ELORA_HOME=$folder exec "$folder/elora" update "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+fi
+exec sudo -n "$folder/elora-deploy" "$request"
