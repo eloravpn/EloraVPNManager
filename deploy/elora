@@ -37,6 +37,8 @@ elora reset-owner <username>
 elora install-deploy-key <public key file>
     Let this SSH key start updates, and nothing else, as the user elora-deploy.
     It replaces the key before.
+elora migrate help
+    Move a server that was installed with install.sh into Docker.
 elora status
 elora logs [options of `docker compose logs`]
 USAGE
@@ -92,6 +94,9 @@ compose() {
   if [ -n "$(setting ELORA_PORT)" ]; then
     files+=(-f "$home/compose.port.yaml")
   fi
+  if [ -f "$home/config.json" ]; then
+    files+=(-f "$home/compose.config.yaml")
+  fi
   docker compose --project-name "$project" --project-directory "$home" \
     --env-file "$home/compose.env" "${files[@]}" "$@"
 }
@@ -123,9 +128,31 @@ admin_sql() {
     compose exec -T postgres psql -q -v ON_ERROR_STOP=1 -U elora -d postgres >&2
 }
 
+# Goes on as a service of its own, so a lost connection cannot end it.
+as_service() { # command, arguments...
+  local name options=()
+  [ -z "${ELORA_AS_SERVICE:-}" ] && [ -d /run/systemd/system ] || return 0
+  for name in PATH HOME ELORA_HOME COMPOSE_PROJECT_NAME ELORA_WAIT_SECONDS CURL_CA_BUNDLE; do
+    [ -z "${!name:-}" ] || options+=("--setenv=$name=${!name}")
+  done
+  undo=
+  trap - EXIT
+  exec systemd-run --quiet --collect --pipe --wait --unit="elora-$1-$$" \
+    --setenv=ELORA_AS_SERVICE=1 "${options[@]}" "$home/elora" "$@"
+}
+
 lock() {
   exec 9>"$home/.lock"
   flock --nonblock 9 || die "Another elora command is running."
+}
+
+need_docker() {
+  local tool
+  for tool in docker flock openssl; do
+    command -v "$tool" >/dev/null || die "$tool is not installed."
+  done
+  docker compose version >/dev/null 2>&1 || die "Docker Compose is not installed."
+  docker info >/dev/null 2>&1 || die "Docker is not running."
 }
 
 need_installation() {
@@ -145,6 +172,16 @@ by_digest() {
     echo "$1"
   else
     docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$1" | grep -F -m 1 "$(repository "$1")@"
+  fi
+}
+
+# Sets `pinned` to the image a server stays with, and downloads it if needed.
+pin_image() { # image, empty for the latest release
+  if [ -n "$1" ] && docker image inspect "$1" >/dev/null 2>&1; then
+    pinned=$1
+  else
+    docker pull "${1:-$default_image}" >&2
+    pinned=$(by_digest "${1:-$default_image}") || die "${1:-$default_image} has no digest."
   fi
 }
 
@@ -196,7 +233,7 @@ undo_install() {
 }
 
 cmd_install() {
-  local domain='' port='' http='' image='' pinned sites address version password tool
+  local domain='' port='' http='' image='' pinned sites address version password
   while [ $# -gt 0 ]; do
     case $1 in
       --http) http=1 ;;
@@ -229,11 +266,7 @@ cmd_install() {
     address="https://$domain${port:+:$port}"
   fi
 
-  for tool in docker flock openssl; do
-    command -v "$tool" >/dev/null || die "$tool is not installed."
-  done
-  docker compose version >/dev/null 2>&1 || die "Docker Compose is not installed."
-  docker info >/dev/null 2>&1 || die "Docker is not running."
+  need_docker
 
   install -d -m 755 "$home"
   lock
@@ -245,13 +278,7 @@ cmd_install() {
     die "Docker still has data of an earlier installation (docker volume ls). Nothing was changed."
   fi
 
-  if [ -n "$image" ] && docker image inspect "$image" >/dev/null 2>&1; then
-    pinned=$image
-  else
-    image=${image:-$default_image}
-    docker pull "$image" >&2
-    pinned=$(by_digest "$image") || die "$image has no digest."
-  fi
+  pin_image "$image"
   version=$(image_version "$pinned")
   docker run --rm --user 0 -v "$home:/out" "$pinned" server-files
 
@@ -320,6 +347,7 @@ make_backup() {
   say "Backing up..."
   if ! compose exec -T postgres pg_dump -U elora -d elora_db --format=custom </dev/null >"$partial/db.dump" ||
     ! find "$home" -mindepth 1 -maxdepth 1 ! -name backups ! -name .lock ! -name '.stage.*' ! -name last-run.log ! -name update.state \
+      ! -name 'migrate.state*' ! -name old-version-off ! -name https ! -name rehearsal \
       -exec cp -a -t "$partial/files" {} +; then
     rm -rf "${partial:?}"
     die "The backup failed."
@@ -478,18 +506,22 @@ is_newer() { # version, than
   [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | tr - '~' | sort -V | tail -n 1)" = "${1//-/\~}" ]
 }
 
-check_free_space() {
-  local size needed folder free
-  size=$(compose exec -T postgres psql -U elora -d elora_db -Atc "SELECT pg_catalog.pg_database_size('elora_db'::name)" </dev/null)
-  # Bash would run commands hidden in something else than a number
-  [[ $size =~ ^[0-9]+$ ]] || die "The database's size is unknown."
-  needed=$((2 * size + 2000000000))
+need_free_space() { # bytes
+  local folder free
   for folder in "$home" "$(docker info -f '{{.DockerRootDir}}')"; do
     [ -d "$folder" ] || continue
     free=$(df --output=avail -B1 "$folder" | tail -n 1)
-    [ "$free" -ge "$needed" ] ||
-      die "Not enough free space for $folder: $((free / 1000000)) MB, needed $((needed / 1000000)) MB."
+    [ "$free" -ge "$1" ] ||
+      die "Not enough free space for $folder: $((free / 1000000)) MB, needed $(($1 / 1000000)) MB."
   done
+}
+
+check_free_space() {
+  local size
+  size=$(compose exec -T postgres psql -U elora -d elora_db -Atc "SELECT pg_catalog.pg_database_size('elora_db'::name)" </dev/null)
+  # Bash would run commands hidden in something else than a number
+  [[ $size =~ ^[0-9]+$ ]] || die "The database's size is unknown."
+  need_free_space $((2 * size + 2000000000))
 }
 
 refuse_update() {
@@ -551,18 +583,7 @@ cmd_update() {
   [ -z "$digest" ] || [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || die "'$digest' is not a valid digest."
   need_installation
 
-  # as a service of its own, so a lost connection cannot end it
-  if [ -z "${ELORA_UPDATE_SERVICE:-}" ] && [ -d /run/systemd/system ]; then
-    local options=()
-    for name in PATH HOME ELORA_HOME COMPOSE_PROJECT_NAME ELORA_WAIT_SECONDS; do
-      [ -z "${!name:-}" ] || options+=("--setenv=$name=${!name}")
-    done
-    undo=
-    trap - EXIT
-    exec systemd-run --quiet --collect --pipe --wait --unit="elora-update-$$" \
-      --setenv=ELORA_UPDATE_SERVICE=1 "${options[@]}" "$home/elora" update "$@"
-  fi
-
+  as_service update "$@"
   lock
   # Docker's messages can contain settings, and those of a deploy appear on GitHub
   detach
@@ -715,7 +736,7 @@ main() {
   command=${1:-help} # not local: on_exit runs after main is gone
   shift || true
   case $command in
-    install | backup | restore | update | reset-owner | install-deploy-key | status | logs) ;;
+    install | backup | restore | update | reset-owner | install-deploy-key | migrate | status | logs) ;;
     help | -h | --help)
       usage
       exit
@@ -728,6 +749,11 @@ main() {
   umask 077
   # a variable of this shell would win over compose.env
   unset ELORA_IMAGE ELORA_VERSION ELORA_SITES ELORA_PORT ELORA_TZ ELORA_CHECK_MODE POSTGRES_PASSWORD
+  # before the switch is done, these could start a second Elora next to the old one
+  case $command:$(setting step "$home/migrate.state" 2>/dev/null || true) in
+    migrate:* | status:* | logs:* | *: | *:open | *:done) ;;
+    *) die "This server is being moved into Docker. Finish that first: elora migrate help" ;;
+  esac
   trap on_exit EXIT
   case $command in
     install) cmd_install "$@" ;;
@@ -736,6 +762,11 @@ main() {
     update) cmd_update "$@" ;;
     reset-owner) cmd_reset_owner "$@" ;;
     install-deploy-key) cmd_install_deploy_key "$@" ;;
+    migrate)
+      # shellcheck source=deploy/migrate.sh
+      . "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/migrate.sh"
+      cmd_migrate "$@"
+      ;;
     status) cmd_status ;;
     logs) cmd_logs "$@" ;;
   esac

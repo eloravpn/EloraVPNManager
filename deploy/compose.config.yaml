@@ -1,0 +1,11 @@
+# The panel's name and other values an operator changed in the old installation.
+# Used when config.json is next to this file.
+services:
+  elora:
+    volumes:
+      - type: bind
+        source: ./config.json
+        target: /app/static/config.json
+        read_only: true
+        bind:
+          create_host_path: false

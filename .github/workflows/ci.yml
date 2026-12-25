@@ -126,7 +126,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Check scripts
-        run: shellcheck docker/*.sh deploy/elora deploy/elora-deploy deploy/tests/*.sh scripts/*.sh scripts/tests/*.sh
+        run: shellcheck docker/*.sh deploy/*.sh deploy/elora deploy/elora-deploy deploy/tests/*.sh scripts/*.sh scripts/tests/*.sh
 
       # The release itself runs only from a tag, so its parts are tested here.
       - name: Check the release
@@ -213,6 +213,39 @@ jobs:
       - name: Update
         if: steps.changes.outputs.found
         run: sudo deploy/tests/update_test.sh "$IMAGE"
+
+  # Moves a server that was installed with install.sh into Docker.
+  move:
+    runs-on: ubuntu-22.04 # has PostgreSQL, and builds of Python 3.9 for the old version
+    env:
+      IMAGE: elora:ci
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2 # a pull request is compared with its base branch
+
+      - name: Look for changes
+        id: changes
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+            git diff --quiet HEAD^1 HEAD -- deploy docker Dockerfile .dockerignore src/migration .github/workflows/ci.yml; then
+            echo 'Nothing here changed, so the test is skipped.'
+          else
+            echo 'found=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        if: steps.changes.outputs.found
+        with:
+          python-version: '3.9'
+
+      - name: Build
+        if: steps.changes.outputs.found
+        run: docker build --quiet --tag "$IMAGE" --build-arg VERSION="ci-$GITHUB_RUN_NUMBER" .
+
+      - name: Move an old installation
+        if: steps.changes.outputs.found
+        run: sudo OLD_PYTHON="$(command -v python)" deploy/tests/migrate_test.sh "$IMAGE"
 
   # A report, not a gate: many known advisories need Python 3.10+ or have no fix.
   audit:
