@@ -261,6 +261,9 @@ curl -fsSL https://raw.githubusercontent.com/eloravpn/EloraVPNManager/main/insta
 # Update to specific version
 curl -fsSL https://raw.githubusercontent.com/eloravpn/EloraVPNManager/main/install.sh | sudo bash -s -- --update --version v1.2.3
 ```
+
+Elora stops for a short time while the database is updated: during it the panel, the bot and subscription links do not answer.
+
 - Restart the service
 
 

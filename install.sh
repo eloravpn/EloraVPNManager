@@ -402,7 +402,12 @@ run_migrations() {
     # export DATABASE_URL="postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}/${DB_NAME}"
 
     log "Running Alembic migrations..."
-    "${INSTALL_DIR}/venv/bin/alembic" upgrade head || error "Failed to run database migrations"
+    if ! "${INSTALL_DIR}/venv/bin/alembic" upgrade head; then
+        if [ "$IS_UPDATE" = true ]; then
+            error "Failed to run database migrations. ${SERVICE_NAME} is stopped: do not start it before the migration succeeds"
+        fi
+        error "Failed to run database migrations"
+    fi
 
     log "Database migrations completed successfully"
 }
@@ -679,6 +684,12 @@ main() {
 
     # Update configurations
     update_env
+
+    # A job's open transaction can block the migration, and then every /sub request waits too
+    if [ "$IS_UPDATE" = true ] && systemctl cat "$SERVICE_NAME" &> /dev/null; then
+        log "Stopping ${SERVICE_NAME} for the database migration..."
+        systemctl stop "$SERVICE_NAME" || error "Failed to stop ${SERVICE_NAME}"
+    fi
 
     # Run database migrations
     run_migrations
