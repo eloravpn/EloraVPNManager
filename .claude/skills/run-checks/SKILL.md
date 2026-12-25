@@ -20,7 +20,8 @@ Migrations (only on a throwaway PostgreSQL server that you started for this; if 
 
 Image (Linux, macOS or WSL, with Docker running; otherwise report it as not run):
 - `docker build -t elora:check .`, then `deploy/tests/smoke.sh elora:check`
-- `shellcheck docker/*.sh deploy/tests/*.sh`
+- After a change to `deploy/`: `sudo deploy/tests/server_test.sh elora:check`, on a throwaway Linux machine or WSL. It uses ports 80 and 443.
+- `shellcheck docker/*.sh deploy/elora deploy/tests/*.sh`
 
 Panel (inside `panel/`; run `yarn install --frozen-lockfile` first if `node_modules` is missing):
 - `yarn test --watchAll=false` with `CI=true`
