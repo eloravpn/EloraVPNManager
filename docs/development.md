@@ -2,7 +2,7 @@
 
 The database runs in Docker. The backend and the panel run directly, so they reload when you save a file.
 
-You need Docker Desktop, Python 3.9, Node.js 18 and yarn 1.
+You need Docker Desktop, Python 3.13, Node.js 18 and yarn 1.
 
 **Never use real bot tokens or a copy of live data here.** Elora would answer real customers and change accounts on real servers.
 
