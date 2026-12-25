@@ -398,3 +398,53 @@ test('Test again repeats the request', ...)
 - [ ] **Step 5:** Set phase 1 in `docs/ROADMAP.md` to `In review` with a link to this plan. Commit `Phase 1 of merged inbounds: verified`.
 
 **Not in this phase:** API token control, optional IP and HTTPS label (phase 4); storing `params` and the last contact time (phase 2). A live check against a real x-ui needs the owner's server.
+
+## Notes for later phases
+
+**Phase 2, before inbounds are stored**
+- Port x-ui's normalisation: `internal/util/streamcompat/refused_values.go` and `internal/util/maskcompat/` (salamander, udphop, xdns). Without it some obfuscated links are wrong.
+- Check on x-ui 3.5.0 which fields `/inbounds/options` really gives (`wgPublicKey`, `awgServer`, `tuicServer`, `nodeAddress`). No public key means no link.
+- Mixed: x-ui gives an open link only for `auth: noauth`. A missing or unknown `auth` counts as "cannot be shared", like a sign-in without a user.
+- xmc Yggdrasil accounts and realm settings may hold a login. Parts that are passed on whole rely on a deny list in `remote.py`; prefer picking fields by name. An inline `key` outside `certificates` still passes: masks and custom xhttp headers may use that name.
+- The link writer must also do what x-ui does on the fly: derive the REALITY spider path, the Hysteria pin as hex, the effective MTU, old fragment ranges, and the "unsafe" fingerprint for cipher suites. An empty AmneziaWG DNS is a real choice, not a missing value.
+- `get_inbound_configs` orders by remark only. Order by `remark, id`, or check for duplicate remarks, before relying on `scripts/subscription_fingerprint.py`. Compare only runs with the same `--q` values in the same order, without edits in between and without any `error=` line.
+- Try the script's read-only connection on PostgreSQL.
+
+**Phase 4, with the new host form**
+- A check holds a database connection while it runs (up to 30 s). Close it first.
+- Limit the number and name length of the inbounds a check returns, and say "first 20 of N" for customer addresses.
+- A missing leading "/" in the panel path asks for the password once too often.
+- A copied host gets an invented IP that may belong to someone. Leave it empty until the owner fills it in. Do not let a host without a password be turned on.
+
+**Own tasks**
+- Redirecting hosts: the check reports them; the jobs still follow redirects, which can pass the sign-in on. Restrict this once no host depends on it (owner's decision).
+- Replace the log lines in `x_ui.py` and `account_jobs.py` that hold x-ui's raw reply or a full exception text. `hide_parameters` does not cover the database driver's own text ("Failing row contains").
+- "Delete all clients" in the panel closes as if it worked when the API answers `result: "ERROR"`.
+- A check test with a certificate made at run time; `REQUESTS_CA_BUNDLE` with `X_UI_VERIFY_SSL` on; an endless chunk-size line, bounded today by the deadline only.
+
+## Security review (2026-12-24)
+
+Read-only review of the whole branch: nothing critical or high.
+
+| Finding | Result |
+|---|---|
+| A database error could write a host password to the log | Fixed: the engine hides parameters |
+| A copied host kept the password under an invented address | Fixed: a copy has no password |
+| A compressed reply could grow without limit during a check | Fixed: the check refuses compressed replies |
+| Server-only values could pass the inbound reader | Fixed, except an inline `key` (see phase 2) |
+| An API token or a customer's key could reach a log line | Fixed |
+| Redirects are followed, the sign-in with them | The check reports them; the jobs' client is unchanged (see own tasks) |
+| A check holds a database connection; its answer has no size cap | Phase 4 |
+
+## Before the release
+
+- CI on Linux must pass: the cut-off of a silent connection was tried on Windows only.
+- Try the check on a real x-ui server, and on PostgreSQL.
+- Owner: copies of hosts made before this release still hold the real password under an invented address. Correct or delete them.
+- Owner: search the backend logs for `[parameters:`. Change any host password found there.
+
+## Checked (2026-12-25)
+
+- Backend suite, all 200 panel tests, the `CI=true` build and `black --check`: pass.
+- In a browser at 1024 and 375 px with made-up hosts: a closed port and an unknown address are named; moving a host without its password is refused; a rename keeps the password; a copy has none and is off; no password in the answers for hosts, inbounds and configs.
+- Added while checking: error messages stay 5 seconds, and one panel test may take 20 seconds (the order form test takes 4.4 s alone).
