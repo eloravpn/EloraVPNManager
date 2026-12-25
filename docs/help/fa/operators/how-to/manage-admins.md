@@ -74,6 +74,7 @@
 
 - [استفاده از پروفایل](my-profile.md)
 - [اتصال تلگرام](link-telegram.md)
+- [دستورها و پیام‌های مدیر](../reference/admin-and-payment-bots.md)
 - [بررسی و تأیید شارژ حساب](verify-a-top-up.md)
 
 </div>
