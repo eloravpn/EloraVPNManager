@@ -9,6 +9,10 @@ from src import scheduler, config
 from src.logger import logger
 
 from src.accounts.schemas import AccountCreate, AccountModify
+from src.activity.actor import as_job
+from src.activity.changes import diff, snapshot
+from src.activity.models import ActivityLog
+from src.activity.service import record, record_now
 from src.accounts.service import (
     create_account,
     reset_traffic,
@@ -83,6 +87,13 @@ def _notify_waiting_for_capacity(db: Session, db_order, db_service, db_user):
         logger.error(f"Could not alert admin about order {db_order.id}: {error}")
         return
 
+    record(
+        db,
+        "order.waiting_capacity",
+        user_id=db_user.id,
+        order_id=db_order.id,
+        summary=f"Order {db_order.id} waits for server capacity, {db_service.name}",
+    )
     create_notification(
         db=db,
         db_user=db_user,
@@ -99,6 +110,39 @@ def _notify_waiting_for_capacity(db: Session, db_order, db_service, db_user):
     )
 
 
+def _report_failed_order(db: Session, order_id: int, user_id: int, error: Exception):
+    """Tell the admin once a day per order. Without a working log it repeats: an
+    alert may come twice, but is never lost."""
+    try:
+        reported = (
+            db.query(ActivityLog.id)
+            .filter(
+                ActivityLog.action == "order.failed",
+                ActivityLog.order_id == order_id,
+                ActivityLog.created_at > datetime.utcnow() - timedelta(days=1),
+            )
+            .first()
+        )
+    except Exception as log_error:
+        db.rollback()
+        logger.error(f"activity log not read: {type(log_error).__name__}")
+        reported = None
+    if reported:
+        return
+
+    utils.send_message_to_admin(message=f"Error in process order {order_id}")
+    record_now(
+        "order.failed",
+        db=db,
+        user_id=user_id,
+        order_id=order_id,
+        result="failed",
+        summary=f"Order {order_id} not delivered",
+        details={"error": type(error).__name__},
+    )
+
+
+@as_job("orders")
 def process_paid_orders():
     logger.info("Process Paid Orders")
 
@@ -106,7 +150,7 @@ def process_paid_orders():
         for db_order in get_orders(
             db=db, status=OrderStatus.paid, return_with_count=False
         ):
-            order_id = db_order.id
+            order_id, user_id = db_order.id, db_order.user_id
             try:
                 logger.info(f"Process order with id: {db_order.id}")
                 if db_order.service_id:
@@ -181,6 +225,21 @@ def process_paid_orders():
                                 started_at=today,
                             )
 
+                            changes = diff(
+                                "account",
+                                snapshot("account", db_account),
+                                account_modify,
+                            )
+                            record(
+                                db,
+                                "account.extended",
+                                user_id=db_order.user_id,
+                                order_id=db_order.id,
+                                account_id=db_account.id,
+                                summary=f"Account {db_account.email} extended "
+                                f"by {db_order.duration} days, {db_service.name}",
+                                details=changes,
+                            )
                             db_account = update_account(
                                 db=db,
                                 db_account=db_account,
@@ -239,9 +298,7 @@ def process_paid_orders():
                     db.rollback()
                     logger.error(mark_error)
                 try:
-                    utils.send_message_to_admin(
-                        message=f"Error in process order {db_order.id}"
-                    )
+                    _report_failed_order(db, order_id, user_id, error)
                 except Exception as alert_error:
                     logger.error(alert_error)
 

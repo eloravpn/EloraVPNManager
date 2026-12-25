@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from src import config
 from src.accounts.models import Account, AccountUsedTraffic
+from src.activity.service import record
 from src.accounts.schemas import (
     AccountCreate,
     AccountModify,
@@ -57,6 +58,14 @@ def create_account(
     )
 
     db.add(db_account)
+    db.flush()
+    record(
+        db,
+        "account.created",
+        user_id=db_account.user_id,
+        account_id=db_account.id,
+        summary=f"Account {db_account.email} created, {db_account.service_title or '-'}",
+    )
     db.commit()
     db.refresh(db_account)
     return db_account
@@ -384,6 +393,13 @@ def remove_account(db: Session, db_account: Account):
 
     db.query(Notification).filter(Notification.account_id == db_account.id).delete()
 
+    record(
+        db,
+        "account.deleted",
+        user_id=db_account.user_id,
+        account_id=db_account.id,
+        summary=f"Account {db_account.email} deleted",
+    )
     db.delete(db_account)
     db.commit()
     return db_account

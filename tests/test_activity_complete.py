@@ -21,6 +21,8 @@ NOT_YET = KNOWN - set(
     service.created service.edited service.deleted payment_account.created payment_account.edited payment_account.deleted
     topup.submitted topup.approved topup.rejected topup.canceled topup.card_failed
     topup.waiting
+    account.created account.deleted account.extended account.enabled account.expired
+    order.waiting_capacity order.failed ledger.mismatch
     """.split()
 )
 
