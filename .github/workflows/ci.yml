@@ -135,9 +135,6 @@ jobs:
       - name: Start the whole stack and check it
         run: deploy/tests/smoke.sh "$IMAGE"
 
-      - name: Install, back up and restore like a server
-        run: sudo deploy/tests/server_test.sh "$IMAGE"
-
       - name: Start the development database
         run: |
           docker compose -f deploy/compose.dev.yaml up -d --wait --wait-timeout 60
@@ -162,6 +159,42 @@ jobs:
             fi
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # The server command. It needs Docker, systemd, SSH and ports 80 and 443.
+  server:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: elora:ci
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2 # a pull request is compared with its base branch
+
+      - name: Look for changes
+        id: changes
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+            git diff --quiet HEAD^1 HEAD -- deploy docker Dockerfile .dockerignore .github/workflows/ci.yml; then
+            echo 'Nothing here changed, so the tests are skipped.'
+          else
+            echo 'found=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy key
+        if: always() && steps.changes.outputs.found
+        run: sudo deploy/tests/deploy_key_test.sh
+
+      - name: Build
+        if: always() && steps.changes.outputs.found
+        run: docker build --quiet --tag "$IMAGE" --build-arg VERSION="ci-$GITHUB_RUN_NUMBER" .
+
+      - name: Install, back up and restore
+        if: always() && steps.changes.outputs.found
+        run: sudo deploy/tests/server_test.sh "$IMAGE"
+
+      - name: Update
+        if: always() && steps.changes.outputs.found
+        run: sudo deploy/tests/update_test.sh "$IMAGE"
 
   # A report, not a gate: many known advisories need Python 3.10+ or have no fix.
   audit:
