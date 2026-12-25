@@ -144,6 +144,7 @@ def test_record_does_not_flush_or_load_the_user(self): ...
   - `record` reads the customer with a **column query** inside `db.no_autoflush`, by `user_id` or else `telegram_id`. Loading the `User` object would leave a stale balance in the session.
   - `record` cleans every string (drop NUL, replace surrogates, cut to the column), converts `details` recursively (dates to ISO, enums to values, anything else unknown to `str`), and builds `search_text` from summary, `details["reason"]`, customer name and Telegram username.
   - `search_words`: NFKC, lower case, drop combining marks, map `ي ى→ی`, `ك→ک`, `أ إ آ→ا`, `ة→ه` and both Persian and Arabic digits to 0-9; every other character that is not a letter or digit is a space.
+  - `record_now` takes the actor from its `actor` argument, else from `current(db)` of the **caller's** session: its own session has no actor.
   - `record_now` opens its own session on `db.get_bind()` when `db` is given, else `GetDB()`; commits; catches every exception and logs its class name.
   - `Admin.get_current` sets `db.info["actor"] = Actor("admin", username)` before it returns. `tests/test_jwt.py` passes `db=None`, so guard for that.
   - `changes.py` holds one `(shown, named)` pair per subject:
@@ -199,9 +200,9 @@ def search(db, *, kind=None, action=None, actor_type=None, result=None, user_id=
            cursor=None, limit=50) -> Tuple[List[ActivityLog], Optional[str]]
 ```
 
-`GET /api/activity` takes the same names and returns `{"items": [...], "next": str | null}`. `GET /api/activity/actions` returns `[{"action", "label", "kind"}]`. `limit` is 1 to 100. `end_date` is exclusive, as in the money report, and both dates go through the existing `naive_utc`.
+`GET /api/activity` takes the same names and returns `{"items": [...], "next": str | null}`. `GET /api/activity/actions` returns `[{"action", "label", "kind"}]`. `limit` is 1 to 100. `q` is at most 200 characters: PostgreSQL refuses very long words. `end_date` is exclusive, as in the money report, and both dates go through the existing `naive_utc`.
 
-- [ ] **Step 1: Write the failing tests:** each filter alone; two together; `q="sar kar"` finds "Sara Karimi", `q="ara"` finds nothing; `q="a & | :* ' \\ %"` returns 200; `q="!!!"` (no words left) returns nothing, not everything; 120 rows of which 60 share one `created_at` come back over three pages with no gap or repeat; a new row between two pages does not shift them; a broken cursor is 422; `limit=101` is 422; no token is 401 on both routes.
+- [ ] **Step 1: Write the failing tests:** each filter alone; two together; `q="sar kar"` finds "Sara Karimi", `q="ara"` finds nothing; `q="a & | :* ' \\ %"` returns 200; `q="!!!"` (no words left) returns nothing, not everything; 120 rows of which 60 share one `created_at` come back over three pages with no gap or repeat; a new row between two pages does not shift them; a broken cursor is 422; `limit=101` and a `q` of 201 characters are 422; no token is 401 on both routes.
 - [ ] **Step 2: Run** `python -m unittest tests.test_activity_search`. Expected: FAIL, no `search`.
 - [ ] **Step 3: Implement.** Order by `created_at DESC, id DESC`. The cursor is `<created_at isoformat>_<id>`, applied as `tuple_(created_at, id) < tuple_(...)`; fetch `limit + 1` to know whether there is more. On PostgreSQL match
 
@@ -212,7 +213,10 @@ func.to_tsvector(literal_column("'simple'::regconfig"), ActivityLog.search_text)
 
   `words` comes from `search_words`, so it holds letters and digits only. The expression must equal the index's. On other databases use `(" " + search_text) LIKE "% word%"` per word. Register the router in `src/__init__.py` beside `referral_router`.
 - [ ] **Step 4: Run** the suite. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: search the activity log`.
+- [ ] **Step 5: Check on PostgreSQL**, as SQLite proves nothing about the real search. This needs Docker. Run `docker compose -f deploy/compose.dev.yaml up -d --wait`, create a separate empty database there, and set `SQLALCHEMY_DATABASE_URL` for the command only.
+  - `alembic upgrade head`, `alembic downgrade -1`, `alembic upgrade head` succeed.
+  - "علي" finds "علی"; Persian digits find 345; `a & | :*`, `1e5` and 200 letters without a space do not fail.
+- [ ] **Step 6: Commit** `feat: search the activity log`.
 
 ---
 
@@ -242,7 +246,7 @@ def clean_activity_log(now: Optional[datetime] = None) -> None                 #
 - [ ] **Step 3: Implement.**
   - `set_setting` and `delete_setting` in `src/config_setting/service.py` call `record(db, "settings.edited", ...)` before their commit, only when the serialized value changed. This covers `/settings`, `/settings/bulk` and `/referral/settings`.
   - Hide the keys in `list_configs` as `REFERRAL_KEYS` is.
-  - Delete with `WHERE id IN (SELECT id ... WHERE kind = ... AND created_at < cutoff ORDER BY id LIMIT 5000)` and commit after each batch.
+  - Delete with `WHERE id IN (SELECT id ... WHERE kind = ... AND created_at < cutoff ORDER BY created_at, id LIMIT 5000)`, which uses the `(kind, created_at, id)` index, and commit after each batch.
   - Register with `trigger="cron", hour=3, minute=30, timezone=TEHRAN`, `max_instances=1`, wrapped in `as_job("activity cleanup")`. `TEHRAN` as in `src/jobs/auto_message_jobs.py`.
 - [ ] **Step 4: Cover in `test_activity_complete`** the five settings routes, `PUT /api/activity/settings` and the job. Run the suite. Expected: PASS.
 - [ ] **Step 5: Commit** `feat: how long the activity log is kept`.
@@ -260,13 +264,13 @@ Every call is `record(db, ...)` at the point given. "Before X" means directly be
 | Function | Action | Where and when |
 |---|---|---|
 | `_process_order` | `order.paid` if the status is paid, else `order.created` | first statement. Decide on the **status**, not on `sub_total > 0`: a free order counts. `amount = -sub_total` when paid |
-| `update_order` | `order.edited` + diff | `snapshot` before the claim; `db.refresh(db_order)` and record before `db.commit()` |
+| `update_order` | `order.edited` + diff | `snapshot` before the claim, which is a direct `UPDATE`; then `db.refresh(db_order)`, record, `db.commit()` |
 | `_book_payment_and_order` | `payment.paid` (amount `credit`) or `payment.created`, when there is a payment; then `order.paid` (amount `-debit`) or `order.created` | before the last `db.flush()`. This covers `pay_order` and `create_payment_with_order` |
 | `complete_order` | `order.completed`, `details.by_hand` | before `db.commit()`, with the local `account_id` |
 | `cancel_order` | `order.canceled`, amount = refund, reason | before `if refund > 0`: `create_transaction` commits |
 | `refund_order` | `order.refunded`, amount = `data.amount`, reason; and `account.disabled` | before `create_transaction`. The second only if the account was enabled until now |
 | `create_payment` | `payment.paid` (amount `total`) or `payment.created` | inside the `try`, before `process_payment` |
-| `update_payment` | `payment.paid`, `payment.canceled` or `payment.edited` by the new status, + diff | `snapshot` before the claim; record before `process_payment` and before the other branch's `db.commit()`. A bot top-up goes through Task 5 instead |
+| `update_payment` | `payment.paid`, `payment.canceled` or `payment.edited` by the new status, + diff | `snapshot` before the claim; record before `process_payment` and before the other branch's `db.commit()`. Do not refresh first: the fields set after the claim are not flushed yet and would be lost. A bot top-up goes through Task 5 instead |
 | `set_payment_verify` | `payment.verified` / `payment.unverified` | before `db.commit()`, only when it changed |
 | `reverse_payment` | `payment.reversed`, amount = `-taken`, reason | before `db.commit()` |
 | `add_manual_transaction` | `balance.bonus` or `balance.adjusted` by type, amount, reason | inside the `try`, before `create_transaction` |
@@ -286,6 +290,7 @@ def test_duplicate_request_still_says_so(self): ...        # DuplicateRequestErr
 def test_second_reserve_still_says_so(self): ...           # ReserveAlreadyExistsError, no second row
 def test_balance_equals_logged_amounts(self): ...          # the sum of amount equals User.balance after a mixed run
 def test_refused_purchase_in_the_bot(self): ...            # one order.refused row, reason "NoEnoughBalanceError"
+def test_edits_are_still_saved(self): ...                 # edited order and payment, read again in a fresh session
 def test_no_card_number_in_any_row(self): ...              # card, shaba and owner absent from summary, details, search_text
 ```
 
@@ -333,11 +338,11 @@ The payment bot has no middleware. In `src/telegram/topup/handlers.py`, a decora
 | `_review_account` | `account.expired`, reason `time` / `traffic` | before `update_account_status` |
 | `check_ledger` | `ledger.mismatch`, result `failed`, numbers of balances and orders | `record_now` after the alert |
 
-Stuck orders: `_report_failed_order(db, order_id, error)` sends the alert only when that order has no `order.failed` entry in the last 24 hours, and calls `record_now` **after** the alert. If the log cannot be written, the alert repeats; it is never lost. Use the local `order_id`: `db_order` may be unusable after the rollback.
+Stuck orders: `_report_failed_order(db, order_id, error)` sends the alert only when that order has no `order.failed` entry in the last 24 hours, and calls `record_now` **after** the alert. If the log cannot be read or written, the alert is sent: it may repeat, but it is never lost. Use the local `order_id`: `db_order` may be unusable after the rollback.
 
 Wrap the four functions in `as_job`: `process_paid_orders` ("orders"), `run_review_account_jobs` ("account review"), `run_remove_disabled_accounts_jobs` ("account removal"), `check_ledger` ("ledger check").
 
-- [ ] **Step 1: Write the failing tests:** a new purchase gives `account.created`, `order.completed`; a renewal gives `account.extended`, `order.completed` and no `account.edited` or `account.traffic_reset`; an order that fails on 5 runs gives 1 alert and 1 entry, and a second one 25 hours later; two failing orders give one each; a log that cannot be written still alerts; capacity waits once; expiry by time, by traffic; ban and lift; removal; ledger mismatch and a clean ledger (none). Every row has actor `system` and the job's name.
+- [ ] **Step 1: Write the failing tests:** a new purchase gives `account.created`, `order.completed`; a renewal gives `account.extended`, `order.completed` and no `account.edited` or `account.traffic_reset`; an order that fails on 5 runs gives 1 alert and 1 entry, and a second one 25 hours later; two failing orders give one each; a log that cannot be written, and one that cannot be read, still alerts; capacity waits once; expiry by time, by traffic; ban and lift; removal; ledger mismatch and a clean ledger (none). Every row has actor `system` and the job's name.
 - [ ] **Step 2: Run** `python -m unittest tests.test_activity_jobs`. Expected: FAIL.
 - [ ] **Step 3: Implement**, shrink `NOT_YET`, run the suite. Expected: PASS.
 - [ ] **Step 4: Commit** `feat: record what the jobs do, and report a stuck order once a day`.
@@ -370,7 +375,7 @@ All go before the existing commit; a `created` entry follows an added `db.flush(
 | hosts, zones, inbounds, inbound configs | `host.*`, `zone.*`, `inbound.*`, `inbound_config.*`; a copy is `.copied` |
 | `delete_all_inbound_clients` | `inbound.clients_deleted` through `record_now(db=db)`, after the server answered; result `failed` when it did not work |
 | `login_for_access_token` | `admin.signed_in` through `record_now(actor=Actor("admin", username))`, only on success |
-| `restart_server` | `system.restarted` through `record_now`, before `os.kill` |
+| `restart_server` | `system.restarted` through `record_now(actor=Actor("admin", admin.username))`, before `os.kill`. The route has no `db` |
 
 - [ ] **Step 1: Write the failing tests:** one per table row, with exact actions and the panel user as actor. Also: a bulk extend with one invalid row among three gives two entries; a saved host with a new password has `also_changed: ["password"]` and neither password anywhere in the row; replacing a link leaves neither UUID in the row; sign-in works while the log table is missing; a failed sign-in gives no entry.
 - [ ] **Step 2: Run** `python -m unittest tests.test_activity_panel`. Expected: FAIL.
@@ -412,10 +417,10 @@ class BotActivity(BaseMiddleware):       # update_types = ["message", "callback_
   - `/start` alone, with an inviter (`details.inviter_id`) and with a code (`details.discount_code: true`, not the code); `/help`; `/my secret` is an `unknown` command; a menu caption; a text is `bot.text` with the text nowhere; a photo is `photo`.
   - Results: a normal tap is `ok`; banned and not in the channel are `refused`; a broken channel check is `failed`; a refused purchase is `refused` with the class name; a crashed purchase, QR code and link replacement are `failed`.
   - The first `/start` of a new customer has that customer's `user_id`. The admin's own chat is recorded as `admin`. The step after "top up" and a bank account is `ENTER_AMOUNT`.
-  - A log failure still lets the bot answer. A second update on the same thread starts clean: actor and result are not inherited.
+  - A log failure still lets the bot answer, and so does an error in `describe` or `get_step`. A second update on the same thread starts clean: actor and result are not inherited.
   - Every literal prefix in a `callback_query_handler` filter under `src/telegram` (both `call.data` and `c.data`, without `ta:` and the payment bot's `tu:`) is in `BUTTONS`.
 - [ ] **Step 2: Run** `python -m unittest tests.test_activity_bot`. Expected: FAIL.
-- [ ] **Step 3: Implement `bot.py`.** One context variable holds arrival time, result, reason and the actor token. `pre_process` sets it; `post_process(message, data, exception)` writes with `record_now(..., created_at=arrival)` and always resets both. Put nothing in `data`: TeleBot passes it to handlers. `failed` wins over `refused`, which wins over `ok`. A number counts only if it is ASCII digits, at most 18 of them, and not 0. The step comes from `src.topup.flow.get_step(db, chat_id, "customer")`.
+- [ ] **Step 3: Implement `bot.py`.** One context variable holds arrival time, result, reason and the actor token. `pre_process` sets it; `post_process(message, data, exception)` writes with `record_now(..., created_at=arrival)` and always resets both. Both methods catch every exception and log its class name, and the reset is in a `finally`: an error in `pre_process` would otherwise stop the handler from running. Put nothing in `data`: TeleBot passes it to handlers. `failed` wins over `refused`, which wins over `ok`. A number counts only if it is ASCII digits, at most 18 of them, and not 0. The step comes from `src.topup.flow.get_step(db, chat_id, "customer")`.
 - [ ] **Step 4: Connect it.** `TeleBot(TELEGRAM_API_TOKEN, use_class_middlewares=True)`, and `bot.setup_middleware(BotActivity(purchase.MENU_CAPTIONS, TELEGRAM_ADMIN_ID))` in `start_bot` after the handlers load. The payment bot is unchanged.
 - [ ] **Step 5: Report results.**
   - `place_paid_order`: `refused(class name)` beside `order.refused`; `failed(error)` for any other exception.
@@ -455,10 +460,7 @@ export const actorText = (row) => string             // "Customer", "admin", "Sy
 - [ ] **Step 2: Remove** `send_to_admin` from the code, the admin copy in `process_pending_notifications`, `ADMIN_NOTIFICATION`, `_without_subscription_link`, the successful free-test notice and `GET_TEST_SERVICE_ADMIN_ALERT`. Rework tests that only checked the copy; keep what they check about the customer's message. **Keep the column on the model** with a comment that it is unused, or the next autogenerate drops it.
 - [ ] **Step 3: Check** `grep -rn send_to_admin src` lists only the model and the old migration, and that these still reach Telegram: top-up card, cancelled top-up, waiting top-ups, card failed, failed order, waiting for capacity, ledger mismatch, channel check, failed free test. Run the suite. Expected: PASS.
 - [ ] **Step 4: Write the help** in both languages (reference: fields and columns, actions, rules and limits), with a manifest entry covering `src/activity/` and `panel/src/pages/activity/`. State what still comes to Telegram, both retention settings, that search matches the start of words, and that the log starts empty. Update `operators/how-to/verify-a-top-up` (decisions are in the log), and any other page the check names. Commit, then run `python scripts/check_help.py --base origin/main`. Expected: PASS.
-- [ ] **Step 5: Check on PostgreSQL.** SQLite proves nothing about the real search. Start `docker compose -f deploy/compose.dev.yaml up -d --wait`, create a separate empty database there, and with `SQLALCHEMY_DATABASE_URL` set for the command only:
-  - `alembic upgrade head`, `alembic downgrade -1`, `alembic upgrade head` succeed.
-  - A script fills 200,000 made-up rows and checks: "علي" finds "علی"; Persian digits find 345; `a & | :*` and `1e5` do not fail; `EXPLAIN` uses `ix_activity_log_search` for a rare word and `(kind, created_at, id)` for page 1 and page 100; no query takes over 200 ms.
-  - Delete only the database you created.
+- [ ] **Step 5: Check the speed on PostgreSQL**, in the database of Task 2. Repeat that task's checks, then fill 200,000 made-up rows: `EXPLAIN` uses `ix_activity_log_search` for a rare word and `(kind, created_at, id)` for page 1, page 100 and a cleanup batch; no search takes over 200 ms. Then delete only the database you created.
 - [ ] **Step 6: Commit** `feat: customer notices are no longer copied to the admin's Telegram`.
 - [ ] **Step 7: Security review** of the whole branch with `backend-design:security-reviewer` (money, sign-in and Telegram handlers changed). Fix what it finds, with a test for each.
 - [ ] **Step 8: Run** the suite, black, the panel tests, the panel build and the help check once more. Expected: all PASS.
