@@ -476,7 +476,11 @@ class TestMHSANAEIEndpoints(unittest.TestCase):
             ),
         ]
 
-        self.assertTrue(self.client.remove_inbound_clients(4))
+        with self.assertLogs("uvicorn.default", "INFO") as logs:
+            self.assertTrue(self.client.remove_inbound_clients(4))
+        self.assertIn("3 client(s) in inbound 4", logs.output[0])
+        for private in ("pw1", "pw2", "id3", "4_acc1", "4_acc2", "standalone"):
+            self.assertNotIn(private, "".join(logs.output))
         bulk_call = self.session.request.call_args_list[1].kwargs
         self.assertTrue(bulk_call["url"].endswith("/panel/api/clients/bulkDel"))
         self.assertEqual(
@@ -674,6 +678,24 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         with patch.object(account_jobs, "XUI") as mock_xui_cls:
             account_jobs._get_xui_for_host(MagicMock(), 1, {}, _make_db_host())
         self.assertEqual(mock_xui_cls.call_args.kwargs["host"].password, "secret")
+
+    def test_a_token_that_cannot_be_sent_is_not_logged(self):
+        host = _make_db_host(username="bearer", password="t0ken\nrest")
+        cache = {}
+        with self.assertLogs("uvicorn.default", "ERROR") as logs:
+            self.assertIsNone(
+                account_jobs._get_xui_for_host(MagicMock(), 1, cache, host)
+            )
+        self.assertEqual(cache, {1: None})
+        self.assertIn("host DE-1: InvalidHeader", logs.output[0])
+        self.assertNotIn("t0ken", "".join(logs.output))
+
+    def test_other_connection_errors_keep_their_message(self):
+        with patch.object(
+            account_jobs, "XUI", side_effect=XUIAuthenticationError("Our words", "path")
+        ), self.assertLogs("uvicorn.default", "ERROR") as logs:
+            account_jobs._get_xui_for_host(MagicMock(), 1, {}, _make_db_host())
+        self.assertIn("host DE-1: Our words", logs.output[0])
 
     def test_router_delete_all_clients_success_and_failure(self):
         fake_inbound = SimpleNamespace(id=5, key=7, host_id=1)

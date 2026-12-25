@@ -125,7 +125,7 @@ def copy_host(db: Session, db_host: Host):
         port=db_host.port,
         ip=ip,
         username=db_host.username,
-        password=db_host.password,
+        password="",  # the made-up domain may belong to someone else
         api_path=db_host.api_path,
         enable=False,
         master=db_host.master,

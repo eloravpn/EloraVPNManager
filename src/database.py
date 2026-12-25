@@ -11,6 +11,7 @@ engine = create_engine(
         if SQLALCHEMY_DATABASE_URL.startswith("sqlite")
         else {}
     ),
+    hide_parameters=True,  # an error text would quote passwords
 )
 
 SessionLocal = sessionmaker(

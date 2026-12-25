@@ -101,7 +101,7 @@ class HostResponse(Host):
 
 
 class HostCreate(Host):
-    password: str
+    password: str = Field(..., repr=False)
 
     @validator("name")
     def validate_name(cls, name: str):
@@ -113,7 +113,7 @@ class HostCreate(Host):
 
 class HostModify(Host):
     id: int
-    password: Optional[str] = None
+    password: Optional[str] = Field(None, repr=False)
 
     @validator("name")
     def validate_name(cls, name: str):

@@ -1,29 +1,35 @@
+import runpy
 import unittest
+from unittest.mock import patch
 
 from fastapi import HTTPException
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 import src.hosts.router as router
-import src.inbounds.models  # noqa: F401  (Host maps a relationship to it)
+import src.database as database
 import src.users.models  # noqa: F401
 from src.database import Base
 from src.hosts.models import Host, HostZone
-from src.hosts.schemas import HostConnection, HostModify, HostResponse
+from src.hosts.schemas import HostConnection, HostCreate, HostModify, HostResponse
 from src.hosts.service import (
     PasswordRequired,
     connection_moved,
+    copy_host,
     get_hosts,
     host_search,
     update_host,
 )
+from src.inbounds.models import Inbound
 
 
 class HostPasswordTest(unittest.TestCase):
     def setUp(self):
         engine = create_engine("sqlite:///:memory:")
-        Base.metadata.create_all(engine, tables=[HostZone.__table__, Host.__table__])
+        tables = [HostZone.__table__, Host.__table__, Inbound.__table__]
+        Base.metadata.create_all(engine, tables=tables)
         self.db = Session(engine)
         self.addCleanup(self.db.close)
         zone = HostZone(name="Zone", description="d", max_account=10, enable=True)
@@ -78,6 +84,28 @@ class HostPasswordTest(unittest.TestCase):
         self.assertEqual(conn.password, "s3cret")
         self.assertNotIn("s3cret", repr(conn))
         self.assertNotIn("s3cret", str(conn))
+
+    def test_requests_do_not_print_the_password(self):
+        modify = self.modify(password="n3w")
+        create = HostCreate(**modify.dict())
+        for body in (modify, create):
+            self.assertEqual(body.password, "n3w")
+            self.assertNotIn("n3w", repr(body))
+            self.assertNotIn("n3w", str(body))
+
+    def test_a_copy_never_gets_the_saved_password(self):
+        # its made-up address belongs to someone else
+        copy = copy_host(self.db, self.host)
+        self.assertEqual((copy.password, copy.username), ("", "admin"))
+        self.assertFalse(HostResponse.from_orm(copy).has_password)
+        self.assertEqual(self.host.password, "s3cret")
+
+    def test_a_host_without_a_password_can_be_renamed_and_turned_off(self):
+        self.host.password = ""
+        update_host(
+            self.db, self.host, self.modify(name="New", enable=False, password="")
+        )
+        self.assertEqual((self.host.name, self.host.enable), ("New", False))
 
     def test_connection_reads_empty_columns_as_text(self):
         self.host.domain = self.host.api_path = self.host.password = None
@@ -156,6 +184,22 @@ class HostPasswordTest(unittest.TestCase):
         self.assertEqual(get_hosts(self.db, q="2053")[1], 1)
         sql = str(host_search("2053").compile(dialect=postgresql.dialect()))
         self.assertIn("CAST(host.port AS VARCHAR)", sql)
+
+
+class EngineTest(unittest.TestCase):
+    def test_a_failed_statement_does_not_show_its_values(self):
+        # a second engine from the same file; the real one may be a real database
+        with patch("src.db_config.SQLALCHEMY_DATABASE_URL", "sqlite://"):
+            engine = runpy.run_path(database.__file__)["engine"]
+        self.addCleanup(engine.dispose)
+        with engine.connect() as connection:
+            with self.assertRaises(DBAPIError) as raised:
+                connection.execute(
+                    text("INSERT INTO missing VALUES (:password)"),
+                    {"password": "s3cret"},
+                )
+        self.assertIn("INSERT INTO missing", str(raised.exception))
+        self.assertNotIn("s3cret", str(raised.exception))
 
 
 if __name__ == "__main__":

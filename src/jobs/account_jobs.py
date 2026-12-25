@@ -3,6 +3,8 @@ from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 from uuid import UUID
 
+from requests.exceptions import InvalidHeader
+
 from src import scheduler, config
 from src.logger import logger
 from src.accounts.models import Account
@@ -58,6 +60,11 @@ def _get_xui_for_host(
         xui = XUI(host=HostConnection.from_orm(host))
         cache[host_id] = xui
         return xui
+    except InvalidHeader as error:
+        # its text quotes the API token
+        logger.error(f"Could not connect to host {host.name}: {type(error).__name__}")
+        cache[host_id] = None
+        return None
     except Exception as error:
         logger.error(f"Could not connect to host {host.name}: {error}")
         cache[host_id] = None

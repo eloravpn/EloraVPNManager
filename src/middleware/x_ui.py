@@ -822,17 +822,15 @@ class MHSANAEI:
                 f"Failed to fetch clients for inbound {inbound_id} on host '{self._host.name}'"
             )
 
+        logger.info(
+            f"Inspecting {len(remote_inbound_clients)} client(s) in inbound {inbound_id}"
+        )
         emails_to_delete: List[str] = []
         for client in remote_inbound_clients:
             client_email = client.get("email")
             if not client_email:
                 continue
 
-            uuid = self.extract_client_uuid(client)
-            enable = client.get("enable", True)
-            logger.info(
-                f"Inspecting client Email: {client_email}, Credential: {uuid}, Enable: {enable}"
-            )
             account_email = self.get_account_real_email(client_email)
 
             if account_email is None:
