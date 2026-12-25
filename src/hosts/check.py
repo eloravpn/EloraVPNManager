@@ -22,6 +22,7 @@ from src.logger import logger
 from src.middleware.bounded import Cutter, connect
 from src.middleware.x_ui import (
     _VERIFY_SSL,
+    KEEPING_REDIRECTS,
     SIGN_IN_MESSAGES,
     XUI,
     XUIAuthenticationError,
@@ -179,7 +180,8 @@ def _sign_in(conn: HostConnection, seconds: float) -> Tuple[XUI, Dict[str, Any]]
     try:
         status = xui.api.get_status()
         if status is None:
-            raise XUIAuthenticationError(SIGN_IN_MESSAGES["path"], "path")
+            kind = "redirect" if list(xui.api.redirects) else "path"
+            raise XUIAuthenticationError(SIGN_IN_MESSAGES[kind], kind)
         return xui, status
     except Exception:
         xui.close()
@@ -272,26 +274,37 @@ class _Check:
         return _start(work).result(seconds)
 
     def sign_in(self) -> Result:
+        if not self.conn.password.strip():
+            return (
+                "fail",
+                "No password is saved for this host. "
+                "Enter its password or API token in the host form.",
+            )
         seconds = min(STEP_SECONDS, self.left() / SIGN_IN_REQUESTS)
         try:
             self.xui, self.server_status = _start(
                 partial(_sign_in, self.conn, seconds)
             ).result(seconds * SIGN_IN_REQUESTS)
+            redirects = set(self.xui.api.redirects)
+            if redirects:
+                # the jobs' POST requests do not get through the other codes
+                works = redirects <= KEEPING_REDIRECTS
+                return "warn" if works else "fail", SIGN_IN_MESSAGES["redirect"]
             return "ok", "Signed in"
         except XUIAuthenticationError as error:
             kind = error.kind
+        except requests.TooManyRedirects:
+            kind = "redirect"
         except (OSError, CutOff):
-            kind = None
+            kind = "unavailable"
         # x-ui answers plain HTTP on its HTTPS port with a redirect that cannot be
         # read, so ask the port itself
         if (
-            kind not in ("credentials", "two_factor")
+            kind not in ("credentials", "two_factor", "redirect")
             and not self.conn.master
             and self.speaks_https()
         ):
             kind = "plain_http"
-        if kind is None:
-            return "fail", "x-ui stopped answering during sign-in."
         return "fail", SIGN_IN_MESSAGES[kind].format(port=self.conn.port)
 
     def speaks_https(self) -> bool:

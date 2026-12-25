@@ -111,6 +111,8 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
             ("path", [_json_response(200, text="<html>planted secret")]),
             ("path", [_json_response(200, {"other": "planted secret"})]),
             ("plain_http", [_json_response(400, text=plain_http)]),
+            ("unavailable", [_json_response(500, refused)]),
+            ("unavailable", [_json_response(502, text="planted secret")]),
         ):
             with self.subTest(kind=kind, answers=answers):
                 session.post.side_effect = answers
@@ -120,6 +122,7 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
                 self.assertEqual(ctx.exception.kind, kind)
                 shown = str(ctx.exception) + "".join(logs.output)
                 self.assertNotIn("secret", shown)
+                self.assertIn(f"(HTTP {answers[0].status_code})", logs.output[0])
 
         session.post.side_effect = [_json_response(200, refused), two_factor_on]
         with self.assertLogs("uvicorn.default", "ERROR"):
@@ -136,7 +139,12 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
     def test_a_refused_token_is_not_a_wrong_path(self, mock_session_cls):
         session = mock_session_cls.return_value
         host = _make_connection(username="bearer", password="scoped-token-xyz")
-        for status, kind in ((401, "token"), (404, "path"), (200, "path")):
+        for status, kind in (
+            (401, "token"),
+            (404, "path"),
+            (200, "path"),
+            (503, "unavailable"),
+        ):
             session.request.return_value = _json_response(status, text="planted")
             with self.assertLogs("uvicorn.default", "ERROR") as logs:
                 with self.assertRaises(XUIAuthenticationError) as ctx:

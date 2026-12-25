@@ -28,7 +28,13 @@ SIGN_IN_MESSAGES = {
     "After several wrong tries it also blocks correct ones for a while.",
     "two_factor": "This x-ui asks for a two-factor code. Use an API token instead.",
     "token": "x-ui refused the API token.",
+    "unavailable": "x-ui stopped answering during sign-in.",
+    "redirect": "The panel redirects to another address. "
+    "Enter the final address, port and HTTPS setting here.",
 }
+
+# A POST stays a POST and keeps its body; after the others it becomes a GET
+KEEPING_REDIRECTS = {307, 308}
 
 
 class XUIAuthenticationError(RuntimeError):
@@ -82,7 +88,10 @@ class MHSANAEI:
         )
         self._session = requests.Session()
         self._session.verify = self._verify_ssl
-        if timeout is not None:
+        self._bounded = timeout is not None
+        self.redirects: List[int] = []  # status codes, only for the bounded client
+        if self._bounded:
+            self._session.max_redirects = 3
             for scheme in ("http://", "https://"):
                 self._session.mount(scheme, BoundedAdapter())
 
@@ -163,14 +172,17 @@ class MHSANAEI:
             verify=self._verify_ssl,
             timeout=self._timeout,
         )
+        self._note_redirects(response)
         kind = self._refusal(response, rejected="token")
         if kind:
-            raise self._sign_in_error(kind)
+            raise self._sign_in_error(kind, response.status_code)
         logger.info(f"Bearer token verified for host {self._host.name}")
 
     @staticmethod
     def _refusal(response: requests.Response, rejected: str) -> Optional[str]:
         """The kind of error, or None when x-ui accepted the sign-in."""
+        if response.status_code >= 500:
+            return "unavailable"
         if (
             response.status_code == 400
             and "HTTP request to an HTTPS server" in response.text
@@ -192,9 +204,21 @@ class MHSANAEI:
             return None
         return rejected
 
-    def _sign_in_error(self, kind: str) -> XUIAuthenticationError:
+    def _note_redirects(self, response: requests.Response) -> None:
+        if self._bounded:
+            self.redirects.extend(hop.status_code for hop in response.history)
+
+    def _sign_in_error(self, kind: str, status_code: int) -> XUIAuthenticationError:
+        # a password that was sent on really was refused
+        password_sent = set(self.redirects) <= KEEPING_REDIRECTS
+        if self.redirects and not (
+            password_sent and kind in ("credentials", "two_factor")
+        ):
+            kind = "redirect"
         message = SIGN_IN_MESSAGES[kind].format(port=self._host.port)
-        logger.error(f"Login failed for host {self._host.name}: {message}")
+        logger.error(
+            f"Login failed for host {self._host.name}: {message} (HTTP {status_code})"
+        )
         return XUIAuthenticationError(message, kind)
 
     def _asks_two_factor(self, headers: Dict[str, str]) -> bool:
@@ -255,11 +279,12 @@ class MHSANAEI:
             timeout=self._timeout,
         )
 
+        self._note_redirects(req)
         kind = self._refusal(req, rejected="credentials")
         if kind == "credentials" and self._asks_two_factor(headers):
             kind = "two_factor"
         if kind:
-            raise self._sign_in_error(kind)
+            raise self._sign_in_error(kind, req.status_code)
 
         logger.info(f"Login successful for host {self._host.name}")
         return self._session.cookies
@@ -317,6 +342,7 @@ class MHSANAEI:
                     timeout=timeout,
                 )
 
+        self._note_redirects(response)
         logger.debug(f"{upper_method} {url} -> status {response.status_code}")
 
         if response.status_code != 200:

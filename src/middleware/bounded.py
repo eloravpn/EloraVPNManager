@@ -122,9 +122,14 @@ class BoundedAdapter(HTTPAdapter):
         return pool
 
     def send(self, request, stream=False, timeout=None, **kwargs):
+        # a small compressed reply can expand past the size cap before it is counted
+        request.headers["Accept-Encoding"] = "identity"
         with self._cutter.limit(timeout):
             response = super().send(request, stream=True, timeout=timeout, **kwargs)
             try:
+                encoding = response.headers.get("Content-Encoding") or "identity"
+                if encoding.strip().lower() != "identity":
+                    raise requests.ConnectionError("The reply is compressed")
                 response._content = self._read(response)
             except Exception:
                 response.close()

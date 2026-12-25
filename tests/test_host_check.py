@@ -1,3 +1,4 @@
+import gzip
 import json
 import socket
 import ssl
@@ -34,6 +35,10 @@ FROM_ELORA = ". Checked from the Elora server; customers may see something else.
 PATH_MESSAGE = (
     "x-ui did not answer at this path. "
     "Check the panel path; it ends with /panel/api."
+)
+REDIRECT_MESSAGE = (
+    "The panel redirects to another address. "
+    "Enter the final address, port and HTTPS setting here."
 )
 STATUS = {"panelVersion": "3.5.0", "xray": {"state": "running"}}
 PLAIN_HTTP_ANSWER = b"HTTP/1.0 400 Bad Request\r\n\r\nbad"
@@ -296,6 +301,17 @@ class HostCheckTest(CheckCase):
         self.xui_class.assert_not_called()
 
     # sign-in
+
+    def test_a_host_without_a_password_is_not_contacted(self):
+        for changes in ({"password": ""}, {"password": " ", "username": "bearer"}):
+            result = self.run_check(self.conn(**changes))
+            self.assert_stops_at(
+                "sign_in",
+                "No password is saved for this host. "
+                "Enter its password or API token in the host form.",
+                result,
+            )
+            self.xui_class.assert_not_called()
 
     def test_each_refused_sign_in_has_its_own_message(self):
         conn = self.conn()
@@ -634,8 +650,32 @@ class FakePanel(BaseHTTPRequestHandler):
     endless = None  # the path whose reply never ends
     chunk, pause = b"x" * 65536, 0
     login = True
+    token = None  # the only one accepted
+    status_code = None  # answers every request
+    redirect = None  # (status code, start of the target) for paths below /old
+    seen = None  # collects the headers of each request
+
+    def handle_early(self):
+        """The answers that do not depend on the path below /p."""
+        if self.seen is not None:
+            self.seen.append(self.headers)
+        if self.redirect and self.path.startswith("/old/"):
+            code, target = self.redirect
+            self.send_response(code)
+            self.send_header("Location", target + self.path[len("/old") :])
+        elif self.status_code:
+            self.send_response(self.status_code)
+        elif self.token and self.headers["Authorization"] != f"Bearer {self.token}":
+            self.send_response(401)
+        else:
+            return False
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return True
 
     def do_GET(self):
+        if self.handle_early():
+            return
         self.answer(
             {
                 "/p/csrf-token": "csrf",
@@ -646,6 +686,8 @@ class FakePanel(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.rfile.read(int(self.headers["Content-Length"] or 0))
+        if self.handle_early():
+            return
         self.answer(
             {"/p/login": "", "/p/getTwoFactorEnable": False}.get(self.path),
             success=self.login or self.path != "/p/login",
@@ -680,6 +722,129 @@ class RealClientTest(CheckCase):
         self.addCleanup(server.shutdown)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         return server.server_port
+
+    def old_path(self, port, **changes):
+        return self.conn(port=port, api_path="/old/p/panel/api", **changes)
+
+    def assert_sign_in(self, result, status, message=REDIRECT_MESSAGE):
+        self.assertEqual(
+            (result.steps[3].status, result.steps[3].message), (status, message)
+        )
+
+    def test_a_redirect_that_the_jobs_cannot_use_fails(self):
+        for code in (301, 302, 303):
+            port = self.panel(redirect=(code, ""))
+            for login in ({}, {"username": "bearer"}):
+                with self.subTest(code=code, login=login):
+                    result = check_host(self.old_path(port, **login))
+                    self.assert_sign_in(result, "fail")
+                    self.assertEqual(result.steps[4].status, "skipped")
+
+    def test_a_redirect_that_keeps_the_request_warns(self):
+        for code in (307, 308):
+            port = self.panel(redirect=(code, ""))
+            for login in ({}, {"username": "bearer"}):
+                with self.subTest(code=code, login=login):
+                    result = check_host(self.old_path(port, **login))
+                    self.assert_sign_in(result, "warn")
+                    self.assertTrue(result.ok)
+                    self.assertEqual(result.steps[6].status, "ok")
+
+    def test_a_status_answer_that_redirects_is_reported(self):
+        # the login itself is answered directly
+        status_path = "/p/panel/api/server/status"
+        for code, expected in ((302, "fail"), (307, "warn")):
+
+            def do_GET(panel):
+                if panel.path == status_path:
+                    panel.send_response(code)
+                    panel.send_header("Location", "/moved")
+                    panel.send_header("Content-Length", "0")
+                    panel.end_headers()
+                    return
+                if panel.path == "/moved":
+                    panel.path = status_path
+                FakePanel.do_GET(panel)
+
+            with self.subTest(code):
+                port = self.panel(do_GET=do_GET)
+                self.assert_sign_in(check_host(self.conn(port=port)), expected)
+
+    def test_a_redirect_wins_over_the_wrong_advice(self):
+        good = self.panel(token="s3cret")
+        for name, target in (
+            ("another port, so the token is not sent on", f"http://127.0.0.1:{good}"),
+            ("a wrong path", "/x"),
+        ):
+            with self.subTest(name):
+                port = self.panel(redirect=(307, target))
+                conn = self.old_path(port, username="bearer")
+                self.assert_sign_in(check_host(conn), "fail")
+
+    def test_a_refused_password_behind_a_redirect_is_still_named(self):
+        port = self.panel(redirect=(307, ""), login=False)
+        self.assert_sign_in(
+            check_host(self.old_path(port)),
+            "fail",
+            check.SIGN_IN_MESSAGES["credentials"],
+        )
+
+    def test_the_target_of_a_redirect_is_not_logged(self):
+        port = self.panel(redirect=(301, "/target.example.com"))
+        with patch("src.middleware.x_ui.logger") as log:
+            result = check_host(self.old_path(port))
+        self.assert_sign_in(result, "fail")
+        self.assertNotIn("target.example.com", result.json())
+        self.assertIn(REDIRECT_MESSAGE, str(log.error.call_args))
+        self.assertNotIn("target.example.com", str(log.mock_calls))
+
+    def test_the_client_of_the_jobs_still_follows_redirects(self):
+        port = self.panel(redirect=(307, ""))
+        client = MHSANAEI(host=self.old_path(port))
+        self.addCleanup(client.close)
+        self.assertEqual(client.get_status(), STATUS)
+        self.assertEqual(client._session.max_redirects, 30)
+        wrong = self.panel(redirect=(307, "/x"))
+        with self.assertRaises(XUIAuthenticationError) as raised:
+            MHSANAEI(host=self.old_path(wrong))
+        self.assertEqual(raised.exception.kind, "path")
+
+    def test_a_redirect_loop_ends_after_three(self):
+        for login in ({}, {"username": "bearer"}):
+            seen = []
+            port = self.panel(redirect=(307, "/old"), seen=seen)
+            self.assert_sign_in(check_host(self.old_path(port, **login)), "fail")
+            # the first request and three more; a login asks for a CSRF token first
+            self.assertEqual(len(seen), 4 if login else 8)
+
+    def test_a_server_error_is_not_a_wrong_path(self):
+        port = self.panel(status_code=502)
+        for login in ({}, {"username": "bearer"}):
+            result = check_host(self.conn(port=port, **login))
+            self.assert_sign_in(
+                result, "fail", "x-ui stopped answering during sign-in."
+            )
+
+    def test_a_compressed_reply_is_refused_unread(self):
+        body = gzip.compress(json.dumps({"success": True, "obj": STATUS}).encode())
+        head = (
+            b"HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: %d\r\n\r\n"
+        )
+        port = self.listen(head % len(body) + body)
+        with patch.object(
+            bounded.BoundedAdapter, "_read", side_effect=AssertionError
+        ) as read, requests.Session() as session:
+            session.mount("http://", bounded.BoundedAdapter())
+            with self.assertRaises(requests.ConnectionError):
+                session.get(f"http://127.0.0.1:{port}/", timeout=3)
+        read.assert_not_called()
+        result = check_host(self.conn(port=port, username="bearer"))
+        self.assert_sign_in(result, "fail", "x-ui stopped answering during sign-in.")
+
+    def test_the_client_asks_for_uncompressed_replies(self):
+        seen = []
+        check_host(self.conn(port=self.panel(seen=seen)))
+        self.assertEqual({h["Accept-Encoding"] for h in seen}, {"identity"})
 
     def test_no_reply_can_go_on_forever(self):
         self.limits(
@@ -936,6 +1101,11 @@ class EndpointTest(unittest.TestCase):
             {3: "Three"},
             customer_addresses(self.host),
         )
+
+    def test_an_inbound_that_is_off_in_elora_is_not_looked_for(self):
+        self.get_host.return_value = db_host(config(), inbound_enable=False)
+        router.test_host_connection(1, db=None, admin=None)
+        self.assertEqual(self.check_host.call_args.args[1], {})
 
     def test_an_unknown_host_is_404(self):
         self.get_host.return_value = None

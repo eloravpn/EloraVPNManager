@@ -29,7 +29,7 @@ def test_host_connection(
 
     return check_host(
         HostConnection.from_orm(db_host),
-        {inbound.key: inbound.remark for inbound in db_host.inbounds},
+        {inbound.key: inbound.remark for inbound in db_host.inbounds if inbound.enable},
         customer_addresses(db_host),
     )
 
