@@ -361,6 +361,95 @@ class ApplyReplyTest(RefreshCase):
                     (self.saved().settings, self.saved().missing_since), (None, None)
                 )
 
+    def test_an_equal_reply_is_not_judged_after_an_edit_or_a_delete(self):
+        for change in ({"key": 9}, {"host_id": 2}, None):
+            with self.subTest(change):
+                self.db.query(Inbound).delete()
+                self.db.expunge_all()
+                inbound = self.add_inbound()
+                self.assertTrue(apply_reply(self.db, inbound, reply()))
+                self.db.expunge(inbound)  # as the jobs do
+                with Session(self.engine) as other:
+                    row = other.query(Inbound)
+                    row.update(change) if change else row.delete()
+                    other.commit()
+                self.writes.clear()
+                self.assertFalse(apply_reply(self.db, inbound, reply()))
+                self.assertEqual(self.writes, [])
+                self.assertFalse(self.db.in_transaction())
+
+    def test_a_failed_look_at_an_equal_inbound_is_like_a_failed_save(self):
+        inbound = self.add_inbound()
+        self.assertTrue(apply_reply(self.db, inbound, reply()))
+        self.db.expunge(inbound)
+        with (
+            patch.object(self.db, "query", side_effect=RuntimeError("pl4nted")),
+            patch.object(self.db, "rollback", wraps=self.db.rollback) as rollback,
+            self.assertLogs("uvicorn.default", "ERROR") as logs,
+        ):
+            self.assertTrue(apply_reply(self.db, inbound, reply()))
+        rollback.assert_called_once_with()
+        self.assertIn("RuntimeError", logs.output[0])
+        self.assertNotIn("pl4nted", logs.output[0])
+
+    def test_values_that_would_break_the_list_are_not_saved(self):
+        def path(text):
+            return {"network": "ws", "wsSettings": {"path": text}}
+
+        def mask(value):
+            udp = [{"type": "noise", "settings": {"pl4nted": value}}]
+            return {"network": "tcp", "finalmask": {"udp": udp}}
+
+        for key, stream, readable in (
+            (1, path("/\ud800"), False),
+            (2, mask(float("nan")), False),
+            (3, path("/" + "x" * 65536), False),
+            (4, path("/" + "ی" * 32768), False),  # bytes count, not characters
+            (5, path("/" + "x" * 60000), True),
+        ):
+            for missing in (None, OLD):
+                with self.subTest(key=key, missing=missing):
+                    self.db.query(Inbound).delete()
+                    self.db.expunge_all()
+                    inbound = self.add_inbound(
+                        key, protocol="vless", missing_since=missing
+                    )
+                    self.writes.clear()
+                    allowed = apply_reply(
+                        self.db, inbound, reply(key, streamSettings=stream)
+                    )
+                    self.assertEqual(allowed, readable or missing is None)
+                    self.assertEqual(len(self.writes), int(readable))
+
+    def test_a_broken_protocol_text_pauses_and_can_be_saved(self):
+        for protocol, saved in (
+            ("vm\ud800\x00ess", "vm??ess"),
+            ("\ud800", "?"),
+            ("x" * 70000, "x" * 64),
+        ):
+            with self.subTest(protocol[:9]):
+                self.db.query(Inbound).delete()
+                self.db.expunge_all()
+                inbound = self.add_inbound(protocol="trojan")
+                for _ in range(2):
+                    self.assertFalse(
+                        apply_reply(self.db, inbound, reply(protocol=protocol))
+                    )
+                self.assertEqual(self.saved().other_protocol, saved)
+
+    def test_a_reply_about_another_inbound_changes_nothing(self):
+        inbound = self.add_inbound(protocol="trojan")
+        copy = dict(inbound.settings)
+        for obj in (
+            reply(2, protocol="trojan"),
+            reply(2, protocol="vmess"),
+            reply(None, protocol="trojan"),
+        ):
+            self.assertFalse(apply_reply(self.db, inbound, obj))
+        self.assertEqual(self.writes, [])
+        self.assertEqual(self.saved().settings, copy)
+        self.assertFalse(self.saved().paused)
+
 
 class ApplyListTest(RefreshCase):
     def test_found_inbounds_are_read_and_the_others_are_missing(self):

@@ -1,5 +1,6 @@
 """Saves what x-ui says about each inbound, and tells the jobs when to keep off."""
 
+import json
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -12,14 +13,18 @@ from src.hosts.models import Host
 from src.hosts.schemas import HostConnection
 from src.inbounds.models import Inbound
 from src.inbounds.remote import read_inbound
+from src.inbounds.schemas import UNSAFE_TEXT
 from src.logger import logger
 from src.middleware.x_ui import XUI, XUIAuthenticationError
 
 NO_ANSWER = "x-ui did not answer."
+MAX_SETTINGS_BYTES = 65536  # they are read again for every /sub answer
 
 
 def apply_reply(db: Session, db_inbound: Inbound, obj: Dict[str, Any]) -> bool:
     """True when the jobs may change accounts on this inbound."""
+    if obj.get("id") != db_inbound.key:
+        return False
     # not `protocol`: before the first read that is the type typed by hand
     saved, protocol = db_inbound.settings, obj.get("protocol")
     if (
@@ -28,11 +33,15 @@ def apply_reply(db: Session, db_inbound: Inbound, obj: Dict[str, Any]) -> bool:
         and protocol
         and protocol != saved["protocol"]
     ):
-        _save(db, db_inbound, other_protocol=protocol, missing_since=None)
+        name = UNSAFE_TEXT.sub("?", protocol)[: Inbound.other_protocol.type.length]
+        _save(db, db_inbound, other_protocol=name, missing_since=None)
         return False
 
     try:
         params = read_inbound(obj).params
+        text = json.dumps(params, ensure_ascii=False, allow_nan=False)
+        if len(text.encode("utf-8")) > MAX_SETTINGS_BYTES:
+            raise ValueError("The inbound's settings are too long")
     except Exception as error:
         logger.warning(
             f"Inbound {db_inbound.id} could not be read: {type(error).__name__}"
@@ -57,22 +66,22 @@ def apply_list(db: Session, db_inbounds: List[Inbound], items: List[Any]) -> Non
 
 def _save(db: Session, db_inbound: Inbound, **values) -> bool:
     """False when the inbound was edited or deleted since it was loaded."""
-    if all(getattr(db_inbound, name) == value for name, value in values.items()):
-        return True
+    equal = all(getattr(db_inbound, name) == value for name, value in values.items())
     inbound_id, matched = db_inbound.id, True
     try:
-        matched = (
-            db.query(Inbound)
-            .filter(
-                Inbound.id == inbound_id,
-                Inbound.key == db_inbound.key,
-                Inbound.host_id == db_inbound.host_id,
-            )
-            .update(
+        row = db.query(Inbound).filter(
+            Inbound.id == inbound_id,
+            Inbound.key == db_inbound.key,
+            Inbound.host_id == db_inbound.host_id,
+        )
+        if equal:
+            matched = row.with_entities(Inbound.id).first()
+        else:
+            matched = row.update(
                 {**values, "modified_at": Inbound.modified_at},
                 synchronize_session=False,
             )
-        )
+        # also after the look: a job must not hold a transaction while it asks x-ui
         db.commit()
     except Exception as error:
         db.rollback()
