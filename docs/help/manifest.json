@@ -89,10 +89,6 @@
   ],
   "pending": [
     {
-      "path": "install.sh",
-      "page": "operators/getting-started/install-and-update"
-    },
-    {
       "path": "src/admins/",
       "page": "operators/getting-started/first-setup"
     },

@@ -185,8 +185,8 @@ Rules of `apply_reply`:
 
 ## Release notes
 
-- Compare `scripts/subscription_fingerprint.py` before and after the upgrade. A server without phase 1 does not have it: copy that one file into its `scripts/` folder for the first run. Links with exactly the same name had no fixed order; they are now ordered by id, so these may change places once.
-- `install.sh --update` stops the service during the database change. If the change fails, do not start the service before it succeeds.
+- Compare `scripts/subscription_fingerprint.py` before and after the upgrade. The image does not contain it. Copy it to the server, then run it with `docker cp subscription_fingerprint.py elora-elora-1:/app/docker/` and `docker exec elora-elora-1 python docker/subscription_fingerprint.py`; after the upgrade, copy it in again. Links with exactly the same name had no fixed order; they are now ordered by id, so these may change places once.
+- `elora update` stops Elora during the database change and returns to the old version if it fails.
 - Inbound Configs are now "Links" inside Inbounds; the old address redirects. Reload panel tabs that were open during the update.
 - API: `/api/inbound-configs/` is replaced by `/api/inbound-links/`. `/api/inbounds/` no longer takes or returns `domain`, `address`, `sni`, `request_host`, `path` and `develop`; `port`, `network` and `security` come from x-ui.
 - Configs without an inbound are not copied. The migration logs their number; the old rows stay in the old table.

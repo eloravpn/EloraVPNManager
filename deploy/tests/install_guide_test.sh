@@ -5,7 +5,7 @@
 set -euo pipefail
 
 image=${1:?usage: install_guide_test.sh <image>}
-public=ghcr.io/eloravpn/eloravpnmanager:latest
+public=ghcr.io/naderjafari/eloravpnmanager:latest
 guide=$(cd "$(dirname "$0")/../.." && pwd)/docs/deployment/install.md
 work=$(mktemp -d)
 box="elora-guide-$$"
