@@ -16,6 +16,7 @@ from src.config_setting.models import ConfigSetting
 from src.config_setting.router import list_configs
 from src.config_setting.service import delete_setting, set_setting
 from src.jobs import activity_jobs
+from tests.admin_db import ADMIN_TABLES
 from tests.asgi import make_app, request
 from tests.referral_db import make_engine
 
@@ -24,7 +25,7 @@ NOW = datetime(2026, 12, 25, 0, 0)
 
 class SettingsCase(unittest.TestCase):
     def setUp(self):
-        self.engine = make_engine()
+        self.engine = make_engine(extra_tables=ADMIN_TABLES)
         self.make_session = sessionmaker(
             bind=self.engine, autoflush=False, expire_on_commit=False
         )

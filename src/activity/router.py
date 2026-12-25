@@ -4,11 +4,17 @@ from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-
 from src.activity import service
 from src.activity.actions import BOT_ACTIONS, EVENTS
 from src.activity.schemas import ActivityAction, ActivityPage
-from src.activity.settings import ActivitySettings, load_settings, save_settings
+from src.activity.settings import (
+    SETTING_KEYS,
+    ActivitySettings,
+    load_settings,
+    save_settings,
+)
+from src.admins import audit
+from src.admins.router import client_address
 from src.admins.schemas import Admin
 from src.database import get_db
 from src.utils.dates import naive_utc
@@ -83,6 +89,17 @@ def put_activity_settings(
     data: ActivitySettings,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_owner),
+    ip: str = Depends(client_address),
 ):
+    # also in the admins' own activity: the cleanup cannot delete it from there
+    changes = audit.differences(load_settings(db).dict(), data.dict(exclude_unset=True))
+    if changes:
+        audit.record(
+            db,
+            "settings_changed",
+            actor_id=admin.id,
+            details={"keys": [SETTING_KEYS[field] for field in changes]},
+            ip=ip,
+        )
     save_settings(db, data)
     return load_settings(db)
