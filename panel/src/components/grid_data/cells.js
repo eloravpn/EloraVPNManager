@@ -97,15 +97,6 @@ const cells = {
     );
   },
 
-  multiBadge: (row, field) =>
-    JSON.parse(field).map((item) =>
-      row[item.name] ? (
-        <Tooltip key={item.name} title={item.headerName || enumLabel(item.name)}>
-          <Chip label={row[item.name]} color={item.color} />
-        </Tooltip>
-      ) : null
-    ),
-
   progress: (row, field) => {
     const [used, percent, limit] = JSON.parse(field);
     const usedGb = convertByteToInt(row[used]).toFixed(2);

@@ -10,7 +10,6 @@ const Select = ({
   options = [],
   onChange,
   labelName = 'name',
-  labelName2,
   fullWidth = true,
   required,
   ...otherProps
@@ -47,7 +46,6 @@ const Select = ({
               Object?.keys(options)?.map((item, pos) => (
                 <MenuItem key={pos} value={options[item].id ?? ''}>
                   {labelName && options[item][labelName]}
-                  {labelName2 && labelName2(options[item])}
                 </MenuItem>
               ))}
           </SelectMD>
