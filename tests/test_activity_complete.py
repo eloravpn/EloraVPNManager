@@ -19,6 +19,8 @@ NOT_YET = KNOWN - set(
     payment.created payment.paid payment.edited payment.canceled payment.verified payment.unverified payment.reversed
     balance.adjusted balance.bonus balance.reward account.disabled
     service.created service.edited service.deleted payment_account.created payment_account.edited payment_account.deleted
+    topup.submitted topup.approved topup.rejected topup.canceled topup.card_failed
+    topup.waiting
     """.split()
 )
 

@@ -4,9 +4,23 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
+from src.activity.changes import diff, snapshot
+from src.activity.service import record
 from src.commerce.models import PaymentAccount
 from src.topup import service
 from src.topup.audit import BonusAuditLog
+
+
+def record_edit(db: Session, before: dict, account: PaymentAccount) -> None:
+    """`before` is the snapshot taken before the edit. Never commits."""
+    changes = diff("payment_account", before, account)
+    if changes:
+        record(
+            db,
+            "payment_account.edited",
+            summary=f"Bank account {account.id} edited, {account.bank_name or '-'}",
+            details={"payment_account_id": account.id, **changes},
+        )
 
 
 def set_bonus_rule(
@@ -27,6 +41,7 @@ def set_bonus_rule(
     if account is None:
         raise service.NotFound()
 
+    before = snapshot("payment_account", account)
     old = {"threshold": account.bonus_threshold, "percent": account.bonus_percent}
     account.bonus_threshold = threshold
     account.bonus_percent = percent
@@ -40,6 +55,7 @@ def set_bonus_rule(
             new_value={"threshold": threshold, "percent": percent},
         )
     )
+    record_edit(db, before, account)
     db.commit()
     db.refresh(account)
     return account
