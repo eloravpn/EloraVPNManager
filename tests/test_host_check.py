@@ -1120,7 +1120,7 @@ class EndpointTest(unittest.TestCase):
         )
 
     def test_a_saved_host(self):
-        result = router.test_host_connection(1, db=None, admin=None)
+        result = router.test_host_connection(1, db=MagicMock(), admin=None)
         self.assertEqual(result, "result")
         self.check_host.assert_called_once_with(
             HostConnection.from_orm(self.host),
@@ -1131,7 +1131,7 @@ class EndpointTest(unittest.TestCase):
 
     def test_an_inbound_that_is_off_in_elora_is_not_looked_for(self):
         self.get_host.return_value = db_host(link(), inbound_enable=False)
-        router.test_host_connection(1, db=None, admin=None)
+        router.test_host_connection(1, db=MagicMock(), admin=None)
         self.assertEqual(self.check_host.call_args.args[1], {})
 
     def test_an_unknown_host_is_404(self):

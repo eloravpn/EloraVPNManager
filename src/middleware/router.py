@@ -7,7 +7,12 @@ from src.database import get_db
 from src.hosts.check import HostCheck, check_host, customer_addresses
 from src.hosts.schemas import HostCheckRequest, HostConnection, HostResponse
 from src.inbounds import service as inbounds_service
-from src.inbounds.refresh import apply_list, record_contact, refresh_host
+from src.inbounds.refresh import (
+    apply_list,
+    detached_inbounds,
+    record_contact,
+    refresh_host,
+)
 from src.logger import logger
 from src.middleware.x_ui import XUI, XUIAuthenticationError
 
@@ -28,8 +33,9 @@ def test_host_connection(
     if not db_host:
         raise HTTPException(status_code=404, detail="Host not found")
 
-    # loaded first: one that is added meanwhile is not in x-ui's list
-    db_inbounds = list(db_host.inbounds)
+    selected = {i.key: i.remark for i in db_host.inbounds if i.enable}
+    addresses = customer_addresses(db_host)  # loads the links, so before the detaching
+    db_inbounds = detached_inbounds(db, db_host)
 
     def on_list(items):
         apply_list(db, db_inbounds, items)
@@ -37,8 +43,8 @@ def test_host_connection(
 
     return check_host(
         HostConnection.from_orm(db_host),
-        {inbound.key: inbound.remark for inbound in db_host.inbounds if inbound.enable},
-        customer_addresses(db_host),
+        selected,
+        addresses,
         on_list=on_list,
     )
 
@@ -58,7 +64,10 @@ def refresh_host_inbounds(
         raise HTTPException(status_code=404, detail="Host not found")
 
     refresh_host(db, db_host)
-    db.refresh(db_host)
+    db.expire(db_host)
+    db_host = service.get_host(db, host_id=host_id)
+    if not db_host:  # deleted meanwhile
+        raise HTTPException(status_code=404, detail="Host not found")
     return db_host
 
 

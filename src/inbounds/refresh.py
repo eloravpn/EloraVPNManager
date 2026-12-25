@@ -108,10 +108,19 @@ def record_contact(db: Session, host_id: int, error: Optional[str]) -> None:
         )
 
 
+def detached_inbounds(db: Session, db_host: Host) -> List[Inbound]:
+    """Call it before asking x-ui: one that is added meanwhile is not in its list."""
+    db_inbounds = list(db_host.inbounds)
+    for db_inbound in db_inbounds:
+        # a rollback would expire it, and a deleted row cannot be read again
+        db.expunge(db_inbound)
+    db.expire(db_host, ["inbounds"])
+    return db_inbounds
+
+
 def refresh_host(db: Session, db_host: Host) -> Optional[str]:
     """Returns the error text, or None when x-ui answered."""
-    # loaded first: one that is added meanwhile is not in x-ui's list
-    host_id, db_inbounds = db_host.id, list(db_host.inbounds)
+    host_id, db_inbounds = db_host.id, detached_inbounds(db, db_host)
     items, error = None, NO_ANSWER
     try:
         with XUI(host=HostConnection.from_orm(db_host), timeout=STEP_SECONDS) as xui:

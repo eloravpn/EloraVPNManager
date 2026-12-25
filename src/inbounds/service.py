@@ -3,6 +3,7 @@ from typing import List, Tuple, Optional
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy.orm.attributes import flag_modified
 
 from src.hosts.models import Host
 from src.inbounds.links import link_search
@@ -56,9 +57,10 @@ def create_inbound(db: Session, db_host: Host, inbound: InboundCreate):
 def update_inbound(db: Session, db_inbound: Inbound, modify: InboundModify):
     if (db_inbound.host_id, db_inbound.key) != (modify.host_id, modify.key):
         # these describe another x-ui inbound
-        db_inbound.settings = None
-        db_inbound.missing_since = None
-        db_inbound.other_protocol = None
+        for name in ("settings", "missing_since", "other_protocol"):
+            setattr(db_inbound, name, None)
+            # written also when it was empty here: a job may have filled it since
+            flag_modified(db_inbound, name)
 
     db_inbound.host_id = modify.host_id
     db_inbound.remark = modify.remark

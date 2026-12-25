@@ -176,6 +176,20 @@ class RefreshCase(unittest.TestCase):
         with Session(self.engine) as db:
             return db.get(Host, host_id)
 
+    def items_after_a_delete(self, inbound_id):
+        """x-ui's list; the inbound is deleted as soon as the list is used."""
+
+        engine = self.engine
+
+        class Items(list):
+            def __iter__(self):
+                with Session(engine) as other:
+                    other.query(Inbound).filter(Inbound.id == inbound_id).delete()
+                    other.commit()
+                return super().__iter__()
+
+        return Items([reply(1), reply(2), reply(3)])
+
     def run_job(self, job, error=None):
         with (
             patch.object(account_jobs, "GetDB", _Db(self.db)),
@@ -253,6 +267,28 @@ class ApplyReplyTest(RefreshCase):
         )
         self.assertTrue(apply_reply(self.db, inbound, reply(7, protocol="vmess")))
         self.assertEqual(self.saved().protocol, "vmess")
+
+    def test_a_first_read_during_an_edit_does_not_survive_a_change_of_target(self):
+        self.add_host(2)
+        for target in ({"key": 7, "host_id": 1}, {"key": 1, "host_id": 2}):
+            self.db.query(Inbound).delete()
+            self.db.expunge_all()
+            self.add_inbound()
+            admin = self.session()
+            row = admin.get(Inbound, 1000)  # nothing is saved yet
+            job_row = self.db.get(Inbound, 1000)
+            apply_reply(self.db, job_row, reply(protocol="trojan"))
+            apply_reply(self.db, job_row, reply(protocol="vless"))
+            apply_list(self.db, [job_row], [])
+            update_inbound(admin, row, InboundModify(id=1000, remark="in", **target))
+            saved = self.saved()
+            self.assertEqual(
+                (saved.settings, saved.missing_since, saved.other_protocol),
+                (None, None, None),
+            )
+            key = target["key"]
+            self.assertTrue(apply_reply(admin, row, reply(key, protocol="vmess")))
+            self.assertEqual(self.saved().x_ui_state, "ok")
 
     def test_an_inbound_that_is_off_in_x_ui_is_not_paused(self):
         inbound = self.add_inbound()
@@ -647,6 +683,14 @@ class RefreshHostTest(RefreshCase):
         self.refresh()
         self.assertIsNone(self.saved(5000).missing_since)
 
+    def test_a_failed_save_and_a_deleted_inbound_do_not_stop_the_others(self):
+        for key in (1, 2, 3):
+            self.add_inbound(key)
+        self.fail_for = 1000
+        with self.assertLogs("uvicorn.default", "ERROR"):
+            self.assertIsNone(self.refresh(self.items_after_a_delete(2000)))
+        self.assertEqual(self.saved(3000).x_ui_state, "ok")
+
     def test_a_failure_changes_no_inbound(self):
         self.add_inbound(protocol="vless")
         path = SIGN_IN_MESSAGES["path"]
@@ -692,6 +736,21 @@ class RoutesTest(RefreshCase):
             self.refresh(9)
         self.assertEqual(raised.exception.status_code, 404)
 
+    def test_a_host_deleted_during_its_refresh_is_404(self):
+        def answer(timeout):
+            with Session(self.engine) as other:
+                other.query(Host).delete()
+                other.commit()
+            return []
+
+        self.api.list_inbounds.side_effect = answer
+        with self.assertRaises(HTTPException) as raised:
+            self.refresh()
+        self.assertEqual(
+            (raised.exception.status_code, raised.exception.detail),
+            (404, "Host not found"),
+        )
+
     def test_refresh_needs_an_admin(self):
         (route,) = [
             route
@@ -721,6 +780,20 @@ class RoutesTest(RefreshCase):
         self.assertEqual(self.saved(1000).x_ui_state, "ok")
         self.assertEqual(self.saved(2000).x_ui_state, "missing")
         self.assertIsNotNone(self.saved_host().last_contact_at)
+
+    def test_the_check_goes_on_after_a_failed_save_and_a_deleted_inbound(self):
+        for key in (1, 2, 3):
+            self.add_inbound(key, links=[InboundLink(remark="link", port=443)])
+        self.db.expunge_all()  # as in a new request
+        self.fail_for = 1000
+        with self.assertLogs("uvicorn.default", "ERROR"):
+            self.check(
+                lambda: middleware_router.test_host_connection(
+                    1, db=self.db, admin=None
+                ),
+                self.items_after_a_delete(2000),
+            )
+        self.assertEqual(self.saved(3000).x_ui_state, "ok")
 
     def test_the_check_of_an_unsaved_host_writes_nothing(self):
         self.add_inbound()

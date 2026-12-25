@@ -229,7 +229,9 @@ def clean_up_inbounds() -> None:
                         continue
 
                     if not apply_reply(db, inbound, remote_inbound):
-                        logger.warning(f"Inbound {inbound.id} is paused: no cleanup")
+                        logger.warning(
+                            f"Inbound {inbound.id} is paused or edited meanwhile: no cleanup"
+                        )
                         continue
 
                     remote_inbound_clients = xui.api.clients_in(remote_inbound)
@@ -394,7 +396,9 @@ def sync_new_accounts() -> None:
 
                     contacts[host_id] = None
                     if not apply_reply(db, inbound, remote_inbound):
-                        logger.warning(f"Inbound {inbound.id} is paused: nothing added")
+                        logger.warning(
+                            f"Inbound {inbound.id} is paused or edited meanwhile: nothing added"
+                        )
                         continue
 
                     remote_inbound_clients = xui.api.clients_in(remote_inbound)
