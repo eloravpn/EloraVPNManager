@@ -15,6 +15,19 @@
       ]
     },
     {
+      "path": "operators/reference/inbounds",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Inbounds and links",
+        "fa": "اینباندها و لینک‌ها"
+      },
+      "covers": [
+        "src/inbounds/",
+        "panel/src/pages/inbounds/"
+      ]
+    },
+    {
       "path": "customers/top-up",
       "audience": "customers",
       "type": "guide",
@@ -182,14 +195,6 @@
     {
       "path": "panel/src/pages/hosts/",
       "page": "operators/reference/hosts"
-    },
-    {
-      "path": "src/inbounds/",
-      "page": "operators/reference/inbounds"
-    },
-    {
-      "path": "panel/src/pages/inbounds/",
-      "page": "operators/reference/inbounds"
     },
     {
       "path": "src/config.py",
