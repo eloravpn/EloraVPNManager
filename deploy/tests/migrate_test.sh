@@ -262,9 +262,9 @@ switched() { # name
 switched "switch"
 same "data" "$(new_sql "$users")" "$old_users"
 # the new version may add tables, but must keep every row of the old ones
-for name in $(cut -d ' ' -f 1 "$work/old-counts"); do
-  echo "$name $(new_sql "SELECT count(*) FROM \"$name\"")"
-done | LC_ALL=C sort >"$work/new-counts"
+while read -r name _; do
+  echo "$name $(new_sql "SELECT count(*) FROM \"$name\"" </dev/null)"
+done <"$work/old-counts" | LC_ALL=C sort >"$work/new-counts"
 diff "$work/old-counts" "$work/new-counts" || fail "rows were lost"
 echo "ok: rows of every table"
 same "HTTP on the old port" "$(http "http://$domain:$port/api/health")" 200
