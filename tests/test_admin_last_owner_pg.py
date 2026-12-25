@@ -14,6 +14,7 @@ from src.admins import link, service
 from src.admins.models import AdminAccount, AdminAuditLog, AdminLinkCode
 from src.admins.passwords import check_password
 from src.admins.throttle import Throttle
+from src.database import SESSION_OPTIONS
 from tests.admin_db import PASSWORD, make_admin
 
 URL = os.environ.get("TEST_POSTGRES_URL")
@@ -24,7 +25,7 @@ class LastOwnerRaceTest(unittest.TestCase):
     def test_one_owner_is_left(self):
         engine = create_engine(URL)
         self.addCleanup(engine.dispose)
-        new_session = sessionmaker(bind=engine, expire_on_commit=False)
+        new_session = sessionmaker(bind=engine, **SESSION_OPTIONS)
         with new_session() as db:
             self.assertEqual(db.query(AdminAccount).count(), 0, "not a throwaway one")
         for _ in range(10):
@@ -75,7 +76,7 @@ class LinkCodeRaceTest(unittest.TestCase):
     def test_one_code_links_one_account(self):
         engine = create_engine(URL)
         self.addCleanup(engine.dispose)
-        new_session = sessionmaker(bind=engine, expire_on_commit=False)
+        new_session = sessionmaker(bind=engine, **SESSION_OPTIONS)
         with new_session() as db:
             self.assertEqual(db.query(AdminAccount).count(), 0, "not a throwaway one")
         for _ in range(10):
@@ -118,7 +119,7 @@ class ResetRaceTest(unittest.TestCase):
     def setUp(self):
         engine = create_engine(URL)
         self.addCleanup(engine.dispose)
-        self.new_session = sessionmaker(bind=engine)
+        self.new_session = sessionmaker(bind=engine, **SESSION_OPTIONS)
         with self.new_session() as db:
             self.assertEqual(db.query(AdminAccount).count(), 0, "not a throwaway one")
             self.boss_id = make_admin(db, "boss").id
@@ -185,7 +186,35 @@ class ResetRaceTest(unittest.TestCase):
                 thread.join(30)
             self.assertEqual(errors, [])
 
-    def test_a_link_code_being_used(self):
+    def test_a_link_code_used_while_the_admin_is_disabled(self):
+        with self.new_session() as db:
+            code = link.create_code(db, self.nima_id)
+        results = []
+
+        def redeem():
+            with self.new_session() as db:
+                try:
+                    results.append(link.redeem(db, code, 20, None))
+                except Exception as error:
+                    results.append(type(error))
+
+        redeeming = threading.Thread(target=redeem)
+        cancel_codes = service.cancel_codes
+
+        def cancel_during_a_redeem(db, admin_id):
+            cancel_codes(db, admin_id)
+            redeeming.start()
+            redeeming.join(1)  # it waits for the disabling
+
+        with patch.object(service, "cancel_codes", cancel_during_a_redeem):
+            with self.new_session() as db:
+                service.change_admin(
+                    db, self.nima_id, {"enable": False}, actor_id=self.boss_id, ip="1"
+                )
+        redeeming.join(30)
+        self.assertEqual(results, [link.BadCode])
+
+    def test_a_link_code_used_during_a_reset(self):
         for _ in range(20):
             with self.new_session() as db:
                 code = link.create_code(db, self.nima_id)

@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from src import config
 from src.admins.models import AdminAccount, AdminAuditLog, AdminLinkCode
-from src.admins.passwords import check_password
+from src.admins.passwords import check_password, hash_password
 from src.admins.reset_owner import reset_owner
 from tests.admin_db import make_admin, make_session
 
@@ -77,6 +77,21 @@ class ResetOwnerTest(unittest.TestCase):
             ("owner_recovered", None, row.id),
         )
         self.assertNotIn(password, str(log.details))
+
+    def test_a_change_during_the_recovery_does_not_win(self):
+        row = make_admin(self.db, "boss")
+
+        def hash_during_another_change(password):
+            self.db.query(AdminAccount).filter_by(id=row.id).update(
+                {"enable": False, "role": "admin", "telegram_id": 5},
+                synchronize_session=False,
+            )
+            return hash_password(password)
+
+        name = "src.admins.reset_owner.hash_password"
+        with patch(name, hash_during_another_change):
+            self.reset("boss")
+        self.assertEqual((row.role, row.enable, row.telegram_id), ("owner", True, None))
 
     def test_an_unknown_name_creates_an_owner(self):
         make_admin(self.db, "sara", role="admin")

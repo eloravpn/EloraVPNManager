@@ -11,7 +11,7 @@ from sqlalchemy.pool import StaticPool
 
 from src.admins.models import AdminAccount, AdminAuditLog, AdminLinkCode
 from src.admins.passwords import hash_password, pwd_context
-from src.database import Base
+from src.database import SESSION_OPTIONS, Base
 
 PASSWORD = "correct horse 1"
 ADMIN_TABLES = [
@@ -32,7 +32,7 @@ def make_session(*extra_tables) -> Session:
         connect_args={"check_same_thread": False},
     )
     Base.metadata.create_all(engine, tables=[*ADMIN_TABLES, *extra_tables])
-    return sessionmaker(bind=engine)()
+    return sessionmaker(bind=engine, **SESSION_OPTIONS)()
 
 
 def make_admin(

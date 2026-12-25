@@ -26,7 +26,8 @@ class PasswordsTest(unittest.TestCase):
         self.assertFalse(check_password("x" * 73, hashed))
 
     def test_rules(self):
-        self.assertIsNone(password_problem("رمزعبورمن", "sara"))  # 9 letters, 18 bytes
+        self.assertIsNotNone(password_problem("رمزعبورمن", "sara"))  # 9, in 18 bytes
+        self.assertIsNone(password_problem("رمز عبور تازه من", "sara"))
         self.assertIsNone(password_problem("correct horse 1", "sara"))
         for bad in (
             "short",

@@ -8,7 +8,8 @@ import Http from 'components/httpService/Http';
 import { changePassword } from 'services/adminService';
 import { passwordError } from 'utils/passwordError';
 
-const bytes = (text) => new Blob([text || '']).size;
+// as the server counts: an emoji is one character
+const characters = (text) => [...(text || '')].length;
 
 // The server checks the rest: common passwords and the username.
 const validationSchema = yup.object({
@@ -16,7 +17,7 @@ const validationSchema = yup.object({
   new_password: yup
     .string()
     .required('Enter a new password')
-    .test('length', 'Use at least 12 characters', (value) => bytes(value) >= 12),
+    .test('length', 'Use at least 12 characters', (value) => characters(value) >= 12),
   repeated: yup
     .string()
     .required('Repeat the new password')

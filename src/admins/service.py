@@ -309,7 +309,7 @@ def change_admin(
     get_admin(db, admin_id)
     if fields.get("role") == AdminRole.admin.value or fields.get("enable") is False:
         _keep_an_owner(db, admin_id)
-    row = get_admin(db, admin_id)
+    row = locked_admin(db, admin_id)
     role = fields.pop("role", row.role)
     enable = fields.pop("enable", row.enable)
     if admin_id == actor_id and (role, enable) != (row.role, row.enable):

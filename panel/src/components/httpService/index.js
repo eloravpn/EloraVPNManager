@@ -26,7 +26,8 @@ const HttpService = () => {
     (error) => {
       // Network failures have no `response`; reading `.status` off it used to throw a TypeError
       // here, so the network toast below never showed.
-      if (error?.response?.status === 401) {
+      // At sign-in a 401 is a wrong password: a reload would erase the message.
+      if (error?.response?.status === 401 && error.config?.url !== '/admin/token') {
         localStorage.clear();
         window.location.reload();
       }

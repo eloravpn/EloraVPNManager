@@ -3,7 +3,7 @@ from typing import Optional
 
 from passlib.context import CryptContext
 
-MIN_BYTES = 12
+MIN_LENGTH = 12
 MAX_BYTES = 72  # bcrypt ignores the rest
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -69,8 +69,8 @@ def password_problem(password: str, username: str) -> Optional[str]:
     size = _size(password)
     if size is None:
         return "The password contains a character that cannot be used"
-    if size < MIN_BYTES:
-        return f"Use at least {MIN_BYTES} characters"
+    if len(password) < MIN_LENGTH:
+        return f"Use at least {MIN_LENGTH} characters"
     if size > MAX_BYTES:
         return (
             f"The password is too long: at most {MAX_BYTES} English characters, "

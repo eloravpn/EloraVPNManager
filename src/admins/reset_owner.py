@@ -22,6 +22,7 @@ def reset_owner(db: Session, username: str) -> str:
     Creates the admin if there is none of that name. ValueError for a bad new name.
     """
     password = temporary_password()
+    hashed_password = hash_password(password)
     row = service.find_by_username(db, username)
     created = row is None
     if created:
@@ -31,6 +32,8 @@ def reset_owner(db: Session, username: str) -> str:
         row = AdminAccount(username=checked_username(username), telegram_id=telegram_id)
         db.add(row)
     else:
+        # as saved now: a change at this moment must not undo the recovery
+        row = service.locked_admin(db, row.id)
         # whoever took over the account may have linked their own Telegram
         row.telegram_id = None
         row.telegram_username = None
@@ -38,7 +41,7 @@ def reset_owner(db: Session, username: str) -> str:
         service.cancel_codes(db, row.id)
     row.role = AdminRole.owner.value
     row.enable = True
-    row.hashed_password = hash_password(password)
+    row.hashed_password = hashed_password
     row.must_change_password = True
     db.flush()
     audit.record(db, "owner_recovered", target_id=row.id, details={"created": created})

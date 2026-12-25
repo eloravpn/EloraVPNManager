@@ -186,6 +186,14 @@ test('an unused link disappears when it expires, and the checks stop', async () 
   expect(get).toHaveBeenCalledTimes(calls);
 });
 
+test('Persian letters count as one character each, as the text says', async () => {
+  await show('Security');
+  await userEvent.type(screen.getByLabelText('New password'), 'رمزعبورمن');
+  await click('Change password');
+  expect(await screen.findByText('Use at least 12 characters')).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+
 test('a password with Persian digits is sent as at sign-in', async () => {
   post.mockResolvedValue({ data: { access_token: 'new' } });
   await show('Security');

@@ -130,11 +130,10 @@ Rows are never changed or deleted by the app.
 
 - to an address from which that admin signed in during the last 30 days (from the activity log)
 - while the admin has a temporary password (`must_change_password`), which is random and cannot be guessed. This is what makes recovery work during an attack.
-- to someone already signed in who is asked for their password again
 
-The first limit always applies. The answer is 429 with `Retry-After`, and it is the same for usernames that do not exist. A correct sign-in clears the counter for that username and address. Counters live in memory with a size limit: the app runs as one process (`workers=1`), and a restart clearing them is acceptable. Asking for the current password again uses the first limit only.
+The first limit always applies. The answer is 429 with `Retry-After`, and it is the same for usernames that do not exist. A correct sign-in clears the counter for that username and address. Counters live in memory with a size limit: the app runs as one process (`workers=1`), and a restart clearing them is acceptable. Asking for the current password again uses both limits, counted apart from the sign-in page: a stolen session must not be able to guess the password from many addresses, and a stranger cannot use this limit up.
 
-**Passwords.** 12 to 72 bytes (bcrypt ignores the rest, so longer ones are refused with a clear message), not equal to the username, and not in a short built-in list of common passwords. No forced mixture of character types and no expiry.
+**Passwords.** At least 12 characters and at most 72 bytes (bcrypt ignores the rest, so longer ones are refused with a clear message), not equal to the username, and not in a short built-in list of common passwords. No forced mixture of character types and no expiry.
 
 **Ask for the current password again** for: changing one's own password, creating a Telegram link code (one's own or another admin's), creating an admin, resetting someone's password, changing a role.
 
