@@ -1,12 +1,17 @@
 import { createRef } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axios from 'axios';
+import toast from 'react-hot-toast';
 import HttpService from 'components/httpService';
 import AddEdit from './add_edit/AddEdit';
 import HostCheckDialog from './check';
 import Hosts from '.';
 
 jest.mock('components/httpService', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('axios', () => ({ __esModule: true, default: { create: jest.fn() } }));
+// the real one reads settings that the page loads
+jest.mock('../../config', () => ({ __esModule: true, default: { appPrefix: 'test' } }));
 jest.mock('components/httpService/Http', () => ({
   __esModule: true,
   default: { success: jest.fn(), error: jest.fn() }
@@ -55,7 +60,7 @@ const openForm = (initial) => {
     <AddEdit refrence={refrence} initial={initial} createRow={jest.fn()} editRow={jest.fn()} />
   );
   const field = (name) => container.querySelector(`input[name="${name}"]`);
-  return { post, put, field };
+  return { post, put, field, refrence };
 };
 
 const click = (name) => userEvent.click(screen.getByRole('button', { name }));
@@ -85,6 +90,28 @@ test('a new host needs a password', async () => {
 
   expect(await screen.findByText('password is a required field')).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
+});
+
+test('a host without a saved password says so and can still be renamed', async () => {
+  const { put, field } = openForm({ ...row, has_password: false });
+  expect(screen.getByText('No password saved')).toBeInTheDocument();
+  await userEvent.clear(field('name'));
+  await userEvent.type(field('name'), 'New');
+  await save();
+
+  await waitFor(() => expect(put).toHaveBeenCalled());
+});
+
+test.each(['0', '65536', '20.5', 'abc'])('port %s is refused', async (port) => {
+  const { put, field } = openForm(row);
+  await userEvent.clear(field('port'));
+  await userEvent.type(field('port'), port);
+  await save();
+
+  expect(
+    await screen.findByText('Port must be a whole number between 1 and 65535')
+  ).toBeInTheDocument();
+  expect(put).not.toHaveBeenCalled();
 });
 
 const answer = (message) => ({
@@ -152,6 +179,26 @@ test('Test connection in the form sends the unsaved values and saves nothing', a
   expect(put).not.toHaveBeenCalled();
 });
 
+test('the form stays open while and after a check', async () => {
+  const { post, put, field, refrence } = openForm(row);
+  let finish;
+  post.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  await userEvent.clear(field('name'));
+  await userEvent.type(field('name'), 'Typed');
+  await click('Test connection');
+
+  expect(await screen.findByRole('progressbar', { name: 'Checking' })).toBeInTheDocument();
+  expect(field('name')).toHaveValue('Typed');
+  await act(async () => finish(answer(REFUSED)));
+  expect(await screen.findByText(REFUSED)).toBeInTheDocument();
+  await click('close');
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  expect(field('name')).toHaveValue('Typed');
+  expect(refrence.current.changeStatus).not.toHaveBeenCalled();
+  expect(put).not.toHaveBeenCalled();
+});
+
 test('Test connection marks the missing fields and does not send', async () => {
   const { post, field } = openForm('');
   await userEvent.type(field('domain'), 'new.example.com');
@@ -173,6 +220,37 @@ test.each([
   await openList(jest.fn().mockRejectedValue({ response: { status: 400, data: { detail } } }));
 
   expect(await screen.findByText(shown)).toBeInTheDocument();
+});
+
+test.each([[{}], [{ steps: 'x' }], [null]])(
+  'an answer without steps is a failed check (%#)',
+  async (data) => {
+    await openList(jest.fn().mockResolvedValue({ data }));
+
+    expect(await screen.findByText('The check could not run. Try again.')).toBeInTheDocument();
+  }
+);
+
+test('only a quiet request hides the network error message', async () => {
+  const use = jest.fn();
+  axios.create.mockReturnValue({ interceptors: { response: { use } } });
+  jest.requireActual('components/httpService').default();
+  const failed = use.mock.calls[0][1];
+  const showError = jest.spyOn(toast, 'error').mockReturnValue('');
+
+  const quiet = { code: 'ERR_NETWORK', config: { quiet: true } };
+  await expect(failed(quiet)).rejects.toBe(quiet);
+  expect(showError).not.toHaveBeenCalled();
+
+  const normal = { code: 'ERR_NETWORK', config: {} };
+  await expect(failed(normal)).rejects.toBe(normal);
+  expect(showError).toHaveBeenCalledTimes(1);
+
+  // and the check asks for it
+  const post = jest.fn().mockResolvedValue(answer(REFUSED));
+  await openList(post);
+  expect(await screen.findByText(REFUSED)).toBeInTheDocument();
+  expect(post.mock.calls[0][2]).toEqual({ quiet: true });
 });
 
 test('Test again repeats the request', async () => {

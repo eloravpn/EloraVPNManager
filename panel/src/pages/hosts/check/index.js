@@ -51,7 +51,9 @@ const HostCheckDialog = forwardRef((props, ref) => {
     HttpService()
       // the dialog shows the error itself, so no toast
       .post(url, body, { quiet: true })
-      .then((res) => show({ steps: res.data.steps }))
+      .then(({ data }) =>
+        show(Array.isArray(data?.steps) ? { steps: data.steps } : { error: FAILED })
+      )
       .catch((err) => {
         const detail = err?.response?.data?.detail;
         // a validation error has a list here
@@ -82,7 +84,7 @@ const HostCheckDialog = forwardRef((props, ref) => {
         {loading ? (
           <>
             <Typography mb={2}>Checking {hostName}...</Typography>
-            <LinearProgress />
+            <LinearProgress aria-label="Checking" />
           </>
         ) : (
           <>

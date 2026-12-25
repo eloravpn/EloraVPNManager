@@ -12,9 +12,17 @@ import Button from 'components/button';
 import useHostZones from '../../../hooks/useHostZones';
 import HostCheckDialog from '../check';
 
+const PORT_RANGE = 'Port must be a whole number between 1 and 65535';
+
 const validationSchema = yup.object({
   name: yup.string().required(),
-  port: yup.number().required(),
+  port: yup
+    .number()
+    .typeError(PORT_RANGE)
+    .integer(PORT_RANGE)
+    .min(1, PORT_RANGE)
+    .max(65535, PORT_RANGE)
+    .required('Port is required'),
   host_zone_id: yup.number().required(),
   type: yup.string().required(),
   enable: yup.boolean().required(),
@@ -59,6 +67,11 @@ const editForm = (host) => ({
   ...Object.fromEntries([...Object.keys(initialForm), 'id'].map((key) => [key, host[key]])),
   password: ''
 });
+
+const passwordHelp = (host) => {
+  if (!host?.id) return null;
+  return host.has_password ? 'Leave empty to keep the saved password' : 'No password saved';
+};
 
 const AddEdit = (props) => {
   const { refrence, initial, createRow, editRow } = props;
@@ -152,7 +165,7 @@ const AddEdit = (props) => {
                 name="password"
                 label="Password"
                 type="password"
-                helperText={initial?.has_password ? 'Leave empty to keep the saved password' : null}
+                helperText={passwordHelp(initial)}
               />
             </Grid>
             <Grid item xs={12} md={4}>
