@@ -13,22 +13,6 @@ from unittest.mock import patch
 from src.activity.actions import BOT_ACTIONS, EVENTS
 
 KNOWN = set(EVENTS) | set(BOT_ACTIONS)
-NOT_YET = (
-    KNOWN
-    - set(
-        """settings.edited log.cleaned
-    order.created order.edited order.paid order.completed order.canceled order.refunded order.refused
-    payment.created payment.paid payment.edited payment.canceled payment.verified payment.unverified payment.reversed
-    balance.adjusted balance.bonus balance.reward account.disabled
-    service.created service.edited service.deleted payment_account.created payment_account.edited payment_account.deleted
-    topup.submitted topup.approved topup.rejected topup.canceled topup.card_failed
-    topup.waiting
-    account.created account.deleted account.extended account.enabled account.expired
-    order.waiting_capacity order.failed ledger.mismatch
-    """.split()
-    )
-    & (set(BOT_ACTIONS) | {"bot.check_failed"})
-)
 
 # ROUTES and JOBS: a tuple of actions, or a string with the reason for none.
 ROUTES = {
@@ -215,7 +199,7 @@ class CompletenessTest(unittest.TestCase):
                 for node in ast.walk(ast.parse(source.read())):
                     if isinstance(node, ast.Constant) and isinstance(node.value, str):
                         used.add(node.value)
-        self.assertEqual(KNOWN - used, NOT_YET)
+        self.assertEqual(KNOWN - used, set())
 
 
 if __name__ == "__main__":

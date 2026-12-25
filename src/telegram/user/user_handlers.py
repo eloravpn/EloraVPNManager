@@ -13,6 +13,8 @@ from telebot.custom_filters import IsReplyFilter
 from telebot.types import ForceReply
 
 from src import config
+from src.activity.bot import failed, refused
+from src.activity.service import record_now
 from src.campaign.invite import bot_user_name
 from src.database import GetDB
 from src.logger import logger
@@ -87,6 +89,7 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
                 )
                 if result.status not in ["administrator", "creator", "member"]:
                     setattr(message, GATE_REPLIED, True)
+                    refused("not in channel")
                     bot.send_message(
                         chat_id=message.from_user.id,
                         text=messages.PLEASE_SUBSCRIBE_MESSAGE.format(
@@ -113,6 +116,7 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
             captions.OLD_SUPPORT,
         ):
             return True
+        refused("banned")
         if not getattr(message, GATE_REPLIED, False):
             setattr(message, GATE_REPLIED, True)
             if isinstance(message, types.CallbackQuery):
@@ -126,6 +130,7 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
     def report_failure(message, error) -> None:
         """The check itself broke: access stays denied, but never in silence."""
         global _last_channel_alert
+        failed(error)
         setattr(message, GATE_REPLIED, True)
         try:
             bot.send_message(message.from_user.id, messages.TRY_AGAIN_LATER)
@@ -147,6 +152,13 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
             )
         except Exception as alert_error:
             logger.error(utils.safe_error_text(alert_error))
+        record_now(
+            "bot.check_failed",
+            telegram_id=message.from_user.id,
+            result="failed",
+            summary="The check at the entrance of the bot failed",
+            details={"reason": type(error).__name__},
+        )
 
     @staticmethod
     def save_code_from(update) -> None:
@@ -465,6 +477,7 @@ def get_test_service(message):
         bot.reply_to(message, messages.banned_note(), parse_mode="html")
         return
     except Exception as error:
+        failed(error)
         logger.error(error)
         bot.reply_to(message, messages.GET_TEST_SERVICE_FAILED)
         utils.send_message_to_admin(
@@ -860,6 +873,7 @@ def buy_service_step_2(call: types.CallbackQuery):
             parse_mode="html",
         )
     except Exception as error:
+        failed(error)
         # may come after the debit: the button stays used, and the customer is told to check
         # format_tb has the code lines only, not the error text
         logger.error(
@@ -965,6 +979,7 @@ def account_qrcode(call: types.CallbackQuery):
     try:
         _send_qr(call.from_user.id, account)
     except Exception as error:
+        failed(error)
         # class name only: the text of an error can hold the link
         logger.error(f"QR failed: {type(error).__name__}")
         try:
@@ -1010,6 +1025,7 @@ def replace_link_confirm(call: types.CallbackQuery):
             return _reserve_alert(call, messages.REPLACE_LINK_GONE)
         account = utils.get_own_account(call.from_user, account.id)
     except Exception as error:
+        failed(error)
         logger.error(f"Replace link failed: {type(error).__name__}")
         return _reserve_alert(call, messages.REPLACE_LINK_FAILED)
 
@@ -1137,9 +1153,11 @@ def account_detail(call: types.CallbackQuery):
         if "message is not modified" in str(error):
             toast = messages.REFRESH_NOT_CHANGED
         else:
+            failed(error)
             logger.warning(utils.safe_error_text(error))
             toast = messages.REFRESH_FAILED
     except Exception as error:
+        failed(error)
         logger.error(utils.safe_error_text(error))
         toast = messages.REFRESH_FAILED
     finally:
@@ -1195,6 +1213,7 @@ def cancel_reserve_confirm(call: types.CallbackQuery):
     except ReserveNotFoundError:
         return _reserve_alert(call, messages.CANCEL_RESERVE_GONE)
     except Exception as error:
+        failed(error)
         logger.error(f"Cancel reserve failed: {utils.safe_error_text(error)}")
         return _reserve_alert(call, messages.CANCEL_RESERVE_FAILED)
 

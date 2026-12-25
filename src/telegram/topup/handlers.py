@@ -8,6 +8,7 @@ from telebot import types
 
 from src import config
 from src.activity.actor import acting
+from src.activity.bot import failed
 from src.activity.service import record_now
 from src.logger import logger
 from src.database import GetDB
@@ -367,7 +368,8 @@ def topup_receipt(message):
         return messenger.send_text(message.chat.id, messages.RECEIPT_TOO_LARGE)
     try:
         data = messenger.download_receipt(ref)
-    except Exception:
+    except Exception as error:
+        failed(error)
         logger.exception("could not download the receipt of chat %s", message.chat.id)
         return messenger.send_text(
             message.chat.id, messages.RECEIPT_DOWNLOAD_FAILED

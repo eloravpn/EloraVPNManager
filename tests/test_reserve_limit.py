@@ -7,6 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
+import tests.topup_db  # noqa: F401  the log stays away from the .env database
 from src.activity.models import ActivityLog
 import src.commerce.models as commerce_models
 import src.commerce.service as service

@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from sqlalchemy import text, update
 
+import tests.topup_db  # noqa: F401  the log stays away from the .env database
 import src.activity.service as activity
 from src.accounts.models import Account
 from src.activity.models import ActivityLog

@@ -12,7 +12,10 @@ import src.commerce.models as commerce_models
 import src.topup.audit as audit_models
 import src.topup.flow as flow_models
 import src.users.models as user_models
-from src.database import Base
+from src.database import Base, SessionLocal
+
+# What a test forgets to replace must not reach the database named in .env.
+SessionLocal.configure(bind=create_engine("sqlite://"))
 
 TOPUP_TABLES = [
     user_models.User.__table__,

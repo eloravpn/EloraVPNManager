@@ -18,6 +18,7 @@ import src.commerce.service as commerce_service
 import src.users.service as user_service
 from src.referral.service import invited_count, register_referral
 from src import config
+from src.activity.bot import failed, refused
 from src.activity.service import record_now
 from src.discount import service as discount_service
 from src.discount.exc import DiscountRefused
@@ -324,6 +325,7 @@ def place_paid_order(
         return _place_paid_order(chat_id, account_id, service_id, shown)
     except EloraApplicationError as error:
         reason = type(error).__name__
+        refused(reason)
         record_now(
             "order.refused",
             telegram_id=chat_id,
@@ -332,6 +334,9 @@ def place_paid_order(
             summary=f"Purchase of service {service_id} refused, {reason}",
             details={"reason": reason, "service_id": service_id},
         )
+        raise
+    except Exception as error:
+        failed(error)
         raise
 
 
