@@ -9,6 +9,7 @@ project=${COMPOSE_PROJECT_NAME:-elora} # `name` in compose.yaml
 default_image=ghcr.io/eloravpn/eloravpnmanager:latest
 app_user=10001 # the user in the image
 backups_kept=10
+terminal=2 # where messages go
 undo= # function that runs if the command stops before it is done
 
 usage() {
@@ -29,20 +30,28 @@ elora logs [options of `docker compose logs`]
 USAGE
 }
 
-say() { echo "$*" >&2; }
+say() { echo "$*" >&"$terminal" || true; }
 
 die() {
   say "Error: $*"
   exit 1
 }
 
+# From here the command finishes even when the connection drops. Docker's output goes
+# to a file, because Docker stops when it cannot write.
+detach() {
+  [ "$terminal" = 2 ] || return 0
+  trap '' HUP INT TERM PIPE
+  exec 8>&2 2>"$home/last-run.log"
+  terminal=8
+}
+
 on_exit() {
   local code=$?
   trap - EXIT
   if [ -n "$undo" ]; then
-    # finish even when the terminal is gone
-    trap '' HUP INT TERM PIPE
     set +e
+    detach
     "$undo"
     [ "$code" -ne 0 ] || code=1
   fi
@@ -233,7 +242,7 @@ make_backup() {
   mkdir "$partial/files"
   say "Backing up..."
   if ! compose exec -T postgres pg_dump -U elora -d elora_db --format=custom </dev/null >"$partial/db.dump" ||
-    ! find "$home" -mindepth 1 -maxdepth 1 ! -name backups ! -name .lock ! -name '.restore.*' \
+    ! find "$home" -mindepth 1 -maxdepth 1 ! -name backups ! -name .lock ! -name '.restore.*' ! -name last-run.log \
       -exec cp -a -t "$partial/files" {} +; then
     rm -rf "${partial:?}"
     die "The backup failed."
@@ -264,7 +273,7 @@ undo_restore() {
 }
 
 restore_unfinished() {
-  say "The backup's data is in place, but the restore did not finish. See: elora status, elora logs"
+  say "The backup's data is in place, but the restore did not finish. See: elora status, elora logs, $home/last-run.log"
   if [ -n "$saved" ]; then
     say "To go back to the state before: elora restore $saved --no-backup"
   else
@@ -309,6 +318,7 @@ SQL
     <"$backup/db.dump" >&2
 
   say "Stopping Elora..."
+  detach
   compose stop caddy elora >&2
   saved=
   if [ -z "$skip_backup" ]; then
@@ -316,8 +326,6 @@ SQL
     say "The present state is saved in $saved"
   fi
 
-  # From here it goes on even when the terminal is gone.
-  trap '' HUP INT TERM
   echo 'DROP DATABASE IF EXISTS elora_old' | admin_sql
   admin_sql <<'SQL'
 BEGIN;
