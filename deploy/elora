@@ -100,11 +100,24 @@ up_healthy() {
 
 start() { up_healthy --remove-orphans; }
 
+start_postgres() {
+  compose up -d --wait --wait-timeout "$wait_seconds" postgres >&2 && [ "$(health postgres)" = healthy ]
+}
+
+# The containers of a backup, when those of a newer version do not start.
+use_containers() { # backup
+  local file
+  for file in "$1"/files/compose*.yaml "$1/files/compose.env" "$1/files/Caddyfile"; do
+    cp --remove-destination "$file" "$home/"
+  done
+}
+
 # SQL from stdin, as the database's administrator. :'password' and :'zone' are
 # the values Compose gave the container.
 admin_sql() {
   # not as arguments, which every user of the server can read
-  compose exec -T postgres sh -c 'exec psql -q -v ON_ERROR_STOP=1 -v password="$POSTGRES_PASSWORD" -v zone="$TZ" -U elora -d postgres' >&2
+  { printf '%s\n' '\getenv password POSTGRES_PASSWORD' '\getenv zone TZ' && cat; } |
+    compose exec -T postgres psql -q -v ON_ERROR_STOP=1 -U elora -d postgres >&2
 }
 
 lock() {
@@ -136,9 +149,9 @@ image_version() {
   docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$1"
 }
 
-health() {
+health() { # service
   local container
-  container=$(compose ps -q elora)
+  container=$(compose ps -q "${1:-elora}")
   if [ -n "$container" ]; then
     docker inspect -f '{{.State.Health.Status}}' "$container"
   else
@@ -358,7 +371,7 @@ SQL
 # After switch_database: the files and version of the backup.
 start_backup() {
   use_stage
-  compose up -d --wait postgres >&2
+  start_postgres
   # a backup from another server has another password, and maybe another time zone
   admin_sql <<'SQL'
 ALTER ROLE elora PASSWORD :'password';
@@ -417,7 +430,12 @@ cmd_restore() {
   # What is likely to fail comes first, while Elora still runs.
   image=$(setting ELORA_IMAGE "$backup/files/compose.env")
   docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image" >&2
-  compose up -d --wait postgres >&2
+  if ! start_postgres; then
+    [ -e "$home/update.state" ] || die "The database does not start. See: elora logs postgres"
+    say "The database of the interrupted update does not start. Using the one of the backup..."
+    use_containers "$backup"
+    start_postgres
+  fi
   new_stage
   undo=undo_restore
   say "Reading the backup..."
@@ -455,8 +473,9 @@ is_newer() { # version, than
 
 check_free_space() {
   local size needed folder free
-  size=$(compose exec -T postgres psql -U elora -d elora_db -Atc "SELECT pg_database_size('elora_db')" </dev/null)
+  size=$(compose exec -T postgres psql -U elora -d elora_db -Atc "SELECT pg_catalog.pg_database_size('elora_db'::name)" </dev/null)
   # Bash would run commands hidden in something else than a number
+  [[ $size =~ ^[0-9]+$ ]] || die "The database's size is unknown."
   needed=$((2 * size + 2000000000))
   for folder in "$home" "$(docker info -f '{{.DockerRootDir}}')"; do
     [ -d "$folder" ] || continue
@@ -485,7 +504,9 @@ undo_update() {
   else
     (
       set -e
+      use_containers "$saved"
       compose stop caddy elora >&2
+      start_postgres
       new_stage
       load_backup "$saved"
       switch_database
@@ -570,7 +591,7 @@ cmd_update() {
   is_version "$wanted" || die "'$wanted' is not a release."
   is_newer "$wanted" "$current" || die "$wanted is older than the installed $current."
 
-  compose up -d --wait postgres >&2
+  start_postgres
   check_free_space
   new_stage
   docker run --rm --user 0 -v "$stage:/out" "$image" server-files
@@ -586,7 +607,7 @@ cmd_update() {
   state migrate
   use_stage
   say "Preparing the database..."
-  compose up -d --wait postgres >&2
+  start_postgres
   compose run --rm -T elora migrate </dev/null >&2
 
   state check

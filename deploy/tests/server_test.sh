@@ -3,7 +3,7 @@
 # Usage, as root on a throwaway Linux machine: deploy/tests/server_test.sh <image>
 # Uses ports 80 and 443 and one free port. It has its own folder and Docker project,
 # and removes both at the end. Bots and jobs are on, with no tokens and no data.
-set -uo pipefail
+set -euo pipefail
 
 image=${1:?usage: server_test.sh <image>}
 [ "$(id -u)" -eq 0 ] || { echo "run it as root" >&2; exit 1; }
@@ -37,6 +37,7 @@ trap finish EXIT
 
 fail() {
   echo "FAIL: $*" >&2
+  exit 1
 }
 
 same() { # name, actual, expected
