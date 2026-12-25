@@ -15,6 +15,8 @@ import src.users.service as user_service
 from src import config, messages
 from src.logger import logger
 from src.accounts.models import Account
+from src.activity.changes import diff, snapshot
+from src.activity.service import record
 from src.commerce.exc import (
     DuplicateRequestError,
     HasHistoryError,
@@ -230,6 +232,15 @@ def add_manual_transaction(
         else messages.ADJUSTMENT_DESCRIPTION
     ).format(reason=html.escape(data.reason))
     try:
+        bonus = data.type == TransactionType.bonus
+        record(
+            db,
+            "balance.bonus" if bonus else "balance.adjusted",
+            user_id=db_user.id,
+            amount=data.amount,
+            summary=f"Balance {'bonus' if bonus else 'adjusted'}, {data.amount:+,}",
+            details={"reason": data.reason},
+        )
         return create_transaction(
             db,
             db_user=db_user,
@@ -399,6 +410,17 @@ def get_transaction(db: Session, transaction_id: int):
 
 
 # Service CRUDs
+def _record_service(
+    db: Session, action: str, db_service: Service, changes: Optional[dict] = None
+) -> None:
+    record(
+        db,
+        action,
+        summary=f"Service {db_service.name} {action.split('.')[1]}",
+        details={"service_id": db_service.id, **(changes or {})},
+    )
+
+
 def create_service(db: Session, service: ServiceCreate):
     db_service = Service(
         name=service.name,
@@ -418,6 +440,8 @@ def create_service(db: Session, service: ServiceCreate):
     print(db_service)
 
     db.add(db_service)
+    db.flush()
+    _record_service(db, "service.created", db_service)
     db.commit()
     db.refresh(db_service)
 
@@ -425,6 +449,7 @@ def create_service(db: Session, service: ServiceCreate):
 
 
 def update_service(db: Session, db_service: Service, modify: ServiceCreate):
+    before = snapshot("service", db_service)
     db_service.host_zones = []
 
     for host_zone_id in modify.host_zone_ids:
@@ -440,6 +465,9 @@ def update_service(db: Session, db_service: Service, modify: ServiceCreate):
     db_service.discount = modify.discount
     db_service.enable = modify.enable
 
+    changes = diff("service", before, db_service)
+    if changes:
+        _record_service(db, "service.edited", db_service, changes)
     db.commit()
     db.refresh(db_service)
 
@@ -449,6 +477,7 @@ def update_service(db: Session, db_service: Service, modify: ServiceCreate):
 def remove_service(db: Session, db_service: Service):
     if _has_rows(db, Order, service_id=db_service.id):
         raise HasHistoryError("This service has orders. Disable it instead")
+    _record_service(db, "service.deleted", db_service)
     db.delete(db_service)
     db.commit()
 
@@ -485,6 +514,33 @@ def get_service(db: Session, service_id: int):
 
 
 # Order CRUDs
+
+
+def _record_order(
+    db: Session,
+    action: str,
+    db_order: Order,
+    amount: int = 0,
+    account_id: Optional[int] = None,
+    details: Optional[dict] = None,
+) -> None:
+    if config.TEST_SERVICE_ID and db_order.service_id == config.TEST_SERVICE_ID:
+        plan = "free test"
+    elif db_order.service:
+        plan = db_order.service.name
+    else:
+        plan = f"{db_order.duration or 0} days"
+    money = f", {abs(amount):,}" if amount else ""
+    record(
+        db,
+        action,
+        user_id=db_order.user_id,
+        order_id=db_order.id,
+        account_id=account_id or db_order.account_id,
+        amount=amount or None,
+        summary=f"Order {db_order.id} {action.split('.')[1]}, {plan}{money}",
+        details=details,
+    )
 
 
 def _refuse_banned(db: Session, db_user: User) -> None:
@@ -622,6 +678,7 @@ def update_order(
         _check_account_owner(db, db_order.user_id, modify.account_id)
     _check_unpaid_limit(db, db_order.user_id, modify.status, db_order.id)
 
+    before = snapshot("order", db_order)
     duration, data_limit, ip_limit = plan
     # only as it was read: it may have been paid or canceled meanwhile
     claimed = db.execute(
@@ -642,8 +699,11 @@ def update_order(
     if claimed != 1:
         db.rollback()
         raise OrderStatusConflictError()
-    db.commit()
     db.refresh(db_order)
+    changes = diff("order", before, db_order)
+    if changes:
+        _record_order(db, "order.edited", db_order, details=changes)
+    db.commit()
     return db_order
 
 
@@ -763,6 +823,13 @@ def complete_order(
         if by_hand and db_order.status == OrderStatus.paid:
             raise OrderInDeliveryError()
         raise OrderStatusConflictError()
+    _record_order(
+        db,
+        "order.completed",
+        db_order,
+        account_id=account_id,
+        details={"by_hand": by_hand},
+    )
     db.commit()
     if by_hand:
         logger.info(f"Order {db_order.id} completed by {admin or 'unknown'}")
@@ -869,6 +936,13 @@ def cancel_order(
         title = html.escape(db_order.service.name or "") if db_order.service else ""
         logger.info(
             f"Order {db_order.id} canceled by {admin or 'unknown'}, refund {refund}"
+        )
+        _record_order(
+            db,
+            "order.canceled",
+            db_order,
+            refund,
+            details={"reason": reason} if reason else None,
         )
         if refund > 0:
             create_transaction(
@@ -1012,6 +1086,15 @@ def refund_order(db: Session, db_order: Order, data: OrderRefund, admin: str) ->
                 if started and started > datetime.datetime.utcnow() - DELIVERY_LIMIT:
                     raise OrderInDeliveryError()
             if effect.account.enable:
+                record(
+                    db,
+                    "account.disabled",
+                    user_id=db_order.user_id,
+                    order_id=db_order.id,
+                    account_id=effect.account.id,
+                    summary=f"Account {effect.account.email} disabled, "
+                    f"order {db_order.id} refunded",
+                )
                 effect.account.enable = False
                 # the sync job sends only recently changed accounts to the servers
                 effect.account.modified_at = datetime.datetime.utcnow()
@@ -1019,6 +1102,13 @@ def refund_order(db: Session, db_order: Order, data: OrderRefund, admin: str) ->
             db.flush()
 
         email = html.escape(effect.account.email) if effect.account else ""
+        _record_order(
+            db,
+            "order.refunded",
+            db_order,
+            data.amount,
+            details={"reason": data.reason},
+        )
         create_transaction(
             db,
             db_user=db_user,
@@ -1205,6 +1295,11 @@ def _process_order(
     admin: Optional[str] = None,
 ):
     sub_total = db_order.total - db_order.total_discount_amount
+    # a free order is paid too
+    if db_order.status == OrderStatus.paid:
+        _record_order(db, "order.paid", db_order, -sub_total)
+    else:
+        _record_order(db, "order.created", db_order)
 
     order_title = ""
     if db_service:
@@ -1381,6 +1476,33 @@ def calculate_payment_order_totals(
     }
 
 
+def _record_payment(
+    db: Session,
+    action: str,
+    db_payment: Payment,
+    amount: int = 0,
+    details: Optional[dict] = None,
+) -> None:
+    record(
+        db,
+        action,
+        user_id=db_payment.user_id,
+        order_id=db_payment.order_id,
+        payment_id=db_payment.id,
+        amount=amount or None,
+        summary=f"Payment {db_payment.id} {action.split('.')[1]}, "
+        f"{abs(amount or db_payment.total or 0):,}",
+        details=details,
+    )
+
+
+def _record_new_payment(db: Session, db_payment: Payment) -> None:
+    if db_payment.status == PaymentStatus.paid:
+        _record_payment(db, "payment.paid", db_payment, db_payment.total)
+    else:
+        _record_payment(db, "payment.created", db_payment)
+
+
 def create_payment(
     db: Session,
     db_user: User,
@@ -1406,6 +1528,7 @@ def create_payment(
     db.flush()
 
     try:
+        _record_new_payment(db, db_payment)
         # commits the payment together with its credit
         process_payment(db=db, db_payment=db_payment, db_user=db_user, admin=admin)
         db.commit()
@@ -1530,6 +1653,12 @@ def _book_payment_and_order(
             minimum=debit - credit if debit and not allow_debt else None,
         ):
             raise NoEnoughBalanceError(total=debit)
+    if db_payment is not None:
+        _record_new_payment(db, db_payment)
+    if db_order.status == OrderStatus.paid:
+        _record_order(db, "order.paid", db_order, -debit)
+    else:
+        _record_order(db, "order.created", db_order)
     db.flush()
 
     def notify():
@@ -1647,6 +1776,7 @@ def update_payment(
             db, db_payment, db_user, modify, db_payment_account, admin
         )
 
+    before = snapshot("payment", db_payment)
     # claim the row as it was read: a stale request must not credit it twice,
     # or move a paid payment back to a status that can be approved again
     claimed = db.execute(
@@ -1668,10 +1798,14 @@ def update_payment(
     confirms = modify.status == PaymentStatus.paid or not db_payment.verify
     db_payment.set_verify(modify.verify, admin if confirms else None)
     db_payment.total = modify.total
+    changes = diff("payment", before, db_payment)
 
     if db_payment.status == PaymentStatus.paid:
         try:
             db.flush()
+            _record_payment(
+                db, "payment.paid", db_payment, db_payment.total, details=changes
+            )
             process_payment(db=db, db_payment=db_payment, db_user=db_user, admin=admin)
         except Exception as error:
             db.rollback()
@@ -1679,6 +1813,10 @@ def update_payment(
             raise PaymentProcessingError
         _refresh_committed(db, db_payment)
     else:
+        if db_payment.status == PaymentStatus.canceled:
+            _record_payment(db, "payment.canceled", db_payment, details=changes)
+        elif changes:
+            _record_payment(db, "payment.edited", db_payment, details=changes)
         db.commit()
         db.refresh(db_payment)
 
@@ -1689,7 +1827,13 @@ def set_payment_verify(
     db: Session, db_payment: Payment, verify: bool, admin: str
 ) -> Payment:
     db.refresh(db_payment, with_for_update=True)  # the first name stays
+    # the name too: a bot top-up has verify on before anybody looked at it
+    before = (db_payment.verify, db_payment.verified_by)
     db_payment.set_verify(verify, admin)
+    if (db_payment.verify, db_payment.verified_by) != before:
+        _record_payment(
+            db, "payment.verified" if verify else "payment.unverified", db_payment
+        )
     db.commit()
     db.refresh(db_payment)
     return db_payment
@@ -1750,6 +1894,9 @@ def reverse_payment(
             )
         if taken:
             _change_balance(db, db_payment.user_id, -taken)
+        _record_payment(
+            db, "payment.reversed", db_payment, -taken, details={"reason": reason}
+        )
         db.commit()
     except Exception:
         db.rollback()
@@ -1879,6 +2026,19 @@ def _get_query_result(limit, offset, query, return_with_count, sort):
         return query.all()
 
 
+def _record_payment_account(
+    db: Session, action: str, db_account: PaymentAccount, changes: Optional[dict] = None
+) -> None:
+    # never the card or its owner
+    record(
+        db,
+        action,
+        summary=f"Bank account {db_account.id} {action.split('.')[1]}, "
+        f"{db_account.bank_name or '-'}",
+        details={"payment_account_id": db_account.id, **(changes or {})},
+    )
+
+
 def create_payment_account(db: Session, account: PaymentAccountCreate, db_user: User):
     db_account = PaymentAccount(
         user_id=db_user.id,
@@ -1899,6 +2059,8 @@ def create_payment_account(db: Session, account: PaymentAccountCreate, db_user: 
     )
 
     db.add(db_account)
+    db.flush()
+    _record_payment_account(db, "payment_account.created", db_account)
     db.commit()
     db.refresh(db_account)
     return db_account
@@ -1907,8 +2069,13 @@ def create_payment_account(db: Session, account: PaymentAccountCreate, db_user: 
 def update_payment_account(
     db: Session, db_account: PaymentAccount, modify: PaymentAccountModify
 ):
+    before = snapshot("payment_account", db_account)
     for key, value in modify.dict(exclude_unset=True).items():
         setattr(db_account, key, value)
+
+    changes = diff("payment_account", before, db_account)
+    if changes:
+        _record_payment_account(db, "payment_account.edited", db_account, changes)
 
     db.commit()
     db.refresh(db_account)
@@ -1960,6 +2127,7 @@ def remove_payment_account(db: Session, db_account: PaymentAccount):
         db, Transaction, payment_account_id=db_account.id
     ):
         raise HasHistoryError("This bank account has payments. Disable it instead")
+    _record_payment_account(db, "payment_account.deleted", db_account)
     db.delete(db_account)
     db.commit()
     return db_account

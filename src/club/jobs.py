@@ -6,6 +6,7 @@ from apscheduler.triggers.cron import CronTrigger
 from telebot.apihelper import ApiTelegramException
 
 from src import scheduler, config, logger
+from src.activity.actor import as_job
 from src.club.campaigns import CampaignRegistryBase, is_channel_member
 from src.club.schemas import ClubProfileCreate
 from src.database import GetDB
@@ -14,6 +15,7 @@ import src.club.service as club_service
 from src.users.models import User
 
 
+@as_job("campaigns")
 def run_campaigns():
 
     create_new_club_profiles()

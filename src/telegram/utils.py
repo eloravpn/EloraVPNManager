@@ -18,6 +18,7 @@ import src.commerce.service as commerce_service
 import src.users.service as user_service
 from src.referral.service import invited_count, register_referral
 from src import config
+from src.activity.service import record_now
 from src.discount import service as discount_service
 from src.discount.exc import DiscountRefused
 from src.exc import EloraApplicationError
@@ -319,6 +320,22 @@ def place_paid_order(
     saved code is tried; a refused code gives way to the full price, and an order
     that would cost more than `shown` is refused (PriceChangedError).
     """
+    try:
+        return _place_paid_order(chat_id, account_id, service_id, shown)
+    except EloraApplicationError as error:
+        reason = type(error).__name__
+        record_now(
+            "order.refused",
+            telegram_id=chat_id,
+            account_id=account_id or None,
+            result="refused",
+            summary=f"Purchase of service {service_id} refused, {reason}",
+            details={"reason": reason, "service_id": service_id},
+        )
+        raise
+
+
+def _place_paid_order(chat_id, account_id, service_id, shown) -> Order:
     if account_id > 0 and is_free_plan(service_id):
         raise FreeServiceRenewalError()  # a forged button must not renew for free
     code_id = channel = None

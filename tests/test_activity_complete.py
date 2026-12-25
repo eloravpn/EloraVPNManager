@@ -13,7 +13,14 @@ from unittest.mock import patch
 from src.activity.actions import BOT_ACTIONS, EVENTS
 
 KNOWN = set(EVENTS) | set(BOT_ACTIONS)
-NOT_YET = KNOWN - {"settings.edited", "log.cleaned"}
+NOT_YET = KNOWN - set(
+    """settings.edited log.cleaned
+    order.created order.edited order.paid order.completed order.canceled order.refunded order.refused
+    payment.created payment.paid payment.edited payment.canceled payment.verified payment.unverified payment.reversed
+    balance.adjusted balance.bonus balance.reward account.disabled
+    service.created service.edited service.deleted payment_account.created payment_account.edited payment_account.deleted
+    """.split()
+)
 
 # ROUTES and JOBS: a tuple of actions, or a string with the reason for none.
 ROUTES = {
