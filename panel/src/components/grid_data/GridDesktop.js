@@ -127,7 +127,7 @@ const CustomGrid = forwardRef(
     const [rowsState, setRowsState] = useState(0);
     const [paginationModel, setPaginationModel] = useState({
       page: 0,
-      pageSize: 10,
+      pageSize: preferences().rows_per_page,
       offset: 0
     });
 
@@ -207,7 +207,7 @@ const CustomGrid = forwardRef(
       loading: isLoading,
       initialState: {
         pagination: {
-          paginationModel: { pageSize: 10, page: 0 }
+          paginationModel: { pageSize: preferences().rows_per_page, page: 0 }
         }
       }
     };
