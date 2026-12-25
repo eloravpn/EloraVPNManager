@@ -40,13 +40,19 @@ class UsersListTest(unittest.TestCase):
         def account(aid, uid, **kw):
             self.db.add(
                 Account(
-                    id=aid, user_id=uid, host_zone_id=1,
-                    uuid=f"00000000-0000-4000-8000-{aid:012d}", email=f"acc{aid}@x", **kw
+                    id=aid,
+                    user_id=uid,
+                    host_zone_id=1,
+                    uuid=f"00000000-0000-4000-8000-{aid:012d}",
+                    email=f"acc{aid}@x",
+                    **kw,
                 )
             )
 
         user(1, balance=50_000, created_at=now - timedelta(days=30))
-        user(2, balance=-10_000, referral_user_id=1, created_at=now - timedelta(days=30))
+        user(
+            2, balance=-10_000, referral_user_id=1, created_at=now - timedelta(days=30)
+        )
         user(3, balance=0, referral_user_id=1, created_at=now - timedelta(days=1))
         user(4, balance=0, enable=False, created_at=now - timedelta(days=30))
 
@@ -57,23 +63,41 @@ class UsersListTest(unittest.TestCase):
         # user 2: disabled account only
         account(4, 2, enable=False, data_limit=0)
 
-        self.db.add_all([
-            commerce_models.Payment(user_id=1, total=200_000, status=PaymentStatus.paid),
-            commerce_models.Payment(user_id=1, total=999, status=PaymentStatus.pending),
-            commerce_models.Order(user_id=1, host_zone_id=1, total=120_000,
-                                  total_discount_amount=20_000, status=OrderStatus.completed),
-            commerce_models.Order(user_id=1, host_zone_id=1, total=500,
-                                  status=OrderStatus.canceled),
-            commerce_models.Transaction(user_id=1, amount=30_000, type=TransactionType.bonus),
-            commerce_models.Transaction(user_id=1, amount=200_000, type=TransactionType.payment),
-        ])
+        self.db.add_all(
+            [
+                commerce_models.Payment(
+                    user_id=1, total=200_000, status=PaymentStatus.paid
+                ),
+                commerce_models.Payment(
+                    user_id=1, total=999, status=PaymentStatus.pending
+                ),
+                commerce_models.Order(
+                    user_id=1,
+                    host_zone_id=1,
+                    total=120_000,
+                    total_discount_amount=20_000,
+                    status=OrderStatus.completed,
+                ),
+                commerce_models.Order(
+                    user_id=1, host_zone_id=1, total=500, status=OrderStatus.canceled
+                ),
+                commerce_models.Transaction(
+                    user_id=1, amount=30_000, type=TransactionType.bonus
+                ),
+                commerce_models.Transaction(
+                    user_id=1, amount=200_000, type=TransactionType.payment
+                ),
+            ]
+        )
         self.db.commit()
 
     def tearDown(self):
         self.db.close()
 
     def ids(self, **kw):
-        users, total = service.get_users(self.db, sort=[service.UserSortingOptions["created"]], **kw)
+        users, total = service.get_users(
+            self.db, sort=[service.UserSortingOptions["created"]], **kw
+        )
         return sorted(u.id for u in users), total
 
     def test_segments(self):
@@ -90,7 +114,9 @@ class UsersListTest(unittest.TestCase):
     def test_segment_counts_match_lists(self):
         counts = service.count_user_segments(self.db)
         for segment in service.UserSegment:
-            self.assertEqual(counts[segment.value], self.ids(segment=segment)[1], segment)
+            self.assertEqual(
+                counts[segment.value], self.ids(segment=segment)[1], segment
+            )
 
     def test_search_does_not_duplicate_multi_account_users(self):
         ids, total = self.ids(q="U1")
@@ -108,15 +134,23 @@ class UsersListTest(unittest.TestCase):
         self.assertEqual(self.ids(enable=0)[0], [4])
 
     def test_sort_by_invited_and_balance(self):
-        users, _ = service.get_users(self.db, sort=[service.UserSortingOptions["-invited"]])
+        users, _ = service.get_users(
+            self.db, sort=[service.UserSortingOptions["-invited"]]
+        )
         self.assertEqual(users[0].id, 1)
-        users, _ = service.get_users(self.db, sort=[service.UserSortingOptions["balance"]])
+        users, _ = service.get_users(
+            self.db, sort=[service.UserSortingOptions["balance"]]
+        )
         self.assertEqual(users[0].id, 2)
-        users, _ = service.get_users(self.db, sort=[service.UserSortingOptions["-spent"]])
+        users, _ = service.get_users(
+            self.db, sort=[service.UserSortingOptions["-spent"]]
+        )
         self.assertEqual(users[0].id, 1)
 
     def test_stats(self):
-        users, _ = service.get_users(self.db, sort=[service.UserSortingOptions["created"]])
+        users, _ = service.get_users(
+            self.db, sort=[service.UserSortingOptions["created"]]
+        )
         service.attach_user_stats(self.db, users)
         u1 = next(u for u in users if u.id == 1)
         self.assertEqual((u1.active_accounts, u1.total_accounts), (1, 3))
@@ -126,10 +160,11 @@ class UsersListTest(unittest.TestCase):
         self.assertEqual(u1.total_spent, 100_000)  # net of discount, canceled excluded
         self.assertEqual(u1.orders_count, 1)
         u3 = next(u for u in users if u.id == 3)
-        self.assertEqual((u3.total_accounts, u3.invited_count, u3.total_spent), (0, 0, 0))
+        self.assertEqual(
+            (u3.total_accounts, u3.invited_count, u3.total_spent), (0, 0, 0)
+        )
         self.assertEqual(u3.referrer_name, "U1")
         self.assertIsNone(u1.referrer_name)
-
 
 
 class UsersRouterTest(UsersListTest):
@@ -156,17 +191,32 @@ class UsersRouterTest(UsersListTest):
         from src.users.schemas import UsersResponse
 
         body = router.get_users(
-            offset=None, limit=10, sort="-invited", enable=-1, is_debt=False, q=None,
-            segment=service.UserSegment.active, banned=-1, balance_min=None, balance_max=None,
+            offset=None,
+            limit=10,
+            sort="-invited",
+            enable=-1,
+            is_debt=False,
+            q=None,
+            segment=service.UserSegment.active,
+            banned=-1,
+            balance_min=None,
+            balance_max=None,
             created_from=datetime(2000, 1, 1, tzinfo=timezone.utc),
             created_to=datetime.now(timezone.utc) + timedelta(days=1),
-            referral_user_id=None, has_referrer=-1, with_stats=True, db=self.db, admin=None,
+            referral_user_id=None,
+            has_referrer=-1,
+            with_stats=True,
+            db=self.db,
+            admin=None,
         )
         data = UsersResponse(**body).dict()
         self.assertEqual(data["total"], 1)
         u = data["users"][0]
         self.assertEqual((u["active_accounts"], u["total_accounts"]), (1, 3))
-        self.assertEqual((u["invited_count"], u["bonus_total"], u["total_spent"]), (2, 30_000, 100_000))
+        self.assertEqual(
+            (u["invited_count"], u["bonus_total"], u["total_spent"]),
+            (2, 30_000, 100_000),
+        )
 
     def test_router_lookup_is_lean_filtered_and_sorted(self):
         import src.users.router as router
@@ -194,8 +244,10 @@ class UsersRouterTest(UsersListTest):
         from src.users.schemas import UserModify, UserResponse
 
         db_user = router.modify_user(
-            user_id=1, user=UserModify(id=1, username="user1", first_name="Renamed"),
-            db=self.db, admin=None,
+            user_id=1,
+            user=UserModify(id=1, username="user1", first_name="Renamed"),
+            db=self.db,
+            admin=None,
         )
         data = UserResponse.from_orm(db_user).dict()
         self.assertEqual(data["invited_count"], 2)

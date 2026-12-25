@@ -30,14 +30,16 @@ def set_bonus_rule(
     old = {"threshold": account.bonus_threshold, "percent": account.bonus_percent}
     account.bonus_threshold = threshold
     account.bonus_percent = percent
-    db.add(BonusAuditLog(
-        admin_id=admin_id,
-        entity="payment_account",
-        entity_id=account_id,
-        action="bonus_update",
-        old_value=old,
-        new_value={"threshold": threshold, "percent": percent},
-    ))
+    db.add(
+        BonusAuditLog(
+            admin_id=admin_id,
+            entity="payment_account",
+            entity_id=account_id,
+            action="bonus_update",
+            old_value=old,
+            new_value={"threshold": threshold, "percent": percent},
+        )
+    )
     db.commit()
     db.refresh(account)
     return account

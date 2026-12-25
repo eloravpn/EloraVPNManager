@@ -2,20 +2,20 @@
 
 The **Settings** page holds the setup of the panel, the bots, the bank accounts and the invites. It has five tabs.
 
-After a change in **Basic**, **Telegram Bot** or **SSL**, press **Save** and then **Restart server**. The change works only after the restart. **Commerce** and **Invite Friends** work at once.
+After a change in **Basic** or **Telegram Bot**, press **Save** and then **Restart server**. The change works only after the restart. **Commerce** and **Invite Friends** work at once.
 
-If you change more than one of these three tabs, reload the page in the browser after each **Save**. Otherwise the next **Save** puts the old values of the other tab back.
+If you change both tabs, reload the page in the browser after each **Save**. Otherwise saving **Telegram Bot** can put the old values of **Basic** back.
 
 ## Basic
 
 | Field | Meaning |
 |---|---|
-| **Uvicorn host** | The address the server listens on. Normally `0.0.0.0` |
-| **Uvicorn port** | The port of the panel. 80 and 443 are not accepted |
 | **Custom Base URL** | Leave it empty. Fill it only when the panel must use another address for its data; it must end with `/api/` |
 | **Subscription Base URL** | The start of every customer link. It must end with `/api/sub` |
 
-If you change the port or the domain, links that customers already have still point to the old address. Keep the old address working, or ask customers to take the link again from the bot.
+The domain and the port of the panel are not set here. You choose them when you install Elora. The page shows "Port and address are managed by Docker." instead.
+
+If you change the domain or the port in **Subscription Base URL**, links that customers already have still point to the old address. Keep the old address working, or ask customers to take the link again from the bot.
 
 ## Commerce
 
@@ -60,23 +60,17 @@ The rewards and the texts of the invites. The page on setting up Invite Friends 
 
 ## SSL
 
-| Field | Meaning |
-|---|---|
-| **SSL Public Cert file path** | The full path of the certificate file on the server |
-| **SSL Private Key file path** | The full path of the key file on the server |
-
-If a file is missing or wrong, the panel starts without `https`. After you renew the certificate, restart the server.
-
-After you turn on `https` and restart, the panel itself opens at `https://` too. Open it there and change **Subscription Base URL** in **Basic** so that it starts with `https://`. Save and restart again. Links with `http://` that customers already have stop working, so ask them to take the new link from the bot.
+There is nothing to fill in here. The tab shows "HTTPS certificates are managed by Docker." Elora gets the certificate during the installation and renews it by itself. The page on installing explains what it needs.
 
 ## Rules and limits
 
-- A value saved here wins over the same value in the `.env` file. If the field here is empty, the value in the file is used.
+- A value saved here wins over the same value in the file `/opt/elora/.env`. If the field here is empty, the value in the file is used.
 - During a restart the panel and the bots stop for a few seconds.
-- Timings, limits and the admin password are not on this page. They are in the `.env` file on the server.
+- Timings, limits and the admin password are not on this page. They are in the file `/opt/elora/.env` on the server. After a change there, run `sudo docker restart elora-elora-1` on the server.
 
 ## Related pages
 
+- [Install and update](../getting-started/install-and-update.md)
 - [First setup](../getting-started/first-setup.md)
 - [Set up Invite Friends](../how-to/set-up-invite-friends.md)
 - [Admin commands and notices](admin-and-payment-bots.md)

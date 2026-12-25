@@ -7,12 +7,13 @@
 
 [tool.black]
 line-length = 88
-target-version = ['py37', 'py38']
+target-version = ['py39']
 include = '\.pyi?$'
 extend-exclude = '''
 /(
   # The following are specific to Black, you probably don't want those.
   tests/data
   | profiling
+  | src/migration/alembic/versions
 )/
 '''

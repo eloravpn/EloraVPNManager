@@ -75,12 +75,15 @@ class FreeServiceTest(unittest.TestCase):
         bot, _, (_, _, handlers) = load_handlers()
         message = SimpleNamespace(from_user=SimpleNamespace(id=5, full_name="Ali"))
         user = SimpleNamespace(id=1, telegram_chat_id=5)
-        with patch.object(config, "TEST_SERVICE_ID", service_id), patch.multiple(
-            utils,
-            add_or_get_user=MagicMock(return_value=user),
-            allow_to_get_new_test_service=MagicMock(return_value=allowed),
-            place_paid_order=MagicMock(side_effect=error),
-            send_message_to_admin=MagicMock(),
+        with (
+            patch.object(config, "TEST_SERVICE_ID", service_id),
+            patch.multiple(
+                utils,
+                add_or_get_user=MagicMock(return_value=user),
+                allow_to_get_new_test_service=MagicMock(return_value=allowed),
+                place_paid_order=MagicMock(side_effect=error),
+                send_message_to_admin=MagicMock(),
+            ),
         ):
             handlers.get_test_service(message)
         bot.reply_to.assert_called_once()
@@ -167,17 +170,20 @@ class NoticeTitleTest(unittest.TestCase):
     def texts_for(self, title):
         account = self.account(title)
         sent = []
-        with patch.multiple(
-            notification_jobs,
-            GetDB=MagicMock(),
-            get_accounts=MagicMock(return_value=[account]),
-            get_notifications=MagicMock(return_value=([], 0)),
-            get_reserved_order=MagicMock(return_value=None),
-            create_notification=MagicMock(
-                side_effect=lambda **kw: sent.append(kw["notification"].message)
+        with (
+            patch.multiple(
+                notification_jobs,
+                GetDB=MagicMock(),
+                get_accounts=MagicMock(return_value=[account]),
+                get_notifications=MagicMock(return_value=([], 0)),
+                get_reserved_order=MagicMock(return_value=None),
+                create_notification=MagicMock(
+                    side_effect=lambda **kw: sent.append(kw["notification"].message)
+                ),
             ),
-        ), patch.object(
-            notification_jobs.auto_service, "covered_accounts", return_value=set()
+            patch.object(
+                notification_jobs.auto_service, "covered_accounts", return_value=set()
+            ),
         ):
             notification_jobs.percent_used_traffic_notification_job(80, 95)
             # a clock before the end date: an ended service gets no reminder now

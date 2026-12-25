@@ -1,6 +1,6 @@
 # Automatic jobs
 
-Work that Elora does by itself, and how often. The times are the defaults. You can change them in the `.env` file on the server, and then restart.
+Work that Elora does by itself, and how often. The times are the defaults. You can change them in the file `/opt/elora/.env` on the server. Then run `sudo docker restart elora-elora-1`.
 
 ## Accounts and orders
 
@@ -44,8 +44,8 @@ An invite reward is counted in points. One point is 1,000 Toman by default (`CLU
 
 ## If a job does not run
 
-1. Read the end of `/var/log/elora-vpn/elora-vpn.log`. A job that is turned off writes a line with the word "disabled" when the panel starts. Only the job that sends waiting messages writes no such line, so check `ENABLE_NOTIFICATION_SEND_PENDING_JOBS` yourself.
-2. Check the setting in the `.env` file, and restart.
+1. Read the messages of Elora with `sudo elora logs elora` on the server. A job that is turned off writes a line with the word "disabled" when the panel starts. Only the job that sends waiting messages writes no such line, so check `ENABLE_NOTIFICATION_SEND_PENDING_JOBS` yourself.
+2. Check the setting in `/opt/elora/.env`, and restart with the command at the top of this page.
 3. If orders stay **Paid**, check first that their zones have room.
 
 ## Related pages

@@ -528,9 +528,10 @@ class TestClubCampaignWiring(unittest.TestCase):
             ),
         )
         register_referral(self.db, inviter_id=1, friend_id=2)
-        with mock.patch("src.config.TELEGRAM_CHANNEL", "elora"), mock.patch(
-            "src.club.campaigns.bot"
-        ) as bot:
+        with (
+            mock.patch("src.config.TELEGRAM_CHANNEL", "elora"),
+            mock.patch("src.club.campaigns.bot") as bot,
+        ):
             bot.get_chat_member.return_value.status = member_status
             ReferralCampaign().run_campaign(self.db)
         bot.get_chat_member.assert_called_once_with(chat_id="@elora", user_id=222)

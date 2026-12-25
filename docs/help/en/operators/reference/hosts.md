@@ -7,7 +7,7 @@ A host is one server that runs the 3x-ui panel. Elora signs in to that panel to 
 | Field | Meaning |
 |---|---|
 | **Name** | The name shown in the panel |
-| **Domain** | The domain of the 3x-ui panel, without `https://`. It must be unique |
+| **Domain** | The domain of the 3x-ui panel, without `https://`. It must be unique. Never write `localhost`, even if 3x-ui runs on the same server as Elora |
 | **Port** | The port of the 3x-ui panel |
 | **Type** | The kind of panel. There is one choice: `X-UI-MHSANAEI` |
 | **Username**, **Password** | The sign-in of the 3x-ui panel. To use an API token, write `api_token` as the username and the token as the password |

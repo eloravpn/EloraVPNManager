@@ -20,13 +20,19 @@ class TestBonusConfig(unittest.TestCase):
         self.db.commit()
 
     def test_set_rule_saves_values(self):
-        set_bonus_rule(self.db, account_id=5, threshold=500_000, percent=15, admin_id=999)
+        set_bonus_rule(
+            self.db, account_id=5, threshold=500_000, percent=15, admin_id=999
+        )
         acc = self.db.get(PaymentAccount, 5)
         self.assertEqual((acc.bonus_threshold, acc.bonus_percent), (500_000, 15))
 
     def test_clear_rule_with_none(self):
-        set_bonus_rule(self.db, account_id=5, threshold=500_000, percent=15, admin_id=999)
-        set_bonus_rule(self.db, account_id=5, threshold=None, percent=None, admin_id=999)
+        set_bonus_rule(
+            self.db, account_id=5, threshold=500_000, percent=15, admin_id=999
+        )
+        set_bonus_rule(
+            self.db, account_id=5, threshold=None, percent=None, admin_id=999
+        )
         acc = self.db.get(PaymentAccount, 5)
         self.assertIsNone(acc.bonus_threshold)
         self.assertIsNone(acc.bonus_percent)
@@ -34,11 +40,21 @@ class TestBonusConfig(unittest.TestCase):
     def test_out_of_range_values_are_rejected(self):
         for threshold, percent in [(-1, 15), (500_000, 101), (500_000, -1)]:
             with self.assertRaises(service.InvalidBonusRule):
-                set_bonus_rule(self.db, account_id=5, threshold=threshold, percent=percent, admin_id=999)
+                set_bonus_rule(
+                    self.db,
+                    account_id=5,
+                    threshold=threshold,
+                    percent=percent,
+                    admin_id=999,
+                )
 
     def test_change_writes_audit_row_with_old_and_new_values(self):
-        set_bonus_rule(self.db, account_id=5, threshold=500_000, percent=15, admin_id=999)
-        set_bonus_rule(self.db, account_id=5, threshold=600_000, percent=10, admin_id=998)
+        set_bonus_rule(
+            self.db, account_id=5, threshold=500_000, percent=15, admin_id=999
+        )
+        set_bonus_rule(
+            self.db, account_id=5, threshold=600_000, percent=10, admin_id=998
+        )
         rows = self.db.query(BonusAuditLog).order_by(BonusAuditLog.id).all()
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[1].admin_id, 998)
@@ -47,12 +63,18 @@ class TestBonusConfig(unittest.TestCase):
 
     def test_failed_validation_writes_no_audit_row(self):
         with self.assertRaises(service.InvalidBonusRule):
-            set_bonus_rule(self.db, account_id=5, threshold=-1, percent=15, admin_id=999)
+            set_bonus_rule(
+                self.db, account_id=5, threshold=-1, percent=15, admin_id=999
+            )
         self.assertEqual(self.db.query(BonusAuditLog).count(), 0)
 
     def test_web_schema_rejects_out_of_range(self):
-        base = dict(card_number="6037991234567890", account_number="1234",
-                    owner_name="A", owner_family="B")
+        base = dict(
+            card_number="6037991234567890",
+            account_number="1234",
+            owner_name="A",
+            owner_family="B",
+        )
         with self.assertRaises(ValidationError):
             PaymentAccountBase(**base, bonus_threshold=-1, bonus_percent=15)
         with self.assertRaises(ValidationError):

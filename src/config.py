@@ -1,5 +1,6 @@
 import logging
 import secrets
+from typing import NamedTuple, Optional
 
 import requests
 from decouple import config
@@ -13,6 +14,11 @@ load_dotenv()
 requests.packages.urllib3.util.connection.HAS_IPV6 = False
 
 DEBUG = config("DEBUG", default=False, cast=bool)
+# set in the image: Caddy and Compose own the address, the port and HTTPS there
+IN_DOCKER = config("ELORA_DOCKER", default=False, cast=bool)
+# only from the environment, never saved: for tests and for a second copy of the
+# app next to the live one. No scheduled jobs and no bots, whatever tokens it has.
+CHECK_MODE = config("ELORA_CHECK_MODE", default=False, cast=bool)
 DOCS = config("DOCS", default=False, cast=bool)
 # Set log level based on python logging module
 LOG_LEVEL = config("LOG_LEVEL", default=logging.INFO, cast=int)
@@ -32,6 +38,30 @@ CUSTOM_BASE_URL = get_setting("CUSTOM_BASE_URL", cast=str, default=None)
 UVICORN_UDS = config("UVICORN_UDS", default=None)
 UVICORN_SSL_CERTFILE = get_setting("UVICORN_SSL_CERTFILE", default=None)
 UVICORN_SSL_KEYFILE = get_setting("UVICORN_SSL_KEYFILE", default=None)
+
+
+class ServerSettings(NamedTuple):
+    host: str
+    port: int
+    uds: Optional[str]
+    certfile: Optional[str]
+    keyfile: Optional[str]
+    reload: bool
+
+
+def server_settings(in_docker: bool, debug: bool) -> ServerSettings:
+    """Where the web server listens. In Docker, saved settings do not apply."""
+    if in_docker:
+        return ServerSettings("0.0.0.0", 8000, None, None, None, False)
+    return ServerSettings(
+        host="127.0.0.1" if debug else UVICORN_HOST,
+        port=UVICORN_PORT,
+        uds=(UVICORN_UDS or "").strip() or None,
+        certfile=UVICORN_SSL_CERTFILE,
+        keyfile=UVICORN_SSL_KEYFILE,
+        reload=debug,
+    )
+
 
 TELEGRAM_API_TOKEN = get_setting("TELEGRAM_API_TOKEN", cast=str, default=None)
 TELEGRAM_PAYMENT_API_TOKEN = get_setting(

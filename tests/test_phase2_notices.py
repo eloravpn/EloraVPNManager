@@ -207,11 +207,16 @@ class CompletionNoticeTest(DiscountTestCase):
         self.order(account=account)
         order_jobs.process_paid_orders()
         sent = []
-        with patch.object(notification_jobs, "GetDB", _Db(self.db)), patch.object(
-            notification_jobs.utils,
-            "send_message_to_user",
-            side_effect=lambda **kw: sent.append(kw) or notification_jobs.utils.SEND_OK,
-        ), patch.object(notification_jobs.utils, "send_message_to_admin") as admin:
+        with (
+            patch.object(notification_jobs, "GetDB", _Db(self.db)),
+            patch.object(
+                notification_jobs.utils,
+                "send_message_to_user",
+                side_effect=lambda **kw: sent.append(kw)
+                or notification_jobs.utils.SEND_OK,
+            ),
+            patch.object(notification_jobs.utils, "send_message_to_admin") as admin,
+        ):
             notification_jobs.process_pending_notifications()
         customer = [k for k in sent if DONE in k["message"]]
         self.assertEqual(len(customer), 1)
@@ -235,9 +240,13 @@ class CompletionNoticeTest(DiscountTestCase):
         account = self.account()
         secret = f"{BASE}/{account.uuid}"
         err = io.StringIO()
-        with patch.object(
-            commerce_service, "create_notification", side_effect=ValueError(secret)
-        ), patch("sys.stderr", err), patch.object(commerce_service, "logger") as log:
+        with (
+            patch.object(
+                commerce_service, "create_notification", side_effect=ValueError(secret)
+            ),
+            patch("sys.stderr", err),
+            patch.object(commerce_service, "logger") as log,
+        ):
             commerce_service._send_notification(
                 db=self.db,
                 db_user=self.db.get(User, 1),

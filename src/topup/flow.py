@@ -52,12 +52,16 @@ def get_step(db: Session, chat_id: int, role: str) -> Optional[FlowState]:
 
 
 def clear(db: Session, chat_id: int, role: str) -> None:
-    db.execute(delete(FlowState).where(FlowState.chat_id == chat_id, FlowState.role == role))
+    db.execute(
+        delete(FlowState).where(FlowState.chat_id == chat_id, FlowState.role == role)
+    )
     db.commit()
 
 
 def sweep_expired(db: Session) -> int:
     """Run from APScheduler every 5 minutes (already a project dependency)."""
-    n = db.execute(delete(FlowState).where(FlowState.expires_at < datetime.utcnow())).rowcount
+    n = db.execute(
+        delete(FlowState).where(FlowState.expires_at < datetime.utcnow())
+    ).rowcount
     db.commit()
     return n
