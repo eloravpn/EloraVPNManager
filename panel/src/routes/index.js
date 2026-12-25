@@ -3,14 +3,15 @@ import Hosts from '../pages/hosts';
 import Login from '../pages/login';
 import Layout from '../layout';
 import LazyHelp from 'pages/help/LazyHelp';
-import { useCallback } from 'react';
 import Dashboard from '../pages/dashboard';
 import Inbounds from '../pages/inbounds';
 import InboundConfigs from 'pages/inbounds_configs';
 import Accounts from 'pages/accounts';
-import config from 'config';
+import AdminGate from 'layout/AdminGate';
+import OwnerRoute from './OwnerRoute';
+import StartPage from './StartPage';
+import { readToken } from 'utils/session';
 import Users from '../pages/users';
-import PropTypes from 'prop-types';
 import Orders from 'pages/orders';
 import OrderDetails from 'pages/orders/details';
 import Services from '../pages/services';
@@ -29,23 +30,19 @@ import DiscountResults from 'pages/discounts/results';
 import MoneyReport from 'pages/reports';
 import Statement from 'pages/reports/Statement';
 
-const Routerr = () => {
-  const PrivateRoute = ({ children }) => {
-    var user = localStorage.getItem(`${config.appPrefix}_appData`);
-    user = JSON.parse(user);
-    const location = useLocation();
+const PrivateRoute = ({ children }) => {
+  const location = useLocation();
+  return readToken() ? (
+    <>{children}</>
+  ) : (
+    <Navigate to="/login" replace state={{ from: location }} />
+  );
+};
 
-    return user?.value?.token ? (
-      <>{children}</>
-    ) : (
-      <Navigate to="/login" replace state={{ from: location }} />
-    );
-  };
-  const CheckRoute = useCallback(({ children }) => {
-    var user = localStorage.getItem(`${config.appPrefix}_appData`);
-    user = JSON.parse(user);
-    return user?.value?.token ? <Navigate to={config.pathToLogin} replace /> : <>{children}</>;
-  }, []);
+const CheckRoute = ({ children }) =>
+  readToken() ? <Navigate to="/start" replace /> : <>{children}</>;
+
+const Routerr = () => {
   return (
     <Routes>
       <Route
@@ -58,221 +55,46 @@ const Routerr = () => {
       />
       {/* customers open this from the bot, without a login */}
       <Route path="/guide/*" element={<LazyHelp audience="customers" />} />
-      <Route element={<Layout />}>
-        <Route
-          path="/"
-          element={
-            <PrivateRoute>
-              <Dashboard />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="dashboard"
-          element={
-            <PrivateRoute>
-              <Dashboard />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="hosts"
-          element={
-            <PrivateRoute>
-              <Hosts />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="inbounds"
-          element={
-            <PrivateRoute>
-              <Inbounds />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="inbounds/configs"
-          element={
-            <PrivateRoute>
-              <InboundConfigs />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="accounts"
-          element={
-            <PrivateRoute>
-              <Accounts />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="users"
-          element={
-            <PrivateRoute>
-              <Users />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="users/:id/statement"
-          element={
-            <PrivateRoute>
-              <Statement />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="reports"
-          element={
-            <PrivateRoute>
-              <MoneyReport />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="orders"
-          element={
-            <PrivateRoute>
-              <Orders />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="orders/:id"
-          element={
-            <PrivateRoute>
-              <OrderDetails />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="services"
-          element={
-            <PrivateRoute>
-              <Services />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="payments"
-          element={
-            <PrivateRoute>
-              <Payments />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="transactions"
-          element={
-            <PrivateRoute>
-              <Transactions />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="zones"
-          element={
-            <PrivateRoute>
-              <Zones />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="notifications"
-          element={
-            <PrivateRoute>
-              <Notifications />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="campaigns"
-          element={
-            <PrivateRoute>
-              <Campaigns />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="campaigns/new"
-          element={
-            <PrivateRoute>
-              <CampaignComposer />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="campaigns/invite"
-          element={
-            <PrivateRoute>
-              <InviteCampaign />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="auto-messages"
-          element={
-            <PrivateRoute>
-              <AutoMessages />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="discounts"
-          element={
-            <PrivateRoute>
-              <Discounts />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="discounts/new"
-          element={
-            <PrivateRoute>
-              <DiscountForm />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="discounts/:id/edit"
-          element={
-            <PrivateRoute>
-              <DiscountForm />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="discounts/:id/results"
-          element={
-            <PrivateRoute>
-              <DiscountResults />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="settings"
-          element={
-            <PrivateRoute>
-              <Settings />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="help/*"
-          element={
-            <PrivateRoute>
-              <LazyHelp audience="operators" />
-            </PrivateRoute>
-          }
-        />
+      <Route
+        element={
+          <PrivateRoute>
+            <AdminGate>
+              <Layout />
+            </AdminGate>
+          </PrivateRoute>
+        }
+      >
+        <Route path="start" element={<StartPage />} />
+        <Route path="/" element={<Dashboard />} />
+        <Route path="dashboard" element={<Dashboard />} />
+        <Route path="accounts" element={<Accounts />} />
+        <Route path="users" element={<Users />} />
+        <Route path="users/:id/statement" element={<Statement />} />
+        <Route path="reports" element={<MoneyReport />} />
+        <Route path="orders" element={<Orders />} />
+        <Route path="orders/:id" element={<OrderDetails />} />
+        <Route path="services" element={<Services />} />
+        <Route path="payments" element={<Payments />} />
+        <Route path="transactions" element={<Transactions />} />
+        <Route path="notifications" element={<Notifications />} />
+        <Route path="campaigns" element={<Campaigns />} />
+        <Route path="campaigns/new" element={<CampaignComposer />} />
+        <Route path="campaigns/invite" element={<InviteCampaign />} />
+        <Route path="auto-messages" element={<AutoMessages />} />
+        <Route path="discounts" element={<Discounts />} />
+        <Route path="discounts/new" element={<DiscountForm />} />
+        <Route path="discounts/:id/edit" element={<DiscountForm />} />
+        <Route path="discounts/:id/results" element={<DiscountResults />} />
+        <Route element={<OwnerRoute />}>
+          <Route path="hosts" element={<Hosts />} />
+          <Route path="inbounds" element={<Inbounds />} />
+          <Route path="inbounds/configs" element={<InboundConfigs />} />
+          <Route path="zones" element={<Zones />} />
+          <Route path="settings" element={<Settings />} />
+        </Route>
+        <Route path="help/*" element={<LazyHelp audience="operators" />} />
       </Route>
     </Routes>
   );
 };
-Routerr.propTypes = {
-  children: PropTypes.node
-};
-
 export default Routerr;

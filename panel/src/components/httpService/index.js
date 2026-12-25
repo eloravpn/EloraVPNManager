@@ -2,6 +2,11 @@ import axios from 'axios';
 import toast from 'react-hot-toast';
 import config from '../../config';
 
+/** Fired when an answer shows that the signed-in admin's rights are not what the panel thinks. */
+export const ADMIN_CHANGED = 'elora:admin-changed';
+
+const RIGHTS_ANSWERS = ['password_change_required', 'Only owners can do this'];
+
 const HttpService = () => {
   var user = localStorage.getItem(`${config.appPrefix}_appData`);
   user = JSON.parse(user);
@@ -25,6 +30,9 @@ const HttpService = () => {
         localStorage.clear();
         window.location.reload();
       }
+      const { status, data } = error?.response || {};
+      if (status === 403 && RIGHTS_ANSWERS.includes(data?.detail))
+        window.dispatchEvent(new Event(ADMIN_CHANGED));
       // One shared id so parallel failing requests show a single toast, not one each.
       if (error.code === 'ERR_NETWORK')
         toast.error('Cannot reach the server. Check your connection and try again.', {

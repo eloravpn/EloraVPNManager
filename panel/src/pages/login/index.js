@@ -3,15 +3,15 @@ import Visibility from '@mui/icons-material/Visibility';
 import VisibilityOff from '@mui/icons-material/VisibilityOff';
 import { useState } from 'react';
 import * as yup from 'yup';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Form, Formik } from 'formik';
 import HttpService from '../../components/httpService';
 import Http from '../../components/httpService/Http';
 import TextFieldWrapper from '../../components/formik/textfield';
 import { dataForm } from '../../utils';
-import { useLocalStorage } from 'hooks/useLocalStorage';
+import { saveToken } from 'utils/session';
 import Button from 'components/button';
-import config from 'config';
+import { passwordError } from 'utils/passwordError';
 
 const validationSchema = yup.object({
   username: yup.string().trim().required('Enter your username'),
@@ -20,10 +20,10 @@ const validationSchema = yup.object({
 
 const Login = () => {
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState('');
-  const [, setAppData] = useLocalStorage('appData', '', -1);
 
   const handleSubmit = (values) => {
     setIsLoading(true);
@@ -35,15 +35,16 @@ const Login = () => {
         { headers: { 'Content-Type': 'multipart/form-data' } }
       )
       .then((res) => {
-        setAppData({
-          token: res.data.access_token,
-          user: { name: values.username.trim(), username: values.username.trim() }
-        });
-        navigate(config.pathToLogin);
+        saveToken(res.data.access_token);
+        // the page that was asked for; the root is nobody's request
+        const asked = state?.from?.pathname !== '/' && state?.from;
+        navigate(asked || '/start', { replace: true });
       })
       .catch((err) => {
         const status = err?.response?.status;
-        if (status === 400 || status === 401 || status === 404) {
+        if (status === 429 && passwordError(err)) {
+          setFormError(passwordError(err));
+        } else if (status === 400 || status === 401 || status === 404) {
           // Http.error reloads the page on 401, which would erase this message.
           setFormError('Incorrect username or password.');
         } else if (!err?.response) {
