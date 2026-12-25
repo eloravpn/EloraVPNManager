@@ -128,7 +128,7 @@ mkdir "$work/bin"
 printf '#!/bin/sh\necho Avail\necho 1000000000\n' >"$work/bin/df"
 chmod +x "$work/bin/df"
 # a broken-into database must not be able to run commands here
-sql "CREATE FUNCTION pg_database_size(text) RETURNS text LANGUAGE sql AS \$\$ SELECT 'x[\$(touch $work/taken-over)]' \$\$"
+sql "CREATE FUNCTION pg_database_size(text) RETURNS text LANGUAGE sql AS \$\$ SELECT 'home[\$(touch $work/taken-over)]' \$\$"
 PATH="$work/bin:$PATH" refused "full disk" "free space" v1.1.0
 [ ! -e "$work/taken-over" ] || fail "the database ran a command on the server"
 sql "DROP FUNCTION public.pg_database_size(text)"

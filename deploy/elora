@@ -93,7 +93,12 @@ compose() {
     --env-file "$home/compose.env" "${files[@]}" "$@"
 }
 
-start() { compose up -d --remove-orphans --wait --wait-timeout "$wait_seconds" >&2; }
+# Some versions of Compose report success when the wait times out.
+up_healthy() {
+  compose up -d --wait --wait-timeout "$wait_seconds" "$@" >&2 && [ "$(health)" = healthy ]
+}
+
+start() { up_healthy --remove-orphans; }
 
 # SQL from stdin, as the database's administrator. :'password' and :'zone' are
 # the values Compose gave the container.
@@ -589,7 +594,7 @@ cmd_update() {
   state check
   say "Checking $wanted, without bots, jobs and customers..."
   compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile </dev/null >&2
-  ELORA_CHECK_MODE=1 compose up -d --no-deps --wait --wait-timeout "$wait_seconds" elora >&2
+  ELORA_CHECK_MODE=1 up_healthy --no-deps elora
 
   state open
   undo=update_opened
