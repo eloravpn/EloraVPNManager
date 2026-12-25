@@ -14,6 +14,7 @@ from src.database import GetDB
 from src.logger import logger
 
 MAX_BIGINT = 2**63 - 1
+FEW = 5000  # matches that are quickly sorted
 
 
 def _number(value: Any) -> Optional[int]:
@@ -245,6 +246,14 @@ def search(
     position = tuple_(ActivityLog.created_at, ActivityLog.id)
     if cursor:
         query = query.filter(position < tuple_(*_read_cursor(cursor)))
+    if q:
+        # PostgreSQL takes every word for a common one and reads the log from the newest
+        # entry on: seconds for a rare word. So few matches are found first, then sorted.
+        found = query.with_entities(ActivityLog.created_at, ActivityLog.id)
+        found = found.limit(FEW + 1).all()
+        if len(found) <= FEW:
+            newest = [row.id for row in sorted(found, reverse=True)[: limit + 1]]
+            query = db.query(ActivityLog).filter(ActivityLog.id.in_(newest))
     rows = (
         query.order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc())
         .limit(limit + 1)

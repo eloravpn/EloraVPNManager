@@ -1,6 +1,8 @@
 import unittest
 from datetime import datetime, timedelta
+from unittest.mock import patch
 
+from src.activity import service
 from src.activity.actions import BOT_ACTIONS, EVENTS
 from src.activity.actor import acting
 from src.activity.router import activity_router
@@ -66,6 +68,19 @@ class SearchTest(SearchCase):
             self.add(at=T + timedelta(days=1), summary="new")
         self.assertIsNone(cursor)
         self.assertEqual(seen, [str(n) for n in reversed(range(120))])
+
+    def test_pages_of_a_word_search_whether_it_is_rare_or_common(self):
+        for n in range(7):
+            self.add(at=T + timedelta(minutes=n // 2), summary=f"word {n}")
+        for few in (3, 100):
+            with self.subTest(few=few), patch.object(service, "FEW", few):
+                first, cursor = search(self.db, q="word", limit=4)
+                second, end = search(self.db, q="word", limit=4, cursor=cursor)
+                self.assertEqual(
+                    [row.summary for row in first + second],
+                    [f"word {n}" for n in reversed(range(7))],
+                )
+                self.assertIsNone(end)
 
 
 class RouterTest(SearchCase):
