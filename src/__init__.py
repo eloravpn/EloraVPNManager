@@ -191,7 +191,7 @@ from src.club import jobs  # noqa
 
 
 @app.post(path="/api/restart")
-async def restart_server(admin: Admin = Depends(Admin.get_current)):
+async def restart_server(admin: Admin = Depends(Admin.get_owner)):
     try:
         os.kill(os.getpid(), signal.SIGTERM)
         return JSONResponse({"message": "Server restarting..."})

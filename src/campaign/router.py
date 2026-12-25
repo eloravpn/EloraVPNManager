@@ -30,6 +30,7 @@ from src.campaign.service import (
     to_response,
 )
 from src.database import get_db
+from src.referral.settings import load_settings
 
 campaign_router = APIRouter()
 
@@ -77,6 +78,16 @@ def invite_bot(
     db: Session = Depends(get_db), admin: Admin = Depends(Admin.get_current)
 ):
     return {"bot_user_name": bot_user_name(db)}
+
+
+@campaign_router.get("/campaigns/invite/text", tags=["Campaign"], response_model=dict)
+def invite_text(
+    db: Session = Depends(get_db), admin: Admin = Depends(Admin.get_current)
+):
+    """The part of the invite settings that this page shows to every admin."""
+    return load_settings(db).dict(
+        include={"invite_message", "button_label", "share_text"}
+    )
 
 
 @campaign_router.post(

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 import src.users.service as user_service
 from src import config, messages
 from src.logger import logger
+from src.admins import audit
 from src.accounts.models import Account
 from src.commerce.exc import (
     DuplicateRequestError,
@@ -599,6 +600,8 @@ def update_order(
     db_order: Order,
     modify: OrderModify,
     db_service: Optional[Service] = None,
+    actor_id: Optional[int] = None,
+    ip: Optional[str] = None,
 ) -> Order:
     """Edit an unpaid order. Paying, completing and canceling are their own actions."""
     if db_order.status not in UNPAID:
@@ -623,25 +626,37 @@ def update_order(
     _check_unpaid_limit(db, db_order.user_id, modify.status, db_order.id)
 
     duration, data_limit, ip_limit = plan
+    values = {
+        "status": modify.status,
+        "account_id": modify.account_id or None,
+        "service_id": None if db_service is None else db_service.id,
+        "duration": duration,
+        "data_limit": data_limit,
+        "ip_limit": ip_limit,
+        "total": price,
+        "total_discount_amount": modify.total_discount_amount,
+    }
+    changes = audit.differences(
+        {name: getattr(db_order, name) for name in values}, values
+    )
     # only as it was read: it may have been paid or canceled meanwhile
     claimed = db.execute(
         update(Order)
         .where(Order.id == db_order.id, Order.status == db_order.status)
-        .values(
-            status=modify.status,
-            account_id=modify.account_id or None,
-            service_id=None if db_service is None else db_service.id,
-            duration=duration,
-            data_limit=data_limit,
-            ip_limit=ip_limit,
-            total=price,
-            total_discount_amount=modify.total_discount_amount,
-        )
+        .values(**values)
         .execution_options(synchronize_session=False)
     ).rowcount
     if claimed != 1:
         db.rollback()
         raise OrderStatusConflictError()
+    if actor_id is not None and changes:
+        audit.record(
+            db,
+            "order_edited",
+            actor_id=actor_id,
+            details={"order_id": db_order.id, **changes},
+            ip=ip,
+        )
     db.commit()
     db.refresh(db_order)
     return db_order
