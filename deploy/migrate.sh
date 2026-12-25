@@ -125,7 +125,7 @@ print("old_database=" + (url.database or ""))
   old_database=$(old_env old_database)
   version=$(old_sql <<<'SHOW server_version_num') || die "The old database '$old_database' does not answer."
   [ "$((version / 10000))" -le 17 ] || die "The old PostgreSQL is newer than 17, the one in Docker."
-  version=$(as_postgres pg_dump --version | grep -oE '[0-9]+' | sed -n 1p)
+  version=$(cd / && runuser -u postgres -- pg_dump --version | grep -oE '[0-9]+' | sed -n 1p)
   [ "$version" -le 17 ] || die "pg_dump is newer than 17, the PostgreSQL in Docker."
   saved_lines=$(old_sql <<<"SELECT key || '=' || translate(value, E'\r\n', '  ') FROM config_settings WHERE value IS NOT NULL") ||
     die "The settings in the old database cannot be read."
