@@ -185,7 +185,7 @@ Rules of `apply_reply`:
 
 ## Release notes
 
-- Compare `scripts/subscription_fingerprint.py` before and after the upgrade. Links with exactly the same name had no fixed order; they are now ordered by id, so these may change places once.
+- Compare `scripts/subscription_fingerprint.py` before and after the upgrade. A server without phase 1 does not have it: copy that one file into its `scripts/` folder for the first run. Links with exactly the same name had no fixed order; they are now ordered by id, so these may change places once.
 - `install.sh --update` stops the service during the database change. If the change fails, do not start the service before it succeeds.
 - Inbound Configs are now "Links" inside Inbounds; the old address redirects. Reload panel tabs that were open during the update.
 - API: `/api/inbound-configs/` is replaced by `/api/inbound-links/`. `/api/inbounds/` no longer takes or returns `domain`, `address`, `sni`, `request_host`, `path` and `develop`; `port`, `network` and `security` come from x-ui.
