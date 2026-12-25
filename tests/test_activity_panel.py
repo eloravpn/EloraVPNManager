@@ -11,14 +11,15 @@ from unittest.mock import MagicMock, patch
 from sqlalchemy.orm import sessionmaker
 
 import src.activity.service as activity
-import src.admins.router as admins
 import src.middleware.router as middleware
 from src.accounts import service as accounts
 from src.accounts.models import Account
 from src.accounts.router import router as account_router
-from src.activity.actor import Actor
+from src.activity.actor import Actor, acting
 from src.activity.models import ActivityLog
+from src.admins import service as admins
 from src.admins.schemas import Admin
+from src.admins.throttle import Throttle
 from src.auto_message.models import AutoMessage
 from src.auto_message.router import auto_message_router
 from src.auto_message.schemas import DEFAULTS, AutoMessageKind
@@ -35,6 +36,7 @@ from src.notification.models import Notification
 from src.notification.router import notification_router
 from src.notification.schemas import NotificationStatus, NotificationType
 from src.users.router import router as user_router
+from tests.admin_db import ADMIN_TABLES, PASSWORD, make_admin
 from tests.asgi import make_app, request
 from tests.discount_db import DiscountTestCase, make_engine
 
@@ -47,7 +49,12 @@ class PanelCase(DiscountTestCase):
 
     def setUp(self):
         self.engine = make_engine(
-            [Host.__table__, Inbound.__table__, InboundConfig.__table__]
+            [
+                *ADMIN_TABLES,
+                Host.__table__,
+                Inbound.__table__,
+                InboundConfig.__table__,
+            ]
         )
         # as in production: src/database.py
         self.db = sessionmaker(
@@ -415,6 +422,7 @@ class NotificationsTest(PanelCase):
             message="private",
             type=NotificationType.general,
             status=NotificationStatus.pending,
+            approve=False,
         )
         self.db.add(row)
         self.db.commit()
@@ -423,7 +431,8 @@ class NotificationsTest(PanelCase):
         def same_session():
             yield self.db
 
-        with patch.object(handlers, "GetDB", same_session):
+        # the bot names the admin before the handler runs: src/activity/bot.py
+        with patch.object(handlers, "GetDB", same_session), acting(*BOSS):
             getattr(handlers, name)(
                 SimpleNamespace(
                     from_user=SimpleNamespace(id=1),
@@ -612,15 +621,18 @@ class ServersTest(PanelCase):
 
 
 class AdminTest(PanelCase):
-    def sign_in(self, password):
-        form = SimpleNamespace(username="boss", password=password)
-        with patch.object(admins, "SUDOERS", {"boss": "right-password"}):
-            return admins.login_for_access_token(form)
+    def sign_in(self, password=PASSWORD):
+        make_admin(self.db, "boss")
+        self.db.info.clear()  # nobody is signed in yet
+        patcher = patch.object(admins, "throttle", Throttle())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return admins.sign_in(self.db, "boss", password, "1.1.1.1")
 
     def test_sign_in(self):
-        self.assertTrue(self.sign_in("right-password").access_token)
+        self.assertTrue(self.sign_in())
         self.rows("admin.signed_in")
-        self.assertNotIn("password", self.text())
+        self.assertNotIn(PASSWORD, self.text())
 
     def test_failed_sign_in_is_not_recorded(self):
         with self.assertRaises(admins.HTTPException):
@@ -629,7 +641,7 @@ class AdminTest(PanelCase):
 
     def test_sign_in_works_without_the_log(self):
         ActivityLog.__table__.drop(self.engine)
-        self.assertTrue(self.sign_in("right-password").access_token)
+        self.assertTrue(self.sign_in())
 
     def test_restart(self):
         with patch.dict(os.environ, {"ELORA_CHECK_MODE": "1"}):

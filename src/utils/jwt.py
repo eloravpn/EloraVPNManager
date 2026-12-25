@@ -11,8 +11,9 @@ from jose import JWTError, jwt
 # @app.on_event("startup")
 
 
-def create_admin_token(username: str, is_sudo=False) -> str:
-    data = {"sub": username, "access": "sudo" if is_sudo else "admin"}
+def create_admin_token(admin_id: int, session_version: int) -> str:
+    # no role: it is read from the database on every request
+    data = {"sub": str(admin_id), "ver": session_version, "access": "panel"}
     if JWT_ACCESS_TOKEN_EXPIRE_MINUTES > 0:
         expire = datetime.utcnow() + timedelta(minutes=JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
         data["exp"] = expire
@@ -23,13 +24,13 @@ def create_admin_token(username: str, is_sudo=False) -> str:
 def get_admin_payload(token: str) -> Union[dict, None]:
     try:
         payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=["HS256"])
-        username: str = payload.get("sub")
-        access: str = payload.get("access")
-        if not username or access not in ("admin", "sudo"):
+        version = payload.get("ver")
+        # subscription links are signed with the same key
+        if payload.get("access") != "panel" or type(version) is not int:
             return
 
-        return {"username": username, "is_sudo": access == "sudo"}
-    except JWTError:
+        return {"id": int(payload["sub"]), "version": version}
+    except (JWTError, KeyError, ValueError):
         return
 
 

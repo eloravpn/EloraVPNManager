@@ -21,7 +21,7 @@ middleware_router = APIRouter()
 def test_host_connection(
     host_id: int,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_host = service.get_host(db, host_id=host_id)
     if not db_host:
@@ -58,7 +58,7 @@ def test_host_connection(
 def delete_all_inbound_clients(
     inbound_id: int,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_inbound = inbounds_service.get_inbound(db, inbound_id)
     if not db_inbound:

@@ -24,6 +24,25 @@ ROUTES = {
     ("PUT", "/api/host-zones/{host_zone_id}"): ("zone.edited",),
     ("DELETE", "/api/host-zones/{host_zone_id}"): ("zone.deleted",),
     ("POST", "/api/admin/token"): ("admin.signed_in",),
+    ("PUT", "/api/admin/me"): "kept in the admins' own activity",
+    ("POST", "/api/admin/me/password"): "kept in the admins' own activity",
+    ("POST", "/api/admin/me/sign-out-everywhere"): "kept in the admins' own activity",
+    ("POST", "/api/admin/me/telegram-link"): "kept in the admins' own activity",
+    ("DELETE", "/api/admin/me/telegram-link"): "kept in the admins' own activity",
+    ("POST", "/api/admins/"): "kept in the admins' own activity",
+    ("PUT", "/api/admins/{admin_id}"): "kept in the admins' own activity",
+    (
+        "POST",
+        "/api/admins/{admin_id}/reset-password",
+    ): "kept in the admins' own activity",
+    (
+        "POST",
+        "/api/admins/{admin_id}/telegram-link",
+    ): "kept in the admins' own activity",
+    (
+        "DELETE",
+        "/api/admins/{admin_id}/telegram-link",
+    ): "kept in the admins' own activity",
     ("POST", "/api/users/"): ("customer.registered",),
     ("PUT", "/api/users/{user_id}"): (
         "customer.edited",

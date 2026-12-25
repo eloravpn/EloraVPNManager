@@ -13,7 +13,8 @@ import {
 } from '@mui/material';
 import { enumLabel } from 'components/variables';
 import { Link as RouterLink } from 'react-router-dom';
-import { getDayPersian, separateNum } from 'utils';
+import { separateNum } from 'utils';
+import { showMoment } from 'utils/moments';
 import { RESULTS, actorText, showValue } from './activityFormat';
 
 const Lines = ({ label, rows }) => (
@@ -37,7 +38,7 @@ const Content = ({ row, label }) => {
   const { changed, also_changed: alsoChanged, ...others } = row.details || {};
   const customer = row.user_name || (row.user_id && `Customer #${row.user_id}`);
   const fields = [
-    ['Time', getDayPersian(row.created_at)],
+    ['Time', showMoment(row.created_at)],
     ['Result', RESULTS[row.result]?.name || row.result],
     ['By', actorText(row)],
     [

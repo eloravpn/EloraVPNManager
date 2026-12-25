@@ -15,7 +15,7 @@ jest.mock('components/httpService/Http', () => ({
 jest.mock('components/formik/date_picker', () => ({ __esModule: true, default: () => null }));
 
 const NOW = dayjs('2026-05-31T15:00');
-const midnight = (day) => dayjs(`${day}T00:00`).toISOString();
+const midnight = (day) => dayjs(`${day}T00:00+03:30`).toISOString();
 
 test('with no dates the search starts 30 days back', () => {
   expect(toQuery({ kind: 'event', q: '', user_id: null }, NOW)).toEqual({

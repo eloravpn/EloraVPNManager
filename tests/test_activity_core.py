@@ -18,6 +18,8 @@ from src.activity.text import search_words
 from src.admins.schemas import Admin
 from src.database import Base
 from src.users.models import User
+from src.utils.jwt import create_admin_token
+from tests.admin_db import make_admin, make_session
 
 
 class ActivityCase(unittest.TestCase):
@@ -180,13 +182,10 @@ class ActorTest(unittest.TestCase):
         self.assertEqual(current(), Actor("system", None))
 
     def test_the_panel_login_names_the_admin_on_the_session(self):
-        db = SimpleNamespace(info={})
-        payload = {"username": "boss", "is_sudo": True}
-        with (
-            patch("src.admins.schemas.get_admin_payload", return_value=payload),
-            patch("src.admins.schemas.SUDOERS", {"boss": "x"}),
-        ):
-            Admin.get_current(db=db, token="t")
+        db = make_session()
+        self.addCleanup(db.close)
+        row = make_admin(db, "boss")
+        Admin.get_current(db=db, token=create_admin_token(row.id, row.session_version))
         self.assertEqual(current(db), Actor("admin", "boss"))
 
 

@@ -21,6 +21,8 @@ service="elora-move-test-$$"
 database="elora_move_test_$$"
 domain=panel.localhost
 port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("", 0)); print(s.getsockname()[1])')
+old_url="http://127.0.0.1:$port"
+cdn_domain="$service.test"
 bad_image="$COMPOSE_PROJECT_NAME:bad"
 
 in_project() { docker "$1" ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME${3:-}" ${2:+"$2"}; }
@@ -32,10 +34,12 @@ finish() {
     echo "--- FAILED, last output and log lines:"
     tail -n 40 "$work/output" "$ELORA_HOME/last-run.log" "$ELORA_HOME/migrate.state" 2>/dev/null || true
     journalctl -u "$service" -n 40 --no-pager || true
-    for container in $(in_project container --all); do
+    for container in $(in_project container --all) "$service-cdn"; do
       docker logs --tail 40 "$container" 2>&1 || true
     done
   fi
+  docker rm --force "$service-cdn" >/dev/null 2>&1 || true
+  sed -i "/ $cdn_domain\$/d" /etc/hosts
   systemctl disable --now "$service" >/dev/null 2>&1 || true
   rm -rf "/etc/systemd/system/$service.service" "/etc/systemd/system/$service.service.d"
   systemctl daemon-reload
@@ -79,7 +83,7 @@ move_state() { sed -n 's/^step=//p' "$ELORA_HOME/migrate.state" 2>/dev/null; }
 
 old_runs() { # name: the old version answers, with its data, and Docker's does not run
   same "$1: old service" "$(systemctl is-active "$service") $(systemctl is-enabled "$service")" "active enabled"
-  same "$1: old version answers" "$(http "http://127.0.0.1:$port/api/admin/token" -d username=admin --data-urlencode "password=$password")" 200
+  same "$1: old version answers" "$(http -k "$old_url/api/admin/token" -d username=admin --data-urlencode "password=$password")" 200
   same "$1: old data" "$(old_sql "$users")" "$old_users"
   same "$1: Elora in Docker" "$(container elora)" ""
 }
@@ -87,7 +91,7 @@ old_runs() { # name: the old version answers, with its data, and Docker's does n
 # --- the old way: the released zip, a virtual environment, PostgreSQL and systemd
 systemctl start postgresql
 curl -fsSL --retry 5 -o "$work/old.zip" \
-  https://github.com/eloravpn/EloraVPNManager/releases/download/v1.27.3/elora-vpn-backend.zip
+  https://github.com/NaderJafari/EloraVPNManager/releases/download/v1.27.3/elora-vpn-backend.zip
 echo "24f7dc17eb46c3384d8788de2d4214fb6dd502270bfb90e1cc211a5696595109  $work/old.zip" | sha256sum --check --quiet
 unzip -q "$work/old.zip" -d "$old"
 "${OLD_PYTHON:-python3}" -m venv "$old/venv"
@@ -261,15 +265,11 @@ switched() { # name
 }
 switched "switch"
 same "data" "$(new_sql "$users")" "$old_users"
-for name in $(new_sql "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"); do
-  echo "$name $(new_sql "SELECT count(*) FROM \"$name\"")"
-done | LC_ALL=C sort >"$work/new-counts"
-# a newer version may add tables; every old one has the rows it had
-lost=$(LC_ALL=C comm -23 "$work/old-counts" "$work/new-counts")
-[ -z "$lost" ] || {
-  diff "$work/old-counts" "$work/new-counts" || true
-  fail "rows were lost"
-}
+# a newer version may add tables
+while read -r name _; do
+  echo "$name $(new_sql "SELECT count(*) FROM \"$name\"" </dev/null)" # or it reads the list
+done <"$work/old-counts" >"$work/new-counts"
+diff "$work/old-counts" "$work/new-counts" || fail "rows were lost"
 echo "ok: rows of every table"
 same "HTTP on the old port" "$(http "http://$domain:$port/api/health")" 200
 same "HTTP on the old port, with the IP address" "$(http "http://127.0.0.1:$port/api/health")" 200
@@ -338,5 +338,112 @@ same "HTTP on port 80" "$(http "http://$domain/api/health")" 200
 same "HTTPS next to it" "$(http "https://$domain/api/health")" 200
 "$elora" backup >"$work/output" 2>&1 || fail "backup after the switch"
 [ ! -e "$(tail -n 1 "$work/output")/files/migrate.state" ] || fail "the state of the move is in a backup"
+
+# --- behind a CDN. It has the domain, port 443 and the certificate that customers see. It
+# connects to the old port over HTTPS, and accepts the old certificate, which has expired.
+migrate "go back from port 80" 0 go-back
+cat >"$work/ca.conf" <<CONF
+[ca]
+default_ca = test
+[test]
+database = $work/ca.index
+new_certs_dir = $work
+rand_serial = yes
+default_md = sha256
+policy = any
+x509_extensions = names
+[any]
+commonName = supplied
+[names]
+subjectAltName = DNS:*.example.test
+CONF
+touch "$work/ca.index"
+openssl req -newkey rsa:2048 -nodes -subj /CN=example.test -keyout "$old/key.pem" -out "$work/request.pem" 2>/dev/null
+openssl ca -batch -notext -selfsign -config "$work/ca.conf" -keyfile "$old/key.pem" -in "$work/request.pem" \
+  -startdate 20250101000000Z -enddate 20250201000000Z -out "$old/cert.pem" 2>"$work/output" || fail "no expired certificate"
+ln -s cert.pem "$old/fullchain.pem" # certbot has links too
+printf 'UVICORN_SSL_CERTFILE=fullchain.pem\nUVICORN_SSL_KEYFILE="%s"\n' "$old/key.pem" >>"$old/.env"
+old_sql "UPDATE config_settings SET value = 'https://$cdn_domain/api/sub' WHERE key = 'SUBSCRIPTION_BASE_URL'"
+systemctl restart "$service"
+old_url="https://127.0.0.1:$port"
+old_runs "with HTTPS"
+
+cat >"$work/cdn.Caddyfile" <<CADDY
+$cdn_domain {
+	tls internal
+	reverse_proxy https://origin:$port {
+		header_up Host {host}
+		transport http {
+			tls_insecure_skip_verify
+		}
+	}
+}
+CADDY
+docker run -d --name "$service-cdn" --add-host origin:host-gateway \
+  -v "$work/cdn.Caddyfile:/etc/caddy/Caddyfile:ro" "$caddy" >/dev/null
+echo "$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' "$service-cdn") $cdn_domain" >>/etc/hosts
+for _ in $(seq 30); do
+  docker cp "$service-cdn:/data/caddy/pki/authorities/local/root.crt" "$work/cdn.crt" >/dev/null 2>&1 && break
+  sleep 1
+done
+cat "$work/cdn.crt" >>"$work/ca.crt"
+through_cdn() { http "https://$cdn_domain/api/admin/token" -d username=admin --data-urlencode "password=$password"; }
+panel_api() { curl -s "https://$cdn_domain/static/config.json" | python3 -c 'import json, sys; print(json.load(sys.stdin)["BASE_URL"])'; }
+served_certificate() { # options of openssl s_client...
+  openssl s_client -connect "127.0.0.1:$port" "$@" </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256
+}
+fingerprint=$(openssl x509 -in "$old/cert.pem" -noout -fingerprint -sha256)
+same "the old version through the CDN" "$(through_cdn)" 200
+same "the old panel's API address" "$(panel_api)" "https://$cdn_domain/api/"
+
+# Docker would open the port on every address
+listen_on() { # address
+  sed -i "s/^UVICORN_HOST=.*/UVICORN_HOST=$1/" "$old/.env"
+  old_sql "UPDATE config_settings SET value = '$1' WHERE key = 'UVICORN_HOST'"
+  systemctl restart "$service"
+}
+one_address=$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' bridge)
+listen_on "$one_address"
+same "the old version on one address" "$(http -k "https://$one_address:$port/api/admin/token" -d username=admin --data-urlencode "password=$password")" 200
+migrate "check with one address" 1 check "${options[@]}"
+says "only on $one_address"
+listen_on 0.0.0.0
+old_runs "on every address again"
+
+migrate "check behind a CDN" 0 check "${options[@]}"
+says "port $port stays"
+says "expired"
+migrate "rehearse behind a CDN" 0 rehearse "${options[@]}"
+says "Next: elora migrate switch"
+migrate "no certificate to prepare behind a CDN" 0 prepare-https
+migrate "switch behind a CDN" 0 switch
+silent_about "does not open from this server"
+switched "switch behind a CDN"
+same "through the CDN" "$(through_cdn)" 200
+same "the panel's API address" "$(panel_api)" "https://$cdn_domain/api/"
+same "certificate for the domain" "$(served_certificate -servername "$cdn_domain")" "$fingerprint"
+same "certificate for another name" "$(served_certificate -servername other.name)" "$fingerprint"
+same "certificate without a name" "$(served_certificate -noservername)" "$fingerprint"
+same "published ports" "$(docker port "$(container caddy)" | sed 's/.*://' | sort -u)" "$port"
+same "the key's mode" "$(stat -c '%a %u' "$ELORA_HOME/certificate/key.pem")" "600 0"
+
+# --- the same after a reboot in the middle, a backup and its restore
+sed -i 's/^step=.*/step=open/' "$ELORA_HOME/migrate.state"
+docker stop "$(container caddy)" "$(container elora)" >/dev/null
+migrate "finish the switch behind a CDN" 0 switch
+"$elora" backup >"$work/output" 2>&1 || fail "backup behind a CDN"
+backup=$(tail -n 1 "$work/output")
+"$elora" restore "$backup" --no-backup >"$work/output" 2>&1 || fail "restore behind a CDN"
+same "through the CDN after a restore" "$(through_cdn)" 200
+
+# --- an unreachable CDN is reported, and does not undo a switch that works
+docker pause "$service-cdn" >/dev/null
+sed -i 's/^step=.*/step=open/' "$ELORA_HOME/migrate.state"
+migrate "finish the switch without the CDN" 0 switch
+says "does not open from this server"
+docker unpause "$service-cdn" >/dev/null
+migrate "go back behind a CDN" 0 go-back
+old_runs "go back behind a CDN"
+same "the old version through the CDN again" "$(through_cdn)" 200
 
 echo "All checks passed."

@@ -56,7 +56,7 @@ class AlertTest(unittest.TestCase):
         refused = ApiTelegramException(
             "sendMessage", None, {"error_code": 429, "description": "Too Many"}
         )
-        with patch.object(utils, "TELEGRAM_ADMIN_ID", 1):
+        with patch.object(utils.directory, "recipients", return_value=[1]):
             for bot, sent in (
                 (MagicMock(), True),
                 (MagicMock(**{"send_message.side_effect": refused}), False),

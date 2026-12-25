@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 import src.users.service as user_service
 from src import config, messages
 from src.logger import logger
+from src.admins import audit
 from src.accounts.models import Account
 from src.activity.changes import diff, snapshot
 from src.activity.service import record
@@ -653,6 +654,8 @@ def update_order(
     db_order: Order,
     modify: OrderModify,
     db_service: Optional[Service] = None,
+    actor_id: Optional[int] = None,
+    ip: Optional[str] = None,
 ) -> Order:
     """Edit an unpaid order. Paying, completing and canceling are their own actions."""
     if db_order.status not in UNPAID:
@@ -678,25 +681,37 @@ def update_order(
 
     before = snapshot("order", db_order)
     duration, data_limit, ip_limit = plan
+    values = {
+        "status": modify.status,
+        "account_id": modify.account_id or None,
+        "service_id": None if db_service is None else db_service.id,
+        "duration": duration,
+        "data_limit": data_limit,
+        "ip_limit": ip_limit,
+        "total": price,
+        "total_discount_amount": modify.total_discount_amount,
+    }
+    changes = audit.differences(
+        {name: getattr(db_order, name) for name in values}, values
+    )
     # only as it was read: it may have been paid or canceled meanwhile
     claimed = db.execute(
         update(Order)
         .where(Order.id == db_order.id, Order.status == db_order.status)
-        .values(
-            status=modify.status,
-            account_id=modify.account_id or None,
-            service_id=None if db_service is None else db_service.id,
-            duration=duration,
-            data_limit=data_limit,
-            ip_limit=ip_limit,
-            total=price,
-            total_discount_amount=modify.total_discount_amount,
-        )
+        .values(**values)
         .execution_options(synchronize_session=False)
     ).rowcount
     if claimed != 1:
         db.rollback()
         raise OrderStatusConflictError()
+    if actor_id is not None and changes:
+        audit.record(
+            db,
+            "order_edited",
+            actor_id=actor_id,
+            details={"order_id": db_order.id, **changes},
+            ip=ip,
+        )
     db.refresh(db_order)
     changes = diff("order", before, db_order)
     if changes:
@@ -1713,11 +1728,12 @@ def _decide_bot_topup(
                 verify=modify.verify,
                 paid_at=modify.paid_at,
                 created_by=admin,
+                reviewed_by=admin,
             )
             text = topup_service.approved_text(payment)
         else:
             payment = topup_service.reject_topup(
-                db, payment_id=db_payment.id, admin_id=None
+                db, payment_id=db_payment.id, admin_id=None, reviewed_by=admin
             )
             text = topup_service.rejected_text(payment)
     except topup_service.AlreadyProcessed:
@@ -1769,12 +1785,16 @@ def update_payment(
         )
 
     before = snapshot("payment", db_payment)
+    claim = {"status": modify.status, "total": modify.total}
+    if modify.status in (PaymentStatus.paid, PaymentStatus.canceled):
+        claim["reviewed_by"] = admin
+
     # claim the row as it was read: a stale request must not credit it twice,
     # or move a paid payment back to a status that can be approved again
     claimed = db.execute(
         update(Payment)
         .where(Payment.id == db_payment.id, Payment.status == db_payment.status)
-        .values(status=modify.status, total=modify.total)
+        .values(**claim)
         .execution_options(synchronize_session=False)
     ).rowcount
     if claimed != 1:

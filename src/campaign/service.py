@@ -19,7 +19,6 @@ from src.campaign.schemas import (  # noqa: F401 (visible_length re-exported)
     visible_length,
 )
 from src.campaign.segments import recipients_query
-from src.config import TELEGRAM_ADMIN_ID
 from src.discount import service as discount_service
 from src.discount.models import DiscountCode, DiscountOffer
 from src.discount.schemas import OfferKind, OfferStatus
@@ -296,13 +295,27 @@ def cancel_campaign(db: Session, campaign: Campaign) -> int:
     return changed
 
 
-def send_test(content: CampaignContent, db: Optional[Session] = None) -> Optional[str]:
-    """Send the draft to the admin chat. Returns Telegram's error text, or None.
+NO_TELEGRAM_LINK = "Link your Telegram in My profile first"
+
+
+def _cannot_deliver(chat_id: Optional[int]) -> Optional[str]:
+    if not utils.bot:
+        return "Telegram bot is not configured"
+    return None if chat_id else NO_TELEGRAM_LINK
+
+
+def send_test(
+    content: CampaignContent,
+    db: Optional[Session] = None,
+    chat_id: Optional[int] = None,
+) -> Optional[str]:
+    """Send the draft to the admin who asked for it. Returns Telegram's error text, or None.
 
     Creates nothing: a personal offer shows SAMPLE-CODE, a shared one its real code.
     """
-    if not (utils.bot and TELEGRAM_ADMIN_ID):
-        return "Telegram bot is not configured"
+    problem = _cannot_deliver(chat_id)
+    if problem:
+        return problem
     message = content.message
     keyboard = _keyboard_json(content.keyboard)
     if content.discount_offer_id is not None:
@@ -319,19 +332,20 @@ def send_test(content: CampaignContent, db: Optional[Session] = None) -> Optiona
         keyboard = fill_keyboard(keyboard, code)
     text = render_message(message, "Admin")
     markup = KeyboardFactory.from_json_string(keyboard)
-    return deliver_to_admin(text, markup, content.photo_url)
+    return deliver_to_admin(chat_id, text, markup, content.photo_url)
 
 
 def deliver_to_admin(
-    text: str, markup, photo_url: Optional[str] = None
+    chat_id: Optional[int], text: str, markup, photo_url: Optional[str] = None
 ) -> Optional[str]:
-    """Send one message to the admin chat. Returns Telegram's error text, or None."""
-    if not (utils.bot and TELEGRAM_ADMIN_ID):
-        return "Telegram bot is not configured"
+    """Send one message to an admin's own chat. Returns Telegram's error text, or None."""
+    problem = _cannot_deliver(chat_id)
+    if problem:
+        return problem
     try:
         if photo_url:
             utils.bot.send_photo(
-                TELEGRAM_ADMIN_ID,
+                chat_id,
                 photo=photo_url,
                 caption=text,
                 parse_mode="html",
@@ -339,7 +353,7 @@ def deliver_to_admin(
             )
         else:
             utils.bot.send_message(
-                TELEGRAM_ADMIN_ID,
+                chat_id,
                 text=text,
                 parse_mode="html",
                 reply_markup=markup,

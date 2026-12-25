@@ -18,6 +18,7 @@ from src.topup import flow, service
 from src.topup.accounts import AccountAdmin
 from src.topup.admin import TopupAdmin
 from src.users.models import User
+from tests.admin_db import fixed_access
 from tests.topup_db import make_engine
 
 ADMIN = 999
@@ -155,10 +156,14 @@ class PaymentBotTest(TopupCase):
     def setUp(self):
         super().setUp()
         self.card = MagicMock()
+        access = fixed_access([ADMIN])
+        names = patch.object(handlers.directory, "log_name", {ADMIN: "boss"}.get)
+        names.start()
+        self.addCleanup(names.stop)
         for name, value in (
             ("payment_bot", MagicMock()),
-            ("accounts", AccountAdmin(self.Session, [ADMIN], self.card)),
-            ("admin", TopupAdmin(self.Session, [ADMIN], self.card, self.card)),
+            ("accounts", AccountAdmin(self.Session, access, self.card)),
+            ("admin", TopupAdmin(self.Session, access, self.card, self.card)),
         ):
             patcher = patch.object(handlers, name, value)
             patcher.start()
@@ -176,14 +181,14 @@ class PaymentBotTest(TopupCase):
     def test_status_switch(self):
         handlers.topup_account_callback(self.update(data="ta:st:5"))
         (row,) = self.rows()
-        self.assertEqual((row.actor_type, row.actor_name), ("admin", str(ADMIN)))
+        self.assertEqual((row.actor_type, row.actor_name), ("admin", "boss"))
         self.assertEqual(row.details["changed"], {"enable": [True, False]})
 
     def test_buttons_carry_the_admin(self):
         payment = self.submit()
         handlers.topup_admin_callback(self.update(data=f"tu:a:{payment.id}"))
         (row,) = self.rows("topup.approved")
-        self.assertEqual((row.actor_type, row.actor_name), ("admin", str(ADMIN)))
+        self.assertEqual((row.actor_type, row.actor_name), ("admin", "boss"))
         self.assertEqual(current().type, "system")  # not left behind on the thread
 
     def test_typed_answers_carry_the_admin(self):
@@ -205,7 +210,7 @@ class PaymentBotTest(TopupCase):
                 handlers.topup_admin_reject_text,
             ):
                 handler(self.update(text="5"))
-        self.assertEqual(seen, [str(ADMIN)] * 3)
+        self.assertEqual(seen, ["boss"] * 3)
 
     def test_a_stranger_leaves_nothing(self):
         payment = self.submit()

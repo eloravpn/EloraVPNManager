@@ -5,32 +5,33 @@ import pytz
 from telebot import types, custom_filters, util
 from telebot.apihelper import ApiTelegramException
 
-from src import config
 from src.accounts.service import get_account
-from src.activity.service import record
+from src.activity.service import record_now
+from src.admins import directory
 from src.commerce.schemas import OrderStatus, TransactionType
 from src.database import GetDB
 from src.notification.schemas import NotificationStatus
-from src.notification.service import get_notification, update_status
+from src.notification.service import (
+    claim_decision,
+    get_notification,
+    update_status,
+)
 from src.telegram import bot, utils
 from src.telegram.admin import messages
 from src.telegram.admin.keyboard import BotAdminKeyboard
 from src.users.report import forward_report
 from src.users.service import get_user
 
+ALREADY_HANDLED = "Already handled"
+
 
 class IsAdminUser(custom_filters.SimpleCustomFilter):
-    # Class will check whether the user is admin or creator in group or not
+    # asks the database every time, so a removed admin loses access at once
     key = "is_admin"
 
     @staticmethod
     def check(message: types.Message):
-        telegram_user = message.from_user
-
-        if telegram_user.id == config.TELEGRAM_ADMIN_ID:
-            return True
-        else:
-            return False
+        return directory.is_admin(message.from_user.id)
 
 
 bot.add_custom_filter(IsAdminUser())
@@ -57,48 +58,50 @@ def handle_forward_message(message: types.Message):
     )
 
 
+def _edit_card(call: types.CallbackQuery, text: str) -> None:
+    try:
+        bot.edit_message_text(
+            text=text,
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            parse_mode="html",
+        )
+    except Exception as error:  # the decision is saved, whatever the card shows
+        logging.error(utils.safe_error_text(error))
+
+
+def _customer_of(db, db_notification):
+    if db_notification.account_id:
+        db_account = get_account(db=db, account_id=db_notification.account_id)
+        return get_user(db=db, user_id=db_account.user_id)
+    return get_user(db=db, user_id=db_notification.user_id)
+
+
 @bot.callback_query_handler(
     func=lambda call: call.data.startswith("approve_notification:"), is_admin=True
 )
 def approve_notification(call: types.CallbackQuery):
-    telegram_user = call.from_user
-
     notification_id = int(call.data.split(":")[1])
     with GetDB() as db:
+        if not claim_decision(
+            db, notification_id, status=NotificationStatus.sent, approve=True
+        ):
+            _edit_card(call, ALREADY_HANDLED)
+            return
         db_notification = get_notification(db=db, notification_id=notification_id)
-
-        if db_notification.account_id:
-            db_account = get_account(db=db, account_id=db_notification.account_id)
-            db_user = get_user(db=db, user_id=db_account.user_id)
-        elif db_notification.user_id:
-            db_user = get_user(db=db, user_id=db_notification.user_id)
-
+        db.refresh(db_notification)
         try:
+            db_user = _customer_of(db, db_notification)
             bot.send_message(
                 text=db_notification.message,
                 chat_id=db_user.telegram_chat_id,
                 parse_mode="html",
             )
-
-            record(
-                db,
-                "notification.approved",
-                user_id=db_user.id,
-                summary=f"Notification {db_notification.id} approved",
-                details={"notification_id": db_notification.id},
-            )
-            update_status(
-                db=db,
-                db_notification=db_notification,
-                status=NotificationStatus.sent,
-                approve=True,
-            )
         except Exception as error:
-            logging.error(error)
-            record(
-                db,
+            logging.error(utils.safe_error_text(error))
+            record_now(
                 "notification.approved",
-                user_id=db_user.id,
+                user_id=db_notification.user_id,
                 result="failed",
                 summary=f"Notification {db_notification.id} approved but not sent",
                 details={
@@ -113,54 +116,40 @@ def approve_notification(call: types.CallbackQuery):
                 approve=True,
             )
             return
-
-        # apart: the customer has the message, whatever happens to this one
-        try:
-            bot.edit_message_text(
-                text=f"Notification with id <code>{db_notification.id}</code> Approved and Sent to {utils._html_name(db_user)}!",
-                chat_id=call.message.chat.id,
-                message_id=call.message.message_id,
-                parse_mode="html",
-            )
-        except Exception as error:
-            logging.error(type(error).__name__)
+        record_now(
+            "notification.approved",
+            user_id=db_user.id,
+            summary=f"Notification {db_notification.id} approved",
+            details={"notification_id": db_notification.id},
+        )
+        _edit_card(
+            call,
+            f"Notification with id <code>{db_notification.id}</code> Approved and Sent to {utils._html_name(db_user)}!",
+        )
 
 
 @bot.callback_query_handler(
     func=lambda call: call.data.startswith("decline_notification:"), is_admin=True
 )
 def decline_notification(call: types.CallbackQuery):
-    telegram_user = call.from_user
-
-    notification_id = call.data.split(":")[1]
+    notification_id = int(call.data.split(":")[1])
     with GetDB() as db:
+        if not claim_decision(
+            db, notification_id, status=NotificationStatus.canceled, approve=False
+        ):
+            _edit_card(call, ALREADY_HANDLED)
+            return
         db_notification = get_notification(db=db, notification_id=notification_id)
-
-        if db_notification.account_id:
-            db_account = get_account(db=db, account_id=db_notification.account_id)
-            db_user = get_user(db=db, user_id=db_account.user_id)
-        elif db_notification.user_id:
-            db_user = get_user(db=db, user_id=db_notification.user_id)
-
-        record(
-            db,
+        db_user = _customer_of(db, db_notification)
+        record_now(
             "notification.declined",
             user_id=db_user.id,
             summary=f"Notification {db_notification.id} declined",
             details={"notification_id": db_notification.id},
         )
-        update_status(
-            db=db,
-            db_notification=db_notification,
-            status=NotificationStatus.canceled,
-            approve=False,
-        )
-
-        bot.edit_message_text(
-            text=f"Notification with id <code>{db_notification.id}</code> Declined to sent to {utils._html_name(db_user)}!",
-            chat_id=call.message.chat.id,
-            message_id=call.message.message_id,
-            parse_mode="html",
+        _edit_card(
+            call,
+            f"Notification with id <code>{db_notification.id}</code> Declined to sent to {utils._html_name(db_user)}!",
         )
 
 

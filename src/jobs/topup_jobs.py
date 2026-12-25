@@ -1,8 +1,10 @@
 from datetime import datetime, timedelta
 
-from src import config, scheduler
+from src import scheduler
 from src.activity.actor import as_job
 from src.activity.service import record_now
+from src.admins import directory
+from src.admins.directory import AlertKind
 from src.commerce.models import Payment
 from src.commerce.schemas import PaymentStatus
 from src.database import GetDB
@@ -26,7 +28,11 @@ def _send_to_admin(text: str) -> None:
 
     if payment_bot is None:
         raise RuntimeError("payment bot is not configured")
-    payment_bot.send_message(config.TELEGRAM_ADMIN_ID, text)
+    for chat_id in directory.recipients(AlertKind.receipts):
+        try:
+            payment_bot.send_message(chat_id, text)
+        except Exception:  # one admin who blocked the bot must not stop the others
+            logger.exception("could not send a top-up reminder to an admin")
 
 
 @as_job("top-up reminder")

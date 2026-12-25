@@ -7,8 +7,7 @@
 set -euo pipefail
 shopt -s inherit_errexit # a failure inside $(...) counts too
 
-image=${IMAGE:-ghcr.io/eloravpn/eloravpnmanager}
-zip_name=elora-vpn-backend.zip
+image=${IMAGE:-ghcr.io/naderjafari/eloravpnmanager}
 
 fail() {
   echo "::error::$*" >&2
@@ -90,30 +89,18 @@ step_test_image() {
   deploy/tests/smoke.sh "$image@$DIGEST"
 }
 
-# For servers without Docker: install.sh downloads the first file of the latest release.
-step_zip() {
-  local container
-  # the panel from the tested image, not a second build
-  container=$(docker create "$image@$DIGEST")
-  rm -rf static "$zip_name"
-  docker cp --quiet "$container:/app/static" static
-  docker rm "$container" >/dev/null
-  zip -qr "$zip_name" static/ pyqrcode/ main.py .env.example alembic.ini requirements.txt src/
-}
-
 step_draft() {
   local draft options=()
   fetch_tag
   if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>&1); then
     [ "$draft" = true ] || fail "$TAG is public already."
-    # its notes may have been edited
-    gh release upload "$TAG" "$zip_name" --clobber
+    echo "The draft exists already. It may have been edited, so its notes stay."
     return
   fi
   [ "$draft" = "release not found" ] || fail "GitHub did not answer: $draft"
   python3 scripts/release_notes.py "$TAG" --since "$PREVIOUS" >notes.md
   if is_prerelease; then options=(--prerelease); fi
-  gh release create "$TAG" "$zip_name" --draft --verify-tag --title "Release Version ${TAG#v}" \
+  gh release create "$TAG" --draft --verify-tag --title "Release Version ${TAG#v}" \
     --notes-file notes.md "${options[@]}"
 }
 
@@ -166,12 +153,9 @@ step_deploy() {
 }
 
 step_publish() {
-  local files
   fetch_tag
   # a newer version can be public by now, and `latest` must not go back
   previous_release >/dev/null
-  files=$(gh release view "$TAG" --json assets --jq '[.assets[].name] | join(" ")')
-  [ "$files" = "$zip_name" ] || fail "The draft must have only the file $zip_name, but has: $files"
   if is_prerelease; then
     gh release edit "$TAG" --verify-tag --draft=false --prerelease --latest=false
     return
@@ -190,6 +174,6 @@ step_move_latest() {
 }
 
 case ${1:-} in
-  verify | push-image | test-image | zip | draft | deploy | publish | move-latest) "step_${1//-/_}" ;;
+  verify | push-image | test-image | draft | deploy | publish | move-latest) "step_${1//-/_}" ;;
   *) fail "Unknown step '${1:-}'." ;;
 esac

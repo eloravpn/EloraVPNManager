@@ -37,7 +37,7 @@ def get_activity(
     cursor: Optional[str] = Query(None, max_length=60),
     limit: int = Query(50, ge=1, le=100),
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     """Newest first. `end_date` is left out. `next` continues after the last item."""
     try:
@@ -63,7 +63,7 @@ def get_activity(
 
 
 @activity_router.get("/activity/actions", response_model=List[ActivityAction])
-def get_activity_actions(admin: Admin = Depends(Admin.get_current)):
+def get_activity_actions(admin: Admin = Depends(Admin.get_owner)):
     return [
         {"action": action, "label": label, "kind": kind}
         for kind, actions in (("event", EVENTS), ("bot", BOT_ACTIONS))
@@ -73,7 +73,7 @@ def get_activity_actions(admin: Admin = Depends(Admin.get_current)):
 
 @activity_router.get("/activity/settings", response_model=ActivitySettings)
 def get_activity_settings(
-    db: Session = Depends(get_db), admin: Admin = Depends(Admin.get_current)
+    db: Session = Depends(get_db), admin: Admin = Depends(Admin.get_owner)
 ):
     return load_settings(db)
 
@@ -82,7 +82,7 @@ def get_activity_settings(
 def put_activity_settings(
     data: ActivitySettings,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     save_settings(db, data)
     return load_settings(db)

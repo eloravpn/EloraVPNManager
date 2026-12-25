@@ -84,7 +84,9 @@ def _notify_waiting_for_capacity(db: Session, db_order, db_service, db_user):
         )
     except Exception as error:
         # no marker yet, so the next run tries again
-        logger.error(f"Could not alert admin about order {db_order.id}: {error}")
+        logger.error(
+            f"Could not alert admin about order {db_order.id}: {utils.safe_error_text(error)}"
+        )
         return
 
     record(
@@ -308,7 +310,7 @@ def process_paid_orders():
                 try:
                     _report_failed_order(db, order_id, user_id, error)
                 except Exception as alert_error:
-                    logger.error(alert_error)
+                    logger.error(utils.safe_error_text(alert_error))
 
 
 if config.ENABLE_ORDER_JOBS:

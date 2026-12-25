@@ -7,6 +7,7 @@ from html.parser import HTMLParser
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from src.admins.directory import AlertKind
 from src import config
 from src import messages as shared_messages
 from src.jobs import account_jobs, notification_jobs
@@ -87,15 +88,21 @@ class FreeServiceTest(unittest.TestCase):
         ):
             self.admin = utils.send_message_to_admin
             handlers.get_test_service(message)
+            self.alerts = [
+                c.kwargs.get("kind", AlertKind.system)
+                for c in utils.send_message_to_admin.call_args_list
+            ]
         bot.reply_to.assert_called_once()
         return bot.reply_to.call_args.args[1]
 
     def test_each_outcome_has_its_own_reply(self):
         self.assertEqual(self.press(0), messages.GET_TEST_SERVICE_UNAVAILABLE)
         self.assertEqual(self.press(3), messages.GET_TEST_SERVICE_SUCCESS)
+        self.assertEqual(self.alerts, [])
         self.assertEqual(
             self.press(3, error=RuntimeError("x")), messages.GET_TEST_SERVICE_FAILED
         )
+        self.assertEqual(self.alerts, [AlertKind.system])
         self.assertIn("سرویس رایگان گرفته‌اید", self.press(3, allowed=False))
 
     def test_the_admin_hears_only_of_a_failed_one(self):

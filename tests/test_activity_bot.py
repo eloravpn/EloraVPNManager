@@ -144,7 +144,7 @@ class ActivityCase(BotCase):
         self.addCleanup(utils._used_purchase_buttons.clear)
         self.bot.use_class_middlewares = True
         self.bot.middlewares = []
-        self.bot.setup_middleware(BotActivity(MENU, ADMIN))
+        self.bot.setup_middleware(BotActivity(MENU, {ADMIN: "boss"}.get))
         scope = lambda: contextlib.nullcontext(self.db)  # noqa: E731
         for module in (activity, activity_bot):
             patcher = patch.object(module, "GetDB", scope)
@@ -188,7 +188,7 @@ class ResultTest(ActivityCase):
     def test_the_admin(self):
         self.send("/help", chat_id=ADMIN)
         row = self.row()
-        self.assertEqual((row.actor_type, row.actor_name), ("admin", str(ADMIN)))
+        self.assertEqual((row.actor_type, row.actor_name), ("admin", "boss"))
 
     def test_the_text_is_not_kept(self):
         self.send("my private words")

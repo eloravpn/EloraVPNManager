@@ -2,7 +2,7 @@
 
 from contextvars import ContextVar
 from datetime import datetime
-from typing import Dict, Optional, Set, Tuple
+from typing import Callable, Dict, Optional, Set, Tuple
 
 from telebot import types
 from telebot.handler_backends import BaseMiddleware
@@ -159,20 +159,21 @@ def _step(chat_id: int) -> Optional[str]:
 class BotActivity(BaseMiddleware):
     """Nothing here may raise: TeleBot would then not run the handler."""
 
-    def __init__(self, menu: Set[str], admin_id: int):
+    def __init__(self, menu: Set[str], admin_name: Callable[[int], Optional[str]]):
         super().__init__()
         self.update_types = ["message", "callback_query"]
         self.menu = menu
-        self.admin_id = admin_id
+        self.admin_name = admin_name  # None for a customer
 
     def pre_process(self, message, data):
         try:
             update = _Update(datetime.utcnow())
             _update.set(update)
             sender = message.from_user.id
-            update.actor = Actor(
-                "admin" if sender == self.admin_id else "customer", str(sender)
-            )
+            update.actor = Actor("customer", str(sender))
+            name = self.admin_name(sender)
+            if name:
+                update.actor = Actor("admin", name)
             update.token = set_actor(update.actor)
         except Exception as error:
             logger.error(f"activity: bot update: {type(error).__name__}")

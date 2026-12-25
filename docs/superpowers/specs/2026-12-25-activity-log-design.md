@@ -248,3 +248,13 @@ All six go out in one release.
 ## Left to the builder
 
 Exact column lengths, the wording of summaries, which fields each subject lists, how the panel page is split into components, and test layout.
+
+## After admin accounts were merged
+
+Admin accounts (`2026-12-25-admin-accounts-design.md`) landed on `main` while this branch was open. What changed here:
+
+- The page, its settings and its API are for owners, like Settings and the admins' own activity.
+- An admin's entries carry their username, in the bots too.
+- The table `admin_audit_log` stays: sign-in limits depend on it, and nothing deletes it. Changes to admins are recorded only there. Sign-ins, settings, bank accounts and order edits are in both.
+- The alert **Customer messages** left My profile: the copies it switched are gone. Its column stays.
+- Times follow the admin's zone and calendar; the day filters are days of Tehran.

@@ -7,18 +7,18 @@ import List from '@mui/material/List';
 import IconButton from '@mui/material/IconButton';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import { Container, CssBaseline, Toolbar, Drawer } from '@mui/material';
+import { Container, CssBaseline, ListItemButton, Toolbar, Drawer } from '@mui/material';
 import MuiDrawer from '@mui/material/Drawer';
 import ListSubheader from '@mui/material/ListSubheader';
 import Typography from '@mui/material/Typography';
-import groups, { activePage } from './MenuConfig';
+import { activePage, visibleGroups } from './MenuConfig';
 import Item from './Item.js';
 import CustomMenu from '../components/menu';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import CustomAvatar from '../components/avatar';
 import { stringAvatar } from '../utils';
 import { Menu } from '@mui/icons-material';
-import { useLocalStorage } from 'hooks/useLocalStorage';
+import useMe from 'hooks/useMe';
 import { tokens } from 'theme/tokens';
 
 const drawerWidth = 220;
@@ -150,10 +150,8 @@ const Sidebar = (props) => {
   };
 
   const current = activePage(location.pathname);
-  // The signed-in admin, as saved by the login page. -1 reads it even past its expiry stamp,
-  // matching how the login page writes it.
-  const [appData] = useLocalStorage('appData', null, -1);
-  const username = appData?.user?.username || 'Admin';
+  const { username, full_name, role } = useMe();
+  const name = full_name || username;
 
   const renderDrawer = ({ expanded, withToggle }) => (
     <>
@@ -183,7 +181,7 @@ const Sidebar = (props) => {
         )}
       </DrawerHeader>
       <FireNav open={expanded} component="nav" aria-label="Main">
-        {groups.map(({ title, items }) => (
+        {visibleGroups(role).map(({ title, items }) => (
           <Fragment key={items[0].page}>
             {title && expanded && (
               <ListSubheader
@@ -200,6 +198,29 @@ const Sidebar = (props) => {
           </Fragment>
         ))}
       </FireNav>
+      <Box mt="auto" p={1}>
+        <ListItemButton
+          component={Link}
+          to="/profile"
+          selected={location.pathname === '/profile'}
+          aria-current={location.pathname === '/profile' ? 'page' : undefined}
+          aria-label={`My profile, ${name}`}
+          title={name}
+          sx={{ gap: 1.5, px: 0.5, borderRadius: 2 }}
+        >
+          <CustomAvatar {...stringAvatar(username)} />
+          {expanded && (
+            <Box minWidth={0}>
+              <Typography noWrap fontWeight={600}>
+                {name}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {role === 'owner' ? 'Owner' : 'Admin'}
+              </Typography>
+            </Box>
+          )}
+        </ListItemButton>
+      </Box>
     </>
   );
 
@@ -212,6 +233,12 @@ const Sidebar = (props) => {
         items={[
           {
             id: 1,
+            name: 'My profile',
+            icon: 'account_circle',
+            onClick: () => navigate('/profile')
+          },
+          {
+            id: 2,
             name: 'Logout',
             icon: 'logout',
             color: tokens.error,

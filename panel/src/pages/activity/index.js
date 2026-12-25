@@ -36,7 +36,7 @@ import debounce from 'lodash.debounce';
 import UserSelect from 'pages/components/select/users';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getActivity, getActivityActions } from 'services/activityService';
-import { getDayPersian } from 'utils';
+import { showMoment } from 'utils/moments';
 import Details from './Details';
 import { RESULTS, actorText, toQuery, usesDefaultPeriod } from './activityFormat';
 
@@ -110,7 +110,7 @@ const Rows = ({ rows, labelOf, onOpen }) => {
                   <Event row={row} label={labelOf(row)} />
                 </Typography>
                 <Typography variant="caption" color="text.secondary" flexShrink={0}>
-                  {getDayPersian(row.created_at)}
+                  {showMoment(row.created_at)}
                 </Typography>
               </Box>
               <Typography variant="body2" dir="auto" sx={{ overflowWrap: 'anywhere' }}>
@@ -141,7 +141,7 @@ const Rows = ({ rows, labelOf, onOpen }) => {
             {rows.map((row) => (
               // the button in the row is for the keyboard and for screen readers
               <TableRow key={row.id} hover onClick={() => onOpen(row)} sx={{ cursor: 'pointer' }}>
-                <TableCell sx={{ whiteSpace: 'nowrap' }}>{getDayPersian(row.created_at)}</TableCell>
+                <TableCell sx={{ whiteSpace: 'nowrap' }}>{showMoment(row.created_at)}</TableCell>
                 <TableCell>
                   <bdi>{customerOf(row)}</bdi>
                 </TableCell>
@@ -248,8 +248,8 @@ const Activity = () => {
         <TextField id="activity-order" name="order_id" label="Order ID" type="number" />
         <TextField id="activity-payment" name="payment_id" label="Payment ID" type="number" />
         <TextField id="activity-account" name="account_id" label="Account ID" type="number" />
-        <DatePicker name="start_date" label="From" />
-        <DatePicker name="end_date" label="To (included)" />
+        <DatePicker day name="start_date" label="From" />
+        <DatePicker day name="end_date" label="To (included)" />
       </FilterDrawer>
       <Details
         {...shown}

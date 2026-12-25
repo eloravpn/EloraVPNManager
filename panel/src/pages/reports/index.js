@@ -11,11 +11,11 @@ import {
   Typography
 } from '@mui/material';
 import Button from 'components/button';
-import dayjs from 'dayjs';
 import { useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { formatPaymentAccountLabel } from 'pages/payments/add_edit/discountUtils';
 import { separateNum } from 'utils';
+import { today } from 'utils/tehranDays';
 import PeriodView from './PeriodView';
 
 const money = (value) => separateNum(value, ',', '');
@@ -65,8 +65,8 @@ const SHOWN_DIFFERENCES = 5;
 const MoneyReport = () => {
   const [showAll, setShowAll] = useState(false);
   const [initial] = useState(() => ({
-    start_date: dayjs().subtract(29, 'day'),
-    end_date: dayjs()
+    start_date: today().subtract(29, 'day'),
+    end_date: today()
   }));
 
   return (

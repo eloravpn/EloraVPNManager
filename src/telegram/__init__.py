@@ -7,11 +7,11 @@ from telebot import TeleBot, apihelper
 
 from src import app
 from src.activity.bot import BotActivity
+from src.admins import directory
 from src.logger import logger
 
 from src.config import (
     CHECK_MODE,
-    TELEGRAM_ADMIN_ID,
     TELEGRAM_API_TOKEN,
     TELEGRAM_PROXY_URL,
     TELEGRAM_PAYMENT_API_TOKEN,
@@ -44,7 +44,7 @@ if TELEGRAM_API_TOKEN:
         # not at the top: it imports this package
         from src.telegram.user.purchase import MENU_CAPTIONS
 
-        bot.setup_middleware(BotActivity(MENU_CAPTIONS, TELEGRAM_ADMIN_ID))
+        bot.setup_middleware(BotActivity(MENU_CAPTIONS, directory.log_name))
 
         thread = Thread(target=bot.infinity_polling, daemon=True)
         thread.start()

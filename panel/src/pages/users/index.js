@@ -28,6 +28,8 @@ import UserSelect from 'pages/components/select/users';
 import SEGMENTS from './segments';
 import dayjs from 'dayjs';
 import { separateNum } from 'utils';
+import { showDay } from 'utils/moments';
+import { endOfDay, startOfDay } from 'utils/tehranDays';
 
 const pageName = 'Users';
 
@@ -56,10 +58,8 @@ const toParams = (values) => ({
   referral_user_id: values.referral_user_id || null,
   balance_min: values.balance_min === '' || values.balance_min == null ? null : values.balance_min,
   balance_max: values.balance_max === '' || values.balance_max == null ? null : values.balance_max,
-  created_from: values.created_from
-    ? dayjs(values.created_from).startOf('day').toISOString()
-    : null,
-  created_to: values.created_to ? dayjs(values.created_to).endOf('day').toISOString() : null
+  created_from: startOfDay(values.created_from),
+  created_to: endOfDay(values.created_to)
 });
 
 const describeFilters = (values) => {
@@ -79,12 +79,12 @@ const describeFilters = (values) => {
   if (values.created_from)
     chips.push({
       key: 'created_from',
-      label: `Joined from ${dayjs(values.created_from).format('YYYY-MM-DD')}`
+      label: `Joined from ${showDay(dayjs(values.created_from).format('YYYY-MM-DD'))}`
     });
   if (values.created_to)
     chips.push({
       key: 'created_to',
-      label: `Joined to ${dayjs(values.created_to).format('YYYY-MM-DD')}`
+      label: `Joined to ${showDay(dayjs(values.created_to).format('YYYY-MM-DD'))}`
     });
   return chips;
 };
@@ -256,11 +256,13 @@ const Users = () => {
               </Stack>
               <Stack direction="row" spacing={1}>
                 <DatePicker
+                  day
                   name="created_from"
                   label="Joined from"
                   slotProps={{ textField: { size: 'small' } }}
                 />
                 <DatePicker
+                  day
                   name="created_to"
                   label="Joined to"
                   slotProps={{ textField: { size: 'small' } }}

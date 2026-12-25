@@ -3,7 +3,8 @@ import { Stack, Typography } from '@mui/material';
 import Status from 'components/chip/Status';
 import { TwoLines } from 'components/grid_data/cells';
 import { enumLabel } from 'components/variables';
-import { getDayPersian, separateNum } from 'utils';
+import { separateNum } from 'utils';
+import { showMoment } from 'utils/moments';
 
 /**
  * A bot top-up starts with verify on, before anybody has looked at it, and keeps it when it is
@@ -14,7 +15,11 @@ export const isConfirmed = (row) =>
 
 export const verifyState = (row) => {
   if (!row.verify) return { main: 'Unverified' };
-  if (row.verified_by) return { main: row.verified_by, sub: getDayPersian(row.verified_at) };
+  if (row.reviewed_by && row.status !== 'PENDING') {
+    const verb = row.status === 'PAID' ? 'Approved' : 'Rejected';
+    return { main: `${verb} by ${row.reviewed_by}` };
+  }
+  if (row.verified_by) return { main: row.verified_by, sub: showMoment(row.verified_at) };
   return isConfirmed(row) ? { main: 'Verified', sub: 'No name saved' } : { main: 'Not confirmed' };
 };
 
@@ -101,10 +106,7 @@ const columns = [
     field: 'paid_at',
     minWidth: 168,
     renderCell: ({ row }) => (
-      <TwoLines
-        main={getDayPersian(row.paid_at)}
-        sub={`Modified ${getDayPersian(row.modified_at)}`}
-      />
+      <TwoLines main={showMoment(row.paid_at)} sub={`Modified ${showMoment(row.modified_at)}`} />
     )
   }
 ];

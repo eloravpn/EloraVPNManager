@@ -1,5 +1,5 @@
 import { TwoLines } from 'components/grid_data/cells';
-import { getDayPersian } from 'utils';
+import { showMoment } from 'utils/moments';
 
 const columns = [
   {
@@ -49,10 +49,7 @@ const columns = [
     field: 'created_at',
     minWidth: 168,
     renderCell: ({ row }) => (
-      <TwoLines
-        main={getDayPersian(row.created_at)}
-        sub={`Modified ${getDayPersian(row.modified_at)}`}
-      />
+      <TwoLines main={showMoment(row.created_at)} sub={`Modified ${showMoment(row.modified_at)}`} />
     )
   }
 ];

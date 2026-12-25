@@ -15,7 +15,9 @@ def make_app(router, db, signed_in=True):
     app.include_router(router, prefix="/api")
     app.dependency_overrides[get_db] = lambda: db
     if signed_in:
-        app.dependency_overrides[Admin.get_current] = lambda: Admin(username="boss")
+        boss = Admin(username="boss", role="owner")
+        app.dependency_overrides[Admin.get_current] = lambda: boss
+        app.dependency_overrides[Admin.get_owner] = lambda: boss
     return app
 
 

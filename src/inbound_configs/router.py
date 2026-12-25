@@ -22,7 +22,7 @@ router = APIRouter()
 def add_inbound_config(
     inbound_config: InboundConfigCreate,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_inbound = inbound_service.get_inbound(db, inbound_config.inbound_id)
     if not db_inbound:
@@ -50,7 +50,7 @@ def modify_inbound_config(
     inbound_config_id: int,
     inbound_config: InboundConfigModify,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_inbound_config = service.get_inbound_config(db, inbound_config_id)
 
@@ -70,7 +70,7 @@ def modify_inbound_config(
 def copy_inbound_config(
     inbound_config_id: int,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_inbound_config = service.get_inbound_config(db, inbound_config_id)
     if not db_inbound_config:
@@ -87,7 +87,7 @@ def copy_inbound_config(
 def get_inbound_config(
     inbound_config_id: int,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_inbound_config = service.get_inbound_config(db, inbound_config_id)
     if not db_inbound_config:
@@ -100,7 +100,7 @@ def get_inbound_config(
 def delete_inbound(
     inbound_config_id: int,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_inbound_config = service.get_inbound_config(db, inbound_config_id)
     if not db_inbound_config:
@@ -121,7 +121,7 @@ def get_inbound_configs(
     inbound_id: int = 0,
     q: str = None,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     if sort is not None:
         opts = sort.strip(",").split(",")

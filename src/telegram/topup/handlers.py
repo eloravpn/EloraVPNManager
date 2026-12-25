@@ -4,15 +4,16 @@ import hashlib
 from datetime import timezone
 from functools import wraps
 
-from telebot import types
-
 from src import config
 from src.activity.actor import acting
 from src.activity.bot import failed, refused
 from src.activity.service import record_now
+from src.admins import directory
+from src.admins.directory import AlertKind
 from src.logger import logger
 from src.database import GetDB
 from src.telegram import bot, payment_bot, utils
+from src.telegram.topup import command_menu
 from src.telegram.topup.messenger import TelebotMessenger
 from src.telegram.user import captions, discount_messages, purchase
 from src.telegram.user import messages as user_messages
@@ -20,6 +21,7 @@ from src.telegram.user.keyboard import BotUserKeyboard
 from src.topup import accounts as topup_accounts
 from src.topup import admin as topup_admin
 from src.topup import flow, messages, resume, service
+from src.topup.access import AdminAccess
 from src.topup.bonus import parse_toman_amount
 from src.topup.messenger import Button
 from src.topup.receipt import (
@@ -32,7 +34,13 @@ from src.topup.receipt import (
 
 messenger = TelebotMessenger(bot)
 admin_messenger = TelebotMessenger(payment_bot) if payment_bot else None
-ADMIN_IDS = {config.TELEGRAM_ADMIN_ID}
+admin_access = AdminAccess(
+    is_admin=directory.is_admin,
+    is_owner=directory.is_owner,
+    username_of=directory.username_of,
+    receipt_recipients=lambda: directory.recipients(AlertKind.receipts),
+    record=directory.record_by_telegram,
+)
 CANCEL_WORDS = {"/cancel", "انصراف"}
 REPROMPT_CONTENT_TYPES = [
     "text",
@@ -58,12 +66,12 @@ def _fmt(amount):
 
 
 admin = (
-    topup_admin.TopupAdmin(GetDB, ADMIN_IDS, messenger, admin_messenger)
+    topup_admin.TopupAdmin(GetDB, admin_access, messenger, admin_messenger)
     if admin_messenger is not None
     else None
 )
 accounts = (
-    topup_accounts.AccountAdmin(GetDB, ADMIN_IDS, admin_messenger)
+    topup_accounts.AccountAdmin(GetDB, admin_access, admin_messenger)
     if admin_messenger is not None
     else None
 )
@@ -263,7 +271,7 @@ def topup_cancel_request(call):
             return messenger.send_text(chat_id, messages.NOT_FOUND)
         amount = _fmt(payment.submitted_amount)
     messenger.send_text(chat_id, messages.CANCELLED_BY_CUSTOMER.format(id=payment_id))
-    for admin_id in ADMIN_IDS if admin_messenger else ():
+    for admin_id in admin_access.receipt_recipients() if admin_messenger else ():
         try:
             admin_messenger.send_text(
                 admin_id,
@@ -447,11 +455,12 @@ def topup_cancel(message):
 
 
 def by_payment_admin(handler):
-    """What the handler changes is logged under the Telegram id of who tapped or typed."""
+    """What the handler changes is logged under the name of who tapped or typed."""
 
     @wraps(handler)
     def run(update):
-        with acting("admin", str(update.from_user.id)):
+        sender = update.from_user.id
+        with acting("admin", directory.log_name(sender) or str(sender)):
             return handler(update)
 
     return run
@@ -489,25 +498,6 @@ def topup_admin_help(message):
     accounts.help(message.from_user.id, message.chat.id)
 
 
-def register_payment_bot_commands():
-    """Fill the Telegram command menu: full list for admins, start/help for everyone else."""
-
-    def to_commands(pairs):
-        return [types.BotCommand(name, description) for name, description in pairs]
-
-    try:
-        payment_bot.set_my_commands(
-            to_commands(messages.PUBLIC_COMMANDS), scope=types.BotCommandScopeDefault()
-        )
-        for admin_id in ADMIN_IDS:
-            payment_bot.set_my_commands(
-                to_commands(messages.ADMIN_COMMANDS),
-                scope=types.BotCommandScopeChat(admin_id),
-            )
-    except Exception:
-        logger.exception("could not set payment bot command menu")
-
-
 @by_payment_admin
 def topup_account_callback(call):
     if call.data == "ta:pend":
@@ -521,7 +511,7 @@ def topup_account_callback(call):
 
 @by_payment_admin
 def topup_account_text(message):
-    accounts.handle_edit_input(message.chat.id, message.text)
+    accounts.handle_edit_input(message.from_user.id, message.chat.id, message.text)
 
 
 @by_payment_admin
@@ -558,4 +548,4 @@ if payment_bot is not None and admin is not None:
         func=lambda m: _admin_step(m.chat.id) in topup_accounts.EDIT_STEPS
         and (m.text or "")[:1] != "/"
     )(topup_account_text)
-    register_payment_bot_commands()
+    command_menu.refresh_all()
