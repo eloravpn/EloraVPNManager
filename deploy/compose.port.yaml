@@ -1,0 +1,5 @@
+# The port of the old installation, so existing subscription links keep working.
+services:
+  caddy:
+    ports:
+      - "${ELORA_PORT:?set it in compose.env}:${ELORA_PORT}"
