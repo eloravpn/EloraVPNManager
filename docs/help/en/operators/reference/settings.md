@@ -62,6 +62,8 @@ The rewards and the texts of the invites. The page on setting up Invite Friends 
 
 There is nothing to fill in here. The tab shows "HTTPS certificates are managed by Docker." Elora gets the certificate during the installation and renews it by itself. The page on installing explains what it needs.
 
+There is one exception: a server that was moved from the old installation and is behind a CDN. It keeps a copy of its old certificate, and Elora does not renew that copy. The guide on moving an old server explains how to replace it.
+
 ## Rules and limits
 
 - A value saved here wins over the same value in the file `/opt/elora/.env`. If the field here is empty, the value in the file is used.
