@@ -19,7 +19,7 @@ GROUPS = (
     ("📚 Documentation", r"docs?"),
 )
 OTHER = "🔄 Other Changes"
-SCRIPT = "https://raw.githubusercontent.com/eloravpn/EloraVPNManager/main/install.sh"
+GUIDES = "https://github.com/NaderJafari/EloraVPNManager/blob/main/docs/deployment"
 TRY = """### Try this version
 
 Not for a server with customers. In Docker:
@@ -30,31 +30,9 @@ sudo elora update {version}
 """
 UPDATE = f"""### Install or update
 
-In Docker:
-
-```bash
-sudo elora update
-```
-
-Installed with `install.sh`:
-
-```bash
-curl -fsSL {SCRIPT} | sudo bash -s -- --update
-```
-
-New server, without Docker:
-
-```bash
-curl -fsSL {SCRIPT} | sudo bash
-```
-
-With your own domain and port:
-
-```bash
-curl -fsSL {SCRIPT} | sudo bash -s -- \\
-  --domain your-domain.com \\
-  --port 8080
-```
+- Elora runs in Docker already: `sudo elora update`
+- New server: [Install Elora]({GUIDES}/install.md)
+- Old server without Docker: [Move it into Docker]({GUIDES}/migrate-to-docker.md) ([فارسی]({GUIDES}/migrate-to-docker.fa.md)). Do not do a fresh install on it.
 """
 
 

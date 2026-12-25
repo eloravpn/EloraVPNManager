@@ -115,10 +115,6 @@
   ],
   "pending": [
     {
-      "path": "install.sh",
-      "page": "operators/getting-started/install-and-update"
-    },
-    {
       "path": "panel/src/pages/login/",
       "page": "operators/getting-started/first-setup"
     },

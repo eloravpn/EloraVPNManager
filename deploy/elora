@@ -6,7 +6,7 @@ set -euo pipefail
 
 home=${ELORA_HOME:-/opt/elora}
 project=${COMPOSE_PROJECT_NAME:-elora} # `name` in compose.yaml
-default_image=ghcr.io/eloravpn/eloravpnmanager:latest
+default_image=ghcr.io/naderjafari/eloravpnmanager:latest
 app_user=10001 # the user in the image
 backups_kept=10
 wait_seconds=${ELORA_WAIT_SECONDS:-240} # for a healthy start
@@ -82,17 +82,23 @@ setting() { # name, file
   sed -n "s/^$1=//p" "${2:-$home/compose.env}" | tail -n 1
 }
 
+# https://:<port> uses the certificate in $home/certificate, and only its own port.
+has_own_certificate() { [[ $(setting ELORA_SITES) = *https://:* ]]; }
+
 compose() {
   local files=(-f "$home/compose.yaml") sites site
   IFS=, read -ra sites <<<"$(setting ELORA_SITES)"
   for site in "${sites[@]}"; do
-    if [[ $site != *http://* ]]; then
+    if [[ $site != *http://* && $site != *https://:* ]]; then
       files+=(-f "$home/compose.https.yaml")
       break
     fi
   done
   if [ -n "$(setting ELORA_PORT)" ]; then
     files+=(-f "$home/compose.port.yaml")
+  fi
+  if has_own_certificate; then
+    files+=(-f "$home/compose.certificate.yaml")
   fi
   if [ -f "$home/config.json" ]; then
     files+=(-f "$home/compose.config.yaml")

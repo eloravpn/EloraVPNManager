@@ -27,7 +27,6 @@ case "$*" in
     [ -e "$WORK/draft" ] || { echo 'release not found' >&2 && exit 1; }
     cat "$WORK/draft"
     ;;
-  *"--json assets"*) cat "$WORK/assets" ;;
 esac
 STUB
 cat >"$work/bin/ssh" <<'STUB'
@@ -132,7 +131,7 @@ run 1 'no required reviewer' verify
 # --- draft
 export PREVIOUS=v1.0.0
 name="draft uses the tag's message and the commits as text"
-run 0 'gh release create v1.1.0 elora-vpn-backend.zip --draft --verify-tag' draft
+run 0 'gh release create v1.1.0 --draft --verify-tag' draft
 not_called --prerelease
 grep -qF -- '- Back up first.' notes.md
 grep -qF '$(touch hacked) `touch hacked`' notes.md
@@ -146,13 +145,12 @@ run 1 'error connecting' draft
 not_called 'release create'
 rm "$work/api-down"
 name="a second run keeps the notes of the draft"
-run 0 'gh release upload v1.1.0 elora-vpn-backend.zip' draft
+run 0 'its notes stay' draft
 not_called 'release create'
 not_called 'release edit'
 echo false >"$work/draft"
 name="draft does not touch a public release"
 run 1 'public already' draft
-not_called 'release upload'
 
 # --- deploy
 digest=sha256:$(printf 'a%.0s' $(seq 64))
@@ -188,7 +186,6 @@ DEPLOY_KNOWN_HOSTS='' run 1 'no secret DEPLOY_KNOWN_HOSTS' deploy
 [ ! -e "$work/ssh-arguments" ]
 
 # --- publish
-echo elora-vpn-backend.zip >"$work/assets"
 echo "$digest" >"$work/latest"
 name="publish moves latest, then makes the release public"
 run 0 'gh release edit v1.1.0 --verify-tag --draft=false --prerelease=false --latest' publish
@@ -206,9 +203,5 @@ name="publish refuses when a newer version is public"
 run 1 'is not newer' publish
 not_called imagetools
 echo v1.0.0 >"$work/published"
-echo 'elora-vpn-backend.zip notes.pdf' >"$work/assets"
-name="publish refuses other files, because install.sh takes the first"
-run 1 'must have only' publish
-not_called imagetools
 
 echo "All checks passed."

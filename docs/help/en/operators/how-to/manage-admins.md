@@ -60,19 +60,10 @@ Who approved or rejected a payment is on the **Payments** page.
 - **The panel says "Another admin already has this username".** Usernames of disabled admins count too. Choose another one, or enable the old admin.
 - **The panel says "Too many tries".** Wait for the time in the message, then try again.
 - **An admin forgot their password.** An owner chooses **Reset password**.
-- **No owner can sign in.** Somebody with root access to the server runs one of these commands, with the owner's username in place of `admin`. It prints a new temporary password, makes this admin an enabled owner, signs them out everywhere and unlinks their Telegram.
-
-  If Elora runs in Docker:
+- **No owner can sign in.** Somebody with root access to the server runs this command, with the owner's username in place of `admin`. It prints a new temporary password, makes this admin an enabled owner, signs them out everywhere and unlinks their Telegram.
 
   ```bash
   sudo elora reset-owner admin
-  ```
-
-  If it was installed with `install.sh`:
-
-  ```bash
-  cd /opt/elora-vpn
-  sudo ./venv/bin/python -m src.admins.reset_owner admin
   ```
 
   Changing the password in the server's `.env` file does not help. That login only creates the first owner.

@@ -1,6 +1,6 @@
 # Update and roll back
 
-For servers that run Elora in Docker. Read "Before you update" in the [release notes](https://github.com/eloravpn/EloraVPNManager/releases) first.
+For servers that run Elora in Docker. Read "Before you update" in the [release notes](https://github.com/NaderJafari/EloraVPNManager/releases) first.
 
 ## Update
 

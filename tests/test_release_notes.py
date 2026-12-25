@@ -49,12 +49,14 @@ class ReleaseNotesTest(unittest.TestCase):
     def test_a_pre_release_is_only_installed_by_name(self):
         notes = build_notes(["fix: one (a1)"], "v1.28.0-rc.1")
         self.assertIn("sudo elora update v1.28.0-rc.1\n", notes)
-        self.assertNotIn("install.sh", notes)
+        self.assertNotIn("docs/deployment/install.md", notes)
 
-    def test_tells_both_kinds_of_servers_how_to_update(self):
+    def test_tells_every_server_what_to_do(self):
         notes = build_notes(["fix: one (a1)"], "v1.28.0")
-        self.assertIn("sudo elora update", notes)
-        self.assertIn("main/install.sh | sudo bash", notes)
+        self.assertIn("`sudo elora update`", notes)
+        self.assertIn("docs/deployment/install.md", notes)
+        self.assertIn("docs/deployment/migrate-to-docker.md", notes)
+        self.assertNotIn("| sudo bash", notes)
 
 
 if __name__ == "__main__":

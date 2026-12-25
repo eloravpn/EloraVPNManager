@@ -29,7 +29,7 @@ COPY --chmod=755 docker/entrypoint.sh docker/entrypoint.sh
 COPY docker/wait_for_db.py docker/wait_for_db.py
 # by name: deploy/ can also hold a server's private settings
 COPY deploy/Caddyfile deploy/compose.env.example deploy/compose.yaml \
-  deploy/compose.config.yaml deploy/compose.https.yaml deploy/compose.port.yaml \
+  deploy/compose.certificate.yaml deploy/compose.config.yaml deploy/compose.https.yaml deploy/compose.port.yaml \
   deploy/migrate.sh server-files/
 COPY --chmod=755 deploy/elora deploy/elora-deploy server-files/
 COPY main.py alembic.ini ./
@@ -39,7 +39,7 @@ COPY --from=panel /build/panel/build/ static/
 # last, because they change with every release
 ARG VERSION=dev
 ARG BUILD_DATE=Unknown
-LABEL org.opencontainers.image.source="https://github.com/eloravpn/EloraVPNManager" \
+LABEL org.opencontainers.image.source="https://github.com/NaderJafari/EloraVPNManager" \
   org.opencontainers.image.version="$VERSION"
 RUN printf '__version__ = "%s"\n__build_date__ = "%s"\n' "$VERSION" "$BUILD_DATE" > version.py
 

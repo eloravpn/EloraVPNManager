@@ -21,7 +21,7 @@ curl -fsSL https://get.docker.com | sudo sh
 Get the server files. They come out of the Elora image.
 
 ```bash
-sudo docker run --rm --user 0 -v /opt/elora:/out ghcr.io/eloravpn/eloravpnmanager:latest server-files
+sudo docker run --rm --user 0 -v /opt/elora:/out ghcr.io/naderjafari/eloravpnmanager:latest server-files
 ```
 
 Install, with your own domain:

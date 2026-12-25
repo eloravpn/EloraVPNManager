@@ -26,7 +26,7 @@ test('a table renders as a table', () => {
 });
 
 test('Persian is right-to-left and code stays left-to-right', () => {
-  const { container } = show('# سلام\n\n```\ninstall.sh\n```', 'fa');
+  const { container } = show('# سلام\n\n```\nelora help\n```', 'fa');
   expect(container.querySelector('article')).toHaveAttribute('dir', 'rtl');
   expect(container.querySelector('article')).toHaveAttribute('lang', 'fa');
   expect(container.querySelector('pre')).toHaveAttribute('dir', 'ltr');
