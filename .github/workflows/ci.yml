@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, claude/migrate-to-docker] # TEMPORARY branch
+    branches: [main]
   workflow_call: # the release runs the same checks
 
 permissions:

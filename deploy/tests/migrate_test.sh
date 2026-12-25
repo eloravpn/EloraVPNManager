@@ -107,6 +107,7 @@ SQLALCHEMY_DATABASE_URL = "postgresql+psycopg2://$database:secret@localhost:$old
 SUBSCRIPTION_BASE_URL=http://$domain:$port/api/sub
 SETTINGS
 chmod 600 "$old/.env"
+echo '__version__ = "1.27.3"' >"$old/version.py" # install.sh writes it
 sed -i 's/"BASE_NAME": *"[^"]*"/"BASE_NAME": "My own name"/' "$old/static/config.json"
 grep -q "My own name" "$old/static/config.json"
 (cd "$old" && venv/bin/alembic upgrade head >"$work/output" 2>&1) || fail "the old version's migrations"
@@ -143,6 +144,7 @@ options=(--from "$old" --service "$service" --image "$image")
 files=$(find "$ELORA_HOME" | sort)
 migrate "check" 0 check "${options[@]}"
 says "http://$domain:$port"
+says "Old version: 1.27.3"
 old_sql "
   INSERT INTO config_settings (key, value, value_type) VALUES ('TELEGRAM_PROXY_URL', 'socks5://me:hidden@127.0.0.1:9', 'str');
   INSERT INTO host (id, host_zone_id, name, domain, ip, port, enable, type)

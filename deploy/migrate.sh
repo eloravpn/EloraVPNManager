@@ -180,8 +180,9 @@ plan_address() {
       sites="http://:$port"
       publish=$port
     elif [ "$port" = 80 ]; then
-      # the name too, or Caddy sends it to HTTPS
-      sites="$domain, http://$domain, http://:80"
+      # with http://:80 as well, Caddy would redirect the domain to HTTPS
+      sites="$domain, http://$domain"
+      note "Links that contain the server's IP address instead of $domain will stop working."
     else
       # any name, as before: old links can have the IP address
       sites="$domain, http://:$port"
@@ -193,7 +194,8 @@ plan_address() {
 
 # Health at the address of the old links, through Caddy on this server.
 address_answers() {
-  curl -fsS --max-time 10 --connect-to "::127.0.0.1:" "$address/api/health" >/dev/null
+  # a redirect is not an answer: clients that read subscription links may not follow it
+  [ "$(curl -sS --max-time 10 --connect-to "::127.0.0.1:" -o /dev/null -w '%{http_code}' "$address/api/health")" = 200 ]
 }
 
 wait_for() { # seconds, command...
