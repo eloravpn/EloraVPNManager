@@ -72,6 +72,7 @@ After pulling new code, run `alembic upgrade head` again.
 | Build the image that servers run | `docker build -t elora:dev .` |
 | Test that image with the whole stack (Linux, macOS or WSL) | `deploy/tests/smoke.sh elora:dev` |
 | Test installing, backing up and restoring with it, as root on a throwaway Linux machine | `sudo deploy/tests/server_test.sh elora:dev` |
-| Test updates and recovery with it, on the same kind of machine | `sudo deploy/tests/update_test.sh elora:dev` |
+| Test updates and recovery with it, on the same kind of machine, with systemd | `sudo deploy/tests/update_test.sh elora:dev` |
+| Test the deploy key; creates and removes the user `elora-deploy` | `sudo deploy/tests/deploy_key_test.sh` |
 
 To run the same checks as GitHub before pushing, see [the checks](../.claude/skills/run-checks/SKILL.md).

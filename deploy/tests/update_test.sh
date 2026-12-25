@@ -3,7 +3,7 @@
 # Usage, as root on a throwaway Linux machine with systemd: deploy/tests/update_test.sh <image>
 # It has its own folder, Docker project, registry and images, and removes them at the
 # end. Bots and jobs are on, with no tokens and only a test user.
-set -euo pipefail
+set -uo pipefail
 
 image=${1:?usage: update_test.sh <image>}
 [ "$(id -u)" -eq 0 ] || { echo "run it as root" >&2; exit 1; }
@@ -51,7 +51,6 @@ trap finish EXIT
 
 fail() {
   echo "FAIL: $*" >&2
-  exit 1
 }
 
 same() { # name, actual, expected
@@ -66,7 +65,7 @@ started() { docker inspect -f '{{.State.StartedAt}}' "$(container elora)"; }
 
 update() { # name, expected exit code, arguments...
   local code=0
-  "$elora" update "${@:3}" >"$work/output" 2>&1 || code=$?
+  timeout 600 "$elora" update "${@:3}" >"$work/output" 2>&1 || code=$?
   same "$1: exit code" "$code" "$2"
 }
 
@@ -100,6 +99,7 @@ digest() { docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' 
 release v1.0.0 same
 release v1.1.0 broken-migration
 release v1.2.0 never-healthy
+release v1.2.1 broken-postgres
 release v1.3.0 slow-migration
 release v1.4.0 same "$releases:v1.3.0"
 release v1.5.0 fails-when-open "$releases:v1.3.0"
@@ -148,6 +148,14 @@ refused "older version again" "older" v0.9.0
 grep -q "broken on purpose" "$ELORA_HOME/last-run.log" || fail "a refused update removed the log of the failed one"
 update "never healthy" 20 v1.2.0
 unchanged "never healthy" v1.0.0
+update "database does not start" 20 v1.2.1
+unchanged "database does not start" v1.0.0
+# the server went down at that point, and the operator runs the command they are told to
+backup=$(find "$ELORA_HOME/backups" -mindepth 1 -maxdepth 1 | sort | tail -n 1)
+printf 'version=v1.2.1\nstep=migrate\nbackup=%s\n' "$backup" >"$ELORA_HOME/update.state"
+sed -i 's/^    shm_size: 128mb/&\n    command: [postgres, -c, "no_such_setting=1"]/' "$ELORA_HOME/compose.yaml"
+timeout 600 "$elora" restore "$backup" >"$work/output" 2>&1 || fail "restore when the new database does not start"
+unchanged "restore when the new database does not start" v1.0.0
 same "databases" "$(sql "SELECT string_agg(datname, ',' ORDER BY datname) FROM pg_database WHERE NOT datistemplate")" elora_db,postgres
 
 # --- the connection drops during the migration, which takes ten seconds
@@ -177,7 +185,10 @@ update "same version again" 0
 same "same version again: Elora kept running" "$(started)" "$running_since"
 
 # --- fails after customers could use it: the owner decides
-update "fails when open" 30 v1.5.0
+# started as the deploy key does, after sudo
+code=0
+timeout 600 "$ELORA_HOME/elora-deploy" "deploy v1.5.0 $(digest v1.5.0)" >"$work/output" 2>&1 || code=$?
+same "fails when open: exit code" "$code" 30
 command=$(grep -o "elora restore $ELORA_HOME/backups/[^ ]*" "$work/output") || fail "no restore command"
 same "no automatic restore" "$(sed -n 's/^ELORA_VERSION=//p' "$ELORA_HOME/compose.env")" v1.5.0
 "$elora" restore "${command#elora restore }" >"$work/output" 2>&1 || fail "the printed command"

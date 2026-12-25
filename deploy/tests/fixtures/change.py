@@ -49,6 +49,13 @@ elif kind == "broken-migration":
 elif kind == "never-healthy":
     add_migration("7e5700000003", DAMAGE)
     change_health("is_healthy = lambda db: False")
+elif kind == "broken-postgres":
+    compose = Path("/app/server-files/compose.yaml")
+    line = "    shm_size: 128mb\n"
+    text = compose.read_text()
+    assert text.count(line) == 1
+    broken = '    command: [postgres, -c, "no_such_setting=1"]\n'
+    compose.write_text(text.replace(line, line + broken))
 elif kind == "fails-when-open":
     change_health(
         "from src.config import CHECK_MODE\n\nis_healthy = lambda db: CHECK_MODE"

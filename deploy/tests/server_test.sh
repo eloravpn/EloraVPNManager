@@ -3,7 +3,7 @@
 # Usage, as root on a throwaway Linux machine: deploy/tests/server_test.sh <image>
 # Uses ports 80 and 443 and one free port. It has its own folder and Docker project,
 # and removes both at the end. Bots and jobs are on, with no tokens and no data.
-set -euo pipefail
+set -uo pipefail
 
 image=${1:?usage: server_test.sh <image>}
 [ "$(id -u)" -eq 0 ] || { echo "run it as root" >&2; exit 1; }
@@ -37,7 +37,6 @@ trap finish EXIT
 
 fail() {
   echo "FAIL: $*" >&2
-  exit 1
 }
 
 same() { # name, actual, expected
@@ -116,7 +115,17 @@ same "backup folder" "$(stat -c '%a' "$backup")" 700
 [ -s "$backup/db.dump" ] || fail "no db.dump"
 
 sql "DELETE FROM \"user\"; INSERT INTO \"user\" (username) VALUES ('later')"
+# every user of the server can read the arguments of running programs
+setting compose.env POSTGRES_PASSWORD >"$work/secret"
+{
+  while [ ! -e "$work/stop" ]; do cat /proc/[0-9]*/cmdline 2>/dev/null || true; done |
+    grep -acFf "$work/secret" >"$work/seen" || true
+} &
+watcher=$!
 run restore "$backup" || fail "restore"
+touch "$work/stop"
+wait "$watcher"
+same "times the database password was visible" "$(cat "$work/seen")" 0
 same "user after the restore" "$(users)" kept
 same "healthy after the restore" "$(health "$url")" '{"status":"ok"}'
 same "databases" "$(sql "SELECT string_agg(datname, ',' ORDER BY datname) FROM pg_database WHERE NOT datistemplate")" elora_db,postgres

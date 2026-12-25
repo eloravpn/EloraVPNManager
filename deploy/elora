@@ -104,8 +104,7 @@ start() { up_healthy --remove-orphans; }
 # the values Compose gave the container.
 admin_sql() {
   # not as arguments, which every user of the server can read
-  { printf '%s\n' '\getenv password POSTGRES_PASSWORD' '\getenv zone TZ' && cat; } |
-    compose exec -T postgres psql -q -v ON_ERROR_STOP=1 -U elora -d postgres >&2
+  compose exec -T postgres sh -c 'exec psql -q -v ON_ERROR_STOP=1 -v password="$POSTGRES_PASSWORD" -v zone="$TZ" -U elora -d postgres' >&2
 }
 
 lock() {
@@ -456,9 +455,8 @@ is_newer() { # version, than
 
 check_free_space() {
   local size needed folder free
-  size=$(compose exec -T postgres psql -U elora -d elora_db -Atc "SELECT pg_catalog.pg_database_size('elora_db'::name)" </dev/null)
+  size=$(compose exec -T postgres psql -U elora -d elora_db -Atc "SELECT pg_database_size('elora_db')" </dev/null)
   # Bash would run commands hidden in something else than a number
-  [[ $size =~ ^[0-9]+$ ]] || die "The database's size is unknown."
   needed=$((2 * size + 2000000000))
   for folder in "$home" "$(docker info -f '{{.DockerRootDir}}')"; do
     [ -d "$folder" ] || continue

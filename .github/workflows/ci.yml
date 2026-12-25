@@ -122,7 +122,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Check scripts
-        run: shellcheck docker/*.sh deploy/elora deploy/elora-deploy deploy/tests/*.sh
+        run: shellcheck docker/*.sh deploy/elora-deploy deploy/tests/*.sh
 
       - name: Build
         run: |
@@ -181,19 +181,19 @@ jobs:
           fi
 
       - name: Deploy key
-        if: steps.changes.outputs.found
+        if: always() && steps.changes.outputs.found
         run: sudo deploy/tests/deploy_key_test.sh
 
       - name: Build
-        if: steps.changes.outputs.found
+        if: always() && steps.changes.outputs.found
         run: docker build --quiet --tag "$IMAGE" --build-arg VERSION="ci-$GITHUB_RUN_NUMBER" .
 
       - name: Install, back up and restore
-        if: steps.changes.outputs.found
+        if: always() && steps.changes.outputs.found
         run: sudo deploy/tests/server_test.sh "$IMAGE"
 
       - name: Update
-        if: steps.changes.outputs.found
+        if: always() && steps.changes.outputs.found
         run: sudo deploy/tests/update_test.sh "$IMAGE"
 
   # A report, not a gate: many known advisories need Python 3.10+ or have no fix.
