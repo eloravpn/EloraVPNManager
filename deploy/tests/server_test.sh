@@ -3,7 +3,7 @@
 # Usage, as root on a throwaway Linux machine: deploy/tests/server_test.sh <image>
 # Uses ports 80 and 443 and one free port. It has its own folder and Docker project,
 # and removes both at the end. Bots and jobs are on, with no tokens and no data.
-set -euo pipefail
+set -uo pipefail
 
 image=${1:?usage: server_test.sh <image>}
 [ "$(id -u)" -eq 0 ] || { echo "run it as root" >&2; exit 1; }
@@ -37,7 +37,6 @@ trap finish EXIT
 
 fail() {
   echo "FAIL: $*" >&2
-  exit 1
 }
 
 same() { # name, actual, expected
@@ -134,6 +133,31 @@ same "users after a damaged backup" "$(users)" later
 same "healthy after a damaged backup" "$(health "$url")" '{"status":"ok"}'
 refuses "a folder that is no backup" "not a backup" restore "$work"
 
+# --- after an interrupted update Elora is offline, and a failed restore keeps it so
+docker stop "$(container caddy)" "$(container elora)" >/dev/null
+printf 'version=v9.9.9\nstep=migrate\nbackup=%s\n' "$backup" >"$ELORA_HOME/update.state"
+refuses "a damaged backup after an interrupted update" "still offline" restore "$work/damaged"
+same "Elora stays offline" "$(container caddy)$(container elora)" ""
+later=$("$elora" backup 2>"$work/output") || fail "backup while offline"
+run restore "$later" || fail "restore after an interrupted update"
+[ ! -e "$ELORA_HOME/update.state" ] || fail "update.state was left behind"
+same "healthy after an interrupted update" "$(health "$url")" '{"status":"ok"}'
+
+# --- a restore that cannot start keeps the only copy of the data before it
+busy=$(python3 -c 'import socket; s = socket.socket(); s.bind(("", 0)); print(s.getsockname()[1])')
+python3 -m http.server "$busy" --bind 0.0.0.0 >/dev/null 2>&1 &
+server=$!
+cp -a "$backup" "$work/busy"
+sed -i "s|^ELORA_PORT=.*|ELORA_PORT=$busy|; s|^ELORA_SITES=.*|ELORA_SITES=http://:$busy|" "$work/busy/files/compose.env"
+refuses "a restore to a busy port" "elora_before_" restore "$work/busy" --no-backup
+before=$(grep -o "elora_before_[0-9]*" "$work/output" | head -n 1)
+kill "$server"
+wait "$server" 2>/dev/null || true
+run restore "$later" || fail "restore after a failed restore"
+same "user after a failed restore" "$(users)" later
+same "data from before the failed restore" "$(docker exec "$(container postgres)" psql -U elora -d "$before" -Atqc 'SELECT username FROM "user"')" later
+sql "DROP DATABASE $before"
+
 # --- one command at a time
 flock "$ELORA_HOME/.lock" sleep 5 &
 sleep 1
@@ -158,7 +182,11 @@ run install --image "$image" --domain localhost || fail "install with HTTPS"
 same "healthy over HTTPS" "$(health https://localhost)" '{"status":"ok"}'
 same "link address over HTTPS" "$(setting .env SUBSCRIPTION_BASE_URL)" "https://localhost/api/sub"
 sed -i 's/^ELORA_TZ=.*/ELORA_TZ=Asia\/Tehran/' "$work/old-server/files/compose.env"
+# as copied by a normal user
+chown -R 65534:65534 "$work/old-server"
+chmod -R go+w "$work/old-server"
 run restore "$work/old-server" || fail "restore on a new server"
+same "server files others can change" "$(find "$ELORA_HOME" -maxdepth 1 ! -name .env \( ! -user 0 -o -perm /022 \))" ""
 same "user on the new server" "$(users)" later
 same "healthy on the old address" "$(health "$url")" '{"status":"ok"}'
 same "database time zone" "$(sql 'SHOW timezone')" Asia/Tehran

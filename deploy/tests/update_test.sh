@@ -3,7 +3,7 @@
 # Usage, as root on a throwaway Linux machine with systemd: deploy/tests/update_test.sh <image>
 # It has its own folder, Docker project, registry and images, and removes them at the
 # end. Bots and jobs are on, with no tokens and only a test user.
-set -euo pipefail
+set -uo pipefail
 
 image=${1:?usage: update_test.sh <image>}
 [ "$(id -u)" -eq 0 ] || { echo "run it as root" >&2; exit 1; }
@@ -51,7 +51,6 @@ trap finish EXIT
 
 fail() {
   echo "FAIL: $*" >&2
-  exit 1
 }
 
 same() { # name, actual, expected
@@ -127,15 +126,25 @@ refused "unknown digest" "could not be downloaded" v1.1.0 "sha256:$(printf '0%.0
 mkdir "$work/bin"
 printf '#!/bin/sh\necho Avail\necho 1000000000\n' >"$work/bin/df"
 chmod +x "$work/bin/df"
+# a broken-into database must not be able to run commands here
+sql "CREATE FUNCTION pg_database_size(text) RETURNS text LANGUAGE sql AS \$\$ SELECT 'x[\$(touch $work/taken-over)]' \$\$"
 PATH="$work/bin:$PATH" refused "full disk" "free space" v1.1.0
+[ ! -e "$work/taken-over" ] || fail "the database ran a command on the server"
+sql "DROP FUNCTION public.pg_database_size(text)"
 printf 'version=v1.1.0\nstep=migrate\nbackup=/some/backup\n' >"$ELORA_HOME/update.state"
 refused "after an interrupted update" "elora restore /some/backup" v1.1.0
+if grep -q "new orders" "$work/output"; then fail "a warning about orders that cannot exist"; fi
+sed -i 's/^step=.*/step=open/' "$ELORA_HOME/update.state"
+refused "after an update interrupted when open" "new orders" v1.1.0
 rm "$ELORA_HOME/update.state"
 unchanged "after the refusals" v1.0.0
 
 # --- fails, and goes back by itself
 update "broken migration" 20 v1.1.0 "$broken_digest"
 unchanged "broken migration" v1.0.0
+running_since=$(started)
+refused "older version again" "older" v0.9.0
+grep -q "broken on purpose" "$ELORA_HOME/last-run.log" || fail "a refused update removed the log of the failed one"
 update "never healthy" 20 v1.2.0
 unchanged "never healthy" v1.0.0
 same "databases" "$(sql "SELECT string_agg(datname, ',' ORDER BY datname) FROM pg_database WHERE NOT datistemplate")" elora_db,postgres

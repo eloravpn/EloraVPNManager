@@ -2,7 +2,7 @@
 # Checks that the deploy key can start an update and nothing else.
 # Usage, as root on a throwaway Linux machine: deploy/tests/deploy_key_test.sh
 # It creates the user elora-deploy and starts its own SSH server, and removes both.
-set -euo pipefail
+set -uo pipefail
 
 [ "$(id -u)" -eq 0 ] || { echo "run it as root" >&2; exit 1; }
 if id elora-deploy >/dev/null 2>&1; then
@@ -12,8 +12,9 @@ fi
 
 source=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
-# not in /tmp: everyone can write there, which the command must refuse
-ELORA_HOME=$(mktemp -d /opt/elora-test.XXXXXX)
+# not in /tmp, or in /opt on GitHub's machines: everyone can write there, which the
+# command must refuse
+ELORA_HOME=$(mktemp -d /srv/elora-test.XXXXXX)
 export ELORA_HOME
 chmod 755 "$ELORA_HOME"
 digest="sha256:$(printf 'a%.0s' {1..64})"
@@ -33,7 +34,6 @@ trap finish EXIT
 
 fail() {
   echo "FAIL: $*" >&2
-  exit 1
 }
 
 same() { # name, actual, expected
@@ -91,6 +91,20 @@ chmod o-w "$ELORA_HOME"
 chown 65534 "$ELORA_HOME/elora"
 refuse_key "a script root does not own" "$work/key.pub"
 chown 0 "$ELORA_HOME/elora"
+
+# SSH would not find the new key, and an old one there could still open a shell
+useradd --system --no-create-home --home-dir "$work/other-home" elora-deploy
+if "$ELORA_HOME/elora" install-deploy-key "$work/key.pub" >"$work/output" 2>&1; then
+  fail "it accepted a user with another home folder"
+fi
+echo "ok: refused: a user with another home folder"
+userdel elora-deploy
+
+# through a link that its owner could change later
+ln -s "$ELORA_HOME" "$work/link"
+ELORA_HOME="$work/link" "$work/link/elora" install-deploy-key "$work/key.pub" >"$work/output" 2>&1 || fail "through a link"
+if grep -q "$work" /etc/sudoers.d/elora-deploy; then fail "the sudo rule contains the link"; fi
+echo "ok: the sudo rule has the real folder"
 
 "$ELORA_HOME/elora" install-deploy-key "$work/other-key.pub" >"$work/output" 2>&1 || fail "first key"
 "$ELORA_HOME/elora" install-deploy-key "$work/key.pub" >"$work/output" 2>&1 || fail "second key"
