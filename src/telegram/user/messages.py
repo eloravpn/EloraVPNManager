@@ -309,9 +309,7 @@ CHANGE_SERVICE_NAME_SUCCESS = """
 """
 
 # asked for a name or a code while a top-up waits for its receipt
-RECEIPT_FIRST = (
-    "⚠️ ابتدا تصویر یا فایل PDF رسید پرداخت را بفرستید یا برای لغو شارژ، «انصراف» را بفرستید."
-)
+RECEIPT_FIRST = "⚠️ ابتدا تصویر یا فایل PDF رسید پرداخت را بفرستید یا برای لغو شارژ، «انصراف» را بفرستید."
 RENAME_BAD_NAME = "⚠️ نام باید یک خط و بین ۱ تا ۴۰ نویسه باشد. لطفاً نام دیگری بفرستید یا «انصراف» را بزنید."
 RENAME_CANCELLED = "تغییر نام لغو شد."
 RENAME_ACCOUNT_GONE = "این سرویس دیگر وجود ندارد یا مال شما نیست؛ نامی ثبت نشد."

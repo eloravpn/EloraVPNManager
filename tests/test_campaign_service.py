@@ -343,8 +343,9 @@ class TestCampaignService(unittest.TestCase):
     def test_send_test_reports_network_errors(self):
         import requests
 
-        with patch.object(campaign_service.utils, "bot") as bot, patch.object(
-            campaign_service, "TELEGRAM_ADMIN_ID", 1
+        with (
+            patch.object(campaign_service.utils, "bot") as bot,
+            patch.object(campaign_service, "TELEGRAM_ADMIN_ID", 1),
         ):
             bot.send_message.side_effect = requests.exceptions.ConnectionError()
             result = send_test(self._data())
@@ -371,8 +372,9 @@ class TestCampaignService(unittest.TestCase):
             None,
             {"error_code": 400, "description": "Bad Request: can't parse entities"},
         )
-        with patch.object(campaign_service.utils, "bot") as bot, patch.object(
-            campaign_service, "TELEGRAM_ADMIN_ID", 1
+        with (
+            patch.object(campaign_service.utils, "bot") as bot,
+            patch.object(campaign_service, "TELEGRAM_ADMIN_ID", 1),
         ):
             bot.send_message.side_effect = error
             result = send_test(self._data())

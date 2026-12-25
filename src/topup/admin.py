@@ -38,15 +38,18 @@ class TopupAdmin:
         customer: Messenger,
         admin: Messenger,
     ):
-        self._session = session_factory  # callable -> context manager yielding a Session
+        self._session = (
+            session_factory  # callable -> context manager yielding a Session
+        )
         self._admins = set(admin_ids)
         self._customer = customer
         self._admin = admin
 
     # ---- callbacks: button tokens tu:<action>:<payment_id> -------------------
 
-    def handle_callback(self, *, user_id: int, chat_id: int, data: str,
-                        message_id: Optional[int] = None) -> str:
+    def handle_callback(
+        self, *, user_id: int, chat_id: int, data: str, message_id: Optional[int] = None
+    ) -> str:
         if user_id not in self._admins:
             return messages.NOT_ADMIN
         parts = data.split(":")
@@ -60,19 +63,28 @@ class TopupAdmin:
             self._settle_card(chat_id, message_id, payment_id, toast)
             return toast
         if action == "r":
-            return self.ask_reject_reason(chat_id, payment_id, card_message_id=message_id)
+            return self.ask_reject_reason(
+                chat_id, payment_id, card_message_id=message_id
+            )
         if action in ("rp", "rn"):  # a preset reason by index, or none
             presets = messages.REJECT_PRESETS
             if action == "rp" and not (index is not None and 0 <= index < len(presets)):
                 return ""
             return self.reject_with_reason(
-                user_id, chat_id, payment_id, presets[index] if action == "rp" else None, message_id)
+                user_id,
+                chat_id,
+                payment_id,
+                presets[index] if action == "rp" else None,
+                message_id,
+            )
         if action == "rw":
             return self.start_reject_text(chat_id, payment_id)
         if action == "adj":
             return self.start_adjust(chat_id, payment_id, card_message_id=message_id)
         if action == "ok":
-            return self.confirm_adjust(user_id, chat_id, payment_id, preview_message_id=message_id)
+            return self.confirm_adjust(
+                user_id, chat_id, payment_id, preview_message_id=message_id
+            )
         if action in ("back", "card"):
             return self.back_to_card(chat_id, payment_id)
         return ""
@@ -85,26 +97,39 @@ class TopupAdmin:
         with self._session() as db:
             rows = (
                 db.query(Payment)
-                .filter(Payment.source == "BOT_TOPUP", Payment.status == PaymentStatus.pending)
+                .filter(
+                    Payment.source == "BOT_TOPUP",
+                    Payment.status == PaymentStatus.pending,
+                )
                 .order_by(Payment.id.desc())
                 .limit(10)
                 .all()
             )
             buttons = [
-                [Button(f"#{p.id} · {_fmt(p.submitted_amount)} تومان", f"tu:card:{p.id}")]
+                [
+                    Button(
+                        f"#{p.id} · {_fmt(p.submitted_amount)} تومان", f"tu:card:{p.id}"
+                    )
+                ]
                 for p in rows
             ]
         if not buttons:
             self._admin.send_text(chat_id, messages.NO_PENDING)
             return
-        self._admin.send_text(chat_id, messages.PENDING_LIST.format(count=len(buttons)), buttons)
+        self._admin.send_text(
+            chat_id, messages.PENDING_LIST.format(count=len(buttons)), buttons
+        )
 
     def approve(self, admin_id: int, payment_id: int) -> str:
         with self._session() as db:
             try:
-                payment = service.approve_topup(db, payment_id=payment_id, admin_id=admin_id)
+                payment = service.approve_topup(
+                    db, payment_id=payment_id, admin_id=admin_id
+                )
             except service.AlreadyProcessed as error:
-                return messages.ALREADY_PROCESSED.format(status=messages.status_label(error.status))
+                return messages.ALREADY_PROCESSED.format(
+                    status=messages.status_label(error.status)
+                )
             except service.NotFound:
                 return messages.NOT_FOUND
             text, chat_id = self._approved_message(db, payment)
@@ -112,12 +137,18 @@ class TopupAdmin:
         _best_effort(self._customer.send_text, chat_id, text, buttons)
         return APPROVED_TOAST
 
-    def reject(self, admin_id: int, payment_id: int, reason: Optional[str] = None) -> str:
+    def reject(
+        self, admin_id: int, payment_id: int, reason: Optional[str] = None
+    ) -> str:
         with self._session() as db:
             try:
-                payment = service.reject_topup(db, payment_id=payment_id, admin_id=admin_id, reason=reason)
+                payment = service.reject_topup(
+                    db, payment_id=payment_id, admin_id=admin_id, reason=reason
+                )
             except service.AlreadyProcessed as error:
-                return messages.ALREADY_PROCESSED.format(status=messages.status_label(error.status))
+                return messages.ALREADY_PROCESSED.format(
+                    status=messages.status_label(error.status)
+                )
             except service.NotFound:
                 return messages.NOT_FOUND
             chat_id = db.get(User, payment.user_id).telegram_chat_id
@@ -125,21 +156,37 @@ class TopupAdmin:
         _best_effort(self._customer.send_text, chat_id, text)
         return REJECTED_TOAST
 
-    def ask_reject_reason(self, chat_id: int, payment_id: int, card_message_id: Optional[int] = None) -> str:
+    def ask_reject_reason(
+        self, chat_id: int, payment_id: int, card_message_id: Optional[int] = None
+    ) -> str:
         """Nothing is rejected here: the admin first picks a reason (or none)."""
         with self._session() as db:
             payment = db.get(Payment, payment_id)
             if payment is None:
                 return messages.NOT_FOUND
             if payment.status != PaymentStatus.pending:
-                return messages.ALREADY_PROCESSED.format(status=messages.status_label(payment.status.value))
+                return messages.ALREADY_PROCESSED.format(
+                    status=messages.status_label(payment.status.value)
+                )
             flow.clear(db, chat_id, "admin")
-            flow.set_step(db, chat_id, "admin", "REJECT_CHOICE",
-                          {"payment_id": payment_id, "card_message_id": card_message_id})
-        rows = [[Button(text, f"tu:rp:{payment_id}:{i}")] for i, text in enumerate(messages.REJECT_PRESETS)]
-        rows += [[Button(messages.REJECT_WRITE, f"tu:rw:{payment_id}"),
-                  Button(messages.REJECT_NONE, f"tu:rn:{payment_id}")],
-                 [Button(messages.REJECT_BACK, f"tu:back:{payment_id}")]]
+            flow.set_step(
+                db,
+                chat_id,
+                "admin",
+                "REJECT_CHOICE",
+                {"payment_id": payment_id, "card_message_id": card_message_id},
+            )
+        rows = [
+            [Button(text, f"tu:rp:{payment_id}:{i}")]
+            for i, text in enumerate(messages.REJECT_PRESETS)
+        ]
+        rows += [
+            [
+                Button(messages.REJECT_WRITE, f"tu:rw:{payment_id}"),
+                Button(messages.REJECT_NONE, f"tu:rn:{payment_id}"),
+            ],
+            [Button(messages.REJECT_BACK, f"tu:back:{payment_id}")],
+        ]
         self._admin.send_text(chat_id, messages.REJECT_ASK.format(id=payment_id), rows)
         return ""
 
@@ -149,10 +196,19 @@ class TopupAdmin:
             return state.payload.get("card_message_id")
         return None
 
-    def reject_with_reason(self, admin_id: int, chat_id: int, payment_id: int, reason: Optional[str],
-                           choice_message_id: Optional[int] = None, card_message_id: Optional[int] = None) -> str:
+    def reject_with_reason(
+        self,
+        admin_id: int,
+        chat_id: int,
+        payment_id: int,
+        reason: Optional[str],
+        choice_message_id: Optional[int] = None,
+        card_message_id: Optional[int] = None,
+    ) -> str:
         with self._session() as db:
-            card_message_id = card_message_id or self._card_id_for(db, chat_id, payment_id)
+            card_message_id = card_message_id or self._card_id_for(
+                db, chat_id, payment_id
+            )
             flow.clear(db, chat_id, "admin")
         toast = self.reject(admin_id, payment_id, reason)
         self._settle_card(chat_id, choice_message_id, payment_id, toast)
@@ -164,12 +220,19 @@ class TopupAdmin:
         with self._session() as db:
             card_message_id = self._card_id_for(db, chat_id, payment_id)
             flow.clear(db, chat_id, "admin")
-            flow.set_step(db, chat_id, "admin", "REJECT_REASON",
-                          {"payment_id": payment_id, "card_message_id": card_message_id})
+            flow.set_step(
+                db,
+                chat_id,
+                "admin",
+                "REJECT_REASON",
+                {"payment_id": payment_id, "card_message_id": card_message_id},
+            )
         self._admin.send_text(chat_id, messages.REJECT_PROMPT.format(id=payment_id))
         return ""
 
-    def handle_reject_input(self, user_id: int, chat_id: int, text: Optional[str]) -> None:
+    def handle_reject_input(
+        self, user_id: int, chat_id: int, text: Optional[str]
+    ) -> None:
         """One-shot: the typed text is the reason and the request is rejected with it."""
         if user_id not in self._admins:
             self._admin.send_text(chat_id, messages.NOT_ADMIN)
@@ -179,22 +242,37 @@ class TopupAdmin:
             state = flow.get_step(db, chat_id, "admin")
             if state is None or state.step != "REJECT_REASON":
                 return
-            payment_id, card_message_id = state.payload["payment_id"], state.payload.get("card_message_id")
+            payment_id, card_message_id = state.payload[
+                "payment_id"
+            ], state.payload.get("card_message_id")
         if not reason:
             self._admin.send_text(chat_id, messages.REJECT_EMPTY)  # the step stays open
             return
-        toast = self.reject_with_reason(user_id, chat_id, payment_id, reason, card_message_id=card_message_id)
-        self._admin.send_text(chat_id, toast)  # the card is settled; say the outcome here too
+        toast = self.reject_with_reason(
+            user_id, chat_id, payment_id, reason, card_message_id=card_message_id
+        )
+        self._admin.send_text(
+            chat_id, toast
+        )  # the card is settled; say the outcome here too
 
-    def start_adjust(self, chat_id: int, payment_id: int, card_message_id: Optional[int] = None) -> str:
+    def start_adjust(
+        self, chat_id: int, payment_id: int, card_message_id: Optional[int] = None
+    ) -> str:
         with self._session() as db:
             flow.clear(db, chat_id, "admin")
-            flow.set_step(db, chat_id, "admin", "ADJUST_AMOUNT",
-                          {"payment_id": payment_id, "card_message_id": card_message_id})
+            flow.set_step(
+                db,
+                chat_id,
+                "admin",
+                "ADJUST_AMOUNT",
+                {"payment_id": payment_id, "card_message_id": card_message_id},
+            )
         self._admin.send_text(chat_id, messages.ADJUST_PROMPT)
         return ""
 
-    def handle_adjust_input(self, chat_id: int, text: Optional[str], user_id: Optional[int] = None) -> None:
+    def handle_adjust_input(
+        self, chat_id: int, text: Optional[str], user_id: Optional[int] = None
+    ) -> None:
         if user_id is not None and user_id not in self._admins:
             self._admin.send_text(chat_id, messages.NOT_ADMIN)
             return
@@ -208,10 +286,14 @@ class TopupAdmin:
             else:
                 payment_id = state.payload["payment_id"]
                 try:
-                    preview = service.preview_approval(db, payment_id=payment_id, amount=amount)
+                    preview = service.preview_approval(
+                        db, payment_id=payment_id, amount=amount
+                    )
                 except service.AlreadyProcessed as error:
                     flow.clear(db, chat_id, "admin")
-                    reply = messages.ALREADY_PROCESSED.format(status=messages.status_label(error.status))
+                    reply = messages.ALREADY_PROCESSED.format(
+                        status=messages.status_label(error.status)
+                    )
                     buttons = None
                 except service.NotFound:
                     flow.clear(db, chat_id, "admin")
@@ -219,18 +301,32 @@ class TopupAdmin:
                 else:
                     flow.set_step(db, chat_id, "admin", "PREVIEW", {"amount": amount})
                     reply = messages.PREVIEW.format(
-                        amount=_fmt(preview["amount"]), bonus=_fmt(preview["bonus"]),
+                        amount=_fmt(preview["amount"]),
+                        bonus=_fmt(preview["bonus"]),
                         credited=_fmt(preview["credited"]),
                     )
-                    buttons = [[Button("✅ تأیید نهایی", f"tu:ok:{payment_id}"),
-                                Button("↩️ بازگشت", f"tu:back:{payment_id}")]]
+                    buttons = [
+                        [
+                            Button("✅ تأیید نهایی", f"tu:ok:{payment_id}"),
+                            Button("↩️ بازگشت", f"tu:back:{payment_id}"),
+                        ]
+                    ]
         self._admin.send_text(chat_id, reply, buttons)
 
-    def confirm_adjust(self, admin_id: int, chat_id: int, payment_id: int,
-                       preview_message_id: Optional[int] = None) -> str:
+    def confirm_adjust(
+        self,
+        admin_id: int,
+        chat_id: int,
+        payment_id: int,
+        preview_message_id: Optional[int] = None,
+    ) -> str:
         with self._session() as db:
             state = flow.get_step(db, chat_id, "admin")
-            if state is None or state.step != "PREVIEW" or state.payload.get("payment_id") != payment_id:
+            if (
+                state is None
+                or state.step != "PREVIEW"
+                or state.payload.get("payment_id") != payment_id
+            ):
                 return messages.EXPIRED
             amount = state.payload["amount"]  # server-side, never from callback data
             card_message_id = state.payload.get("card_message_id")
@@ -240,7 +336,9 @@ class TopupAdmin:
                 )
             except service.AlreadyProcessed as error:
                 flow.clear(db, chat_id, "admin")
-                return messages.ALREADY_PROCESSED.format(status=messages.status_label(error.status))
+                return messages.ALREADY_PROCESSED.format(
+                    status=messages.status_label(error.status)
+                )
             except service.NotFound:
                 flow.clear(db, chat_id, "admin")
                 return messages.NOT_FOUND
@@ -250,7 +348,12 @@ class TopupAdmin:
         _best_effort(self._customer.send_text, customer_chat, text, buttons)
         self._settle_card(chat_id, card_message_id, payment_id, messages.CARD_ADJUSTED)
         if preview_message_id is not None:
-            _best_effort(self._admin.edit_text, chat_id, preview_message_id, messages.CARD_ADJUSTED)
+            _best_effort(
+                self._admin.edit_text,
+                chat_id,
+                preview_message_id,
+                messages.CARD_ADJUSTED,
+            )
         return APPROVED_TOAST
 
     def back_to_card(self, chat_id: int, payment_id: int) -> str:
@@ -274,9 +377,15 @@ class TopupAdmin:
         receipt = self._fetch_receipt(receipt_ref)
         caption = messages.RECEIPT_CAPTION.format(id=payment_id)
         for admin_id in self._admins:
-            if receipt is not None and is_pdf(receipt):  # by its bytes, not its declared type
+            if receipt is not None and is_pdf(
+                receipt
+            ):  # by its bytes, not its declared type
                 _best_effort(
-                    self._admin.send_document, admin_id, receipt, f"receipt-{payment_id}.pdf", caption
+                    self._admin.send_document,
+                    admin_id,
+                    receipt,
+                    f"receipt-{payment_id}.pdf",
+                    caption,
                 )
             elif receipt is not None:
                 _best_effort(self._admin.send_photo, admin_id, receipt, caption)
@@ -284,7 +393,8 @@ class TopupAdmin:
 
     def _fetch_receipt(self, receipt_ref: Optional[str]) -> Optional[bytes]:
         """Receipt bytes from the customer bot. Telegram file_ids are per-bot, so the
-        admin bot cannot send the customer bot's file_id: it must re-upload the bytes."""
+        admin bot cannot send the customer bot's file_id: it must re-upload the bytes.
+        """
         if not receipt_ref:
             return None
         try:
@@ -293,12 +403,20 @@ class TopupAdmin:
             logger.exception("could not download top-up receipt %s", receipt_ref)
             return None
 
-    def _settle_card(self, chat_id: Optional[int], message_id: Optional[int],
-                     payment_id: int, outcome: str) -> None:
+    def _settle_card(
+        self,
+        chat_id: Optional[int],
+        message_id: Optional[int],
+        payment_id: int,
+        outcome: str,
+    ) -> None:
         """Replace a decided card with its outcome and no buttons, so it cannot be tapped again."""
         if message_id is None:
             return
-        line = {APPROVED_TOAST: messages.CARD_APPROVED, REJECTED_TOAST: messages.CARD_REJECTED}.get(outcome, outcome)
+        line = {
+            APPROVED_TOAST: messages.CARD_APPROVED,
+            REJECTED_TOAST: messages.CARD_REJECTED,
+        }.get(outcome, outcome)
         with self._session() as db:
             payment = db.get(Payment, payment_id)
             text = f"{self._card_text(db, payment)}\n\n{line}"
@@ -321,8 +439,10 @@ class TopupAdmin:
         if payment.receipt_fingerprint:
             other = (
                 db.query(Payment.id)
-                .filter(Payment.receipt_fingerprint == payment.receipt_fingerprint,
-                        Payment.id != payment.id)
+                .filter(
+                    Payment.receipt_fingerprint == payment.receipt_fingerprint,
+                    Payment.id != payment.id,
+                )
                 .first()
             )
             if other:
@@ -331,11 +451,13 @@ class TopupAdmin:
 
     @staticmethod
     def _card_buttons(payment_id: int) -> List[List[Button]]:
-        return [[
-            Button("✅ تأیید", f"tu:a:{payment_id}"),
-            Button("✏️ اصلاح مبلغ", f"tu:adj:{payment_id}"),
-            Button("❌ رد", f"tu:r:{payment_id}"),
-        ]]
+        return [
+            [
+                Button("✅ تأیید", f"tu:a:{payment_id}"),
+                Button("✏️ اصلاح مبلغ", f"tu:adj:{payment_id}"),
+                Button("❌ رد", f"tu:r:{payment_id}"),
+            ]
+        ]
 
     @staticmethod
     def _continue_buttons(db, chat_id):
@@ -347,4 +469,7 @@ class TopupAdmin:
             return None
 
     def _approved_message(self, db, payment: Payment):
-        return service.approved_text(payment), db.get(User, payment.user_id).telegram_chat_id
+        return (
+            service.approved_text(payment),
+            db.get(User, payment.user_id).telegram_chat_id,
+        )

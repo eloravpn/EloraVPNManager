@@ -394,11 +394,14 @@ class BotReportTest(unittest.TestCase):
         call = SimpleNamespace(
             id=1, message=SimpleNamespace(chat=SimpleNamespace(id=1), message_id=7)
         )
-        with patch.object(
-            admin_handlers.utils,
-            "get_transaction_sum",
-            side_effect=lambda days, type_: sums[type_] - days,
-        ), patch.object(admin_handlers, "bot") as bot:
+        with (
+            patch.object(
+                admin_handlers.utils,
+                "get_transaction_sum",
+                side_effect=lambda days, type_: sums[type_] - days,
+            ),
+            patch.object(admin_handlers, "bot") as bot,
+        ):
             admin_handlers.report_transaction(call)
         text = bot.edit_message_text.call_args.kwargs["text"]
         for days in (1, 7, 30, 0):

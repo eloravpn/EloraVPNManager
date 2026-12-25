@@ -22,6 +22,7 @@
     "html2canvas": "^1.4.1",
     "jss-rtl": "^0.3.0",
     "lodash": "^4.17.21",
+    "markdown-to-jsx": "9.12.0",
     "moment-jalaali": "0.10.0",
     "prop-types": "^15.8.1",
     "react": "^18.1.0",
@@ -41,7 +42,9 @@
     "yup": "^0.32.11"
   },
   "scripts": {
+    "prestart": "node scripts/copy-help.js",
     "start": "react-scripts start",
+    "prebuild": "node scripts/copy-help.js",
     "build": "react-scripts build",
     "test": "react-scripts test",
     "eject": "react-scripts eject",
@@ -54,6 +57,11 @@
       "react-app",
       "react-app/jest"
     ]
+  },
+  "jest": {
+    "moduleNameMapper": {
+      "^markdown-to-jsx/entities$": "markdown-to-jsx/dist/entities.generated.cjs"
+    }
   },
   "browserslist": {
     "production": [

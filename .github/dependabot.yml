@@ -1,0 +1,50 @@
+# No pip entry: Dependabot no longer supports Python 3.9, so it would propose
+# versions that cannot be installed. The audit job in ci.yml reports known
+# vulnerabilities instead. Add pip here when the project moves to a newer Python.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /panel
+    schedule:
+      interval: weekly
+    groups:
+      panel:
+        patterns: ['*']
+    ignore:
+      # New majors often need a newer Node or React. Take them by hand.
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      image:
+        patterns: ['*']
+    ignore:
+      # The versions the project runs on. Change them by hand, with the code.
+      - dependency-name: python
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+    groups:
+      services:
+        patterns: ['*']
+    ignore:
+      # A new PostgreSQL major needs the data moved. Never automatic.
+      - dependency-name: postgres
+        update-types: ['version-update:semver-major']

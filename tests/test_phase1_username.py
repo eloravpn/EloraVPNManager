@@ -91,7 +91,13 @@ class TestTakeover(UsernameCase):
     def test_existing_customer_takes_over_name_and_old_row_can_return(self):
         mine = self._row("me_user", 1, "old_name")
         other = self._row("other_user", 2, "taken", balance=900)
-        acc = Account(user_id=other.id, email="e@x", uuid=str(uuid4()), host_zone_id=1, data_limit=100)
+        acc = Account(
+            user_id=other.id,
+            email="e@x",
+            uuid=str(uuid4()),
+            host_zone_id=1,
+            data_limit=100,
+        )
         self.db.add(acc)
         self.db.commit()
 
@@ -144,7 +150,15 @@ class TestTakeover(UsernameCase):
 
     def test_screens_load_after_takeover(self):
         old = self._row("old_one", 1, "alice")
-        self.db.add(Account(user_id=old.id, email="e@x", uuid=str(uuid4()), host_zone_id=1, data_limit=100))
+        self.db.add(
+            Account(
+                user_id=old.id,
+                email="e@x",
+                uuid=str(uuid4()),
+                host_zone_id=1,
+                data_limit=100,
+            )
+        )
         self.db.commit()
         result = utils.add_or_get_user(tg(2, "alice"))
         self.assertEqual(result.accounts, [])  # My Services reads this

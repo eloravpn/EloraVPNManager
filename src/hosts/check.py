@@ -165,9 +165,10 @@ def _certificate(address: str, port: int, seconds: float) -> Dict[str, Any]:
     context = ssl.create_default_context(cafile=requests.certs.where())
     cutter = Cutter()
     try:
-        with cutter.limit(seconds), connect(
-            address, port, seconds, allowed_gai_family()
-        ) as raw:
+        with (
+            cutter.limit(seconds),
+            connect(address, port, seconds, allowed_gai_family()) as raw,
+        ):
             cutter.watch(raw)
             with context.wrap_socket(raw, server_hostname=address) as secure:
                 return secure.getpeercert()

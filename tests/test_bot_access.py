@@ -122,20 +122,23 @@ class BotAccessTest(unittest.TestCase):
             self.assertIs(self.filters[name].get("is_admin"), True, name)
 
     def pick(self, account_id):
-        with patch.object(
-            utils,
-            "get_available_payment_accounts",
-            return_value=[
-                SimpleNamespace(
-                    id=5, min_payment_amount=0, bonus_threshold=None, bonus_percent=None
-                )
-            ],
-        ), patch.object(utils, "add_or_get_user"), patch.object(
-            self.topup.flow, "set_step"
-        ) as set_step, patch.object(
-            self.topup, "messenger"
-        ) as messenger, patch.object(
-            self.topup.messages, "account_details"
+        with (
+            patch.object(
+                utils,
+                "get_available_payment_accounts",
+                return_value=[
+                    SimpleNamespace(
+                        id=5,
+                        min_payment_amount=0,
+                        bonus_threshold=None,
+                        bonus_percent=None,
+                    )
+                ],
+            ),
+            patch.object(utils, "add_or_get_user"),
+            patch.object(self.topup.flow, "set_step") as set_step,
+            patch.object(self.topup, "messenger") as messenger,
+            patch.object(self.topup.messages, "account_details"),
         ):
             self.topup.topup_pick(self.call(f"tu:dest:{account_id}"))
         return set_step.called, bool(messenger.method_calls)
@@ -155,23 +158,23 @@ class BuyServiceTest(unittest.TestCase):
             message=SimpleNamespace(message_id=1, chat=SimpleNamespace(id=100)),
         )
         services = {1: True, 2: True, 3: False}
-        with patch.object(
-            utils,
-            "get_service",
-            side_effect=lambda service_id: (
-                SimpleNamespace(enable=services[service_id])
-                if service_id in services
-                else None
+        with (
+            patch.object(
+                utils,
+                "get_service",
+                side_effect=lambda service_id: (
+                    SimpleNamespace(enable=services[service_id])
+                    if service_id in services
+                    else None
+                ),
             ),
-        ), patch.object(
-            utils, "allow_to_get_new_test_service", return_value=test_allowed
-        ), patch.object(
-            user.config, "TEST_SERVICE_ID", 2
-        ), patch.object(
-            utils, "add_or_get_user"
-        ), patch.object(
-            utils, "place_paid_order_once"
-        ) as place:
+            patch.object(
+                utils, "allow_to_get_new_test_service", return_value=test_allowed
+            ),
+            patch.object(user.config, "TEST_SERVICE_ID", 2),
+            patch.object(utils, "add_or_get_user"),
+            patch.object(utils, "place_paid_order_once") as place,
+        ):
             place.return_value = SimpleNamespace(id=5)
             user.buy_service_step_2(call)
         return place.called
@@ -186,11 +189,14 @@ class BuyServiceTest(unittest.TestCase):
 
 class AddPaymentTest(unittest.TestCase):
     def test_order_of_another_user_is_refused(self):
-        with patch.object(
-            commerce_router.user_service,
-            "get_user",
-            return_value=SimpleNamespace(id=1),
-        ), patch.object(commerce_router, "commerce_service") as service:
+        with (
+            patch.object(
+                commerce_router.user_service,
+                "get_user",
+                return_value=SimpleNamespace(id=1),
+            ),
+            patch.object(commerce_router, "commerce_service") as service,
+        ):
             service.get_order.return_value = SimpleNamespace(id=7, user_id=2)
             with self.assertRaises(HTTPException) as ctx:
                 commerce_router.add_payment(

@@ -609,9 +609,10 @@ class HostCheckTest(CheckCase):
         self.assertLessEqual(self.api.list_inbounds.call_args.kwargs["timeout"], 8)
 
     def test_an_unexpected_error_fails_its_step_only(self):
-        with patch.object(
-            check, "read_inbound", side_effect=RuntimeError("raw s3cret")
-        ), self.assertLogs(check.logger, "ERROR") as logs:
+        with (
+            patch.object(check, "read_inbound", side_effect=RuntimeError("raw s3cret")),
+            self.assertLogs(check.logger, "ERROR") as logs,
+        ):
             result = self.run_check(
                 inbounds=(inbound(1),),
                 addresses=[CustomerAddress("A", "127.0.0.1", self.listen(), False)],
@@ -836,9 +837,12 @@ class RealClientTest(CheckCase):
             b"HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: %d\r\n\r\n"
         )
         port = self.listen(head % len(body) + body)
-        with patch.object(
-            bounded.BoundedAdapter, "_read", side_effect=AssertionError
-        ) as read, requests.Session() as session:
+        with (
+            patch.object(
+                bounded.BoundedAdapter, "_read", side_effect=AssertionError
+            ) as read,
+            requests.Session() as session,
+        ):
             session.mount("http://", bounded.BoundedAdapter())
             with self.assertRaises(requests.ConnectionError):
                 session.get(f"http://127.0.0.1:{port}/", timeout=3)
@@ -986,13 +990,16 @@ class RealClientTest(CheckCase):
             for ip in ("192.0.2.1", "127.0.0.1")
         ]
         real = socket.getaddrinfo
-        with patch.object(
-            socket,
-            "getaddrinfo",
-            side_effect=lambda host, *a, **k: (
-                found if host == "panel.example.com" else real(host, *a, **k)
+        with (
+            patch.object(
+                socket,
+                "getaddrinfo",
+                side_effect=lambda host, *a, **k: (
+                    found if host == "panel.example.com" else real(host, *a, **k)
+                ),
             ),
-        ), patch.object(bounded.socket, "create_connection", side_effect=silent_first):
+            patch.object(bounded.socket, "create_connection", side_effect=silent_first),
+        ):
             result = check_host(self.conn(domain="panel.example.com", port=port))
         self.assertTrue(result.ok, result)
         self.assertEqual(result.steps[3].status, "ok")

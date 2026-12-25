@@ -153,12 +153,14 @@ class TestInviteFlow(_FlowCase):
             self.assertTrue(row.approve)
             self.assertIn("Ali", row.message)
 
-        with mock.patch.object(
-            notification_jobs, "GetDB", lambda: _SameSession(self.db)
-        ), mock.patch.object(
-            utils, "send_message_to_user", return_value=utils.SEND_OK
-        ) as send, mock.patch.object(
-            utils, "send_message_to_admin"
+        with (
+            mock.patch.object(
+                notification_jobs, "GetDB", lambda: _SameSession(self.db)
+            ),
+            mock.patch.object(
+                utils, "send_message_to_user", return_value=utils.SEND_OK
+            ) as send,
+            mock.patch.object(utils, "send_message_to_admin"),
         ):
             notification_jobs.process_pending_notifications()
 

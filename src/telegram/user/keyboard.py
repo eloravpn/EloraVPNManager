@@ -1,4 +1,5 @@
 from typing import Optional
+from urllib.parse import urlsplit
 
 from telebot import types  # noqa
 
@@ -6,6 +7,18 @@ from src import config
 from src.accounts.models import Account
 from src.telegram import utils
 from src.telegram.user import captions, discount_messages, messages
+
+
+def _usable(url: str) -> bool:
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    return (
+        parts.scheme in ("http", "https")
+        and bool(parts.hostname)
+        and not any(char.isspace() for char in url)
+    )
 
 
 class BotUserKeyboard:
@@ -49,20 +62,29 @@ class BotUserKeyboard:
         return keyboard
 
     @staticmethod
-    def help_links():
+    def help_links() -> Optional[types.InlineKeyboardMarkup]:
+        """None when no address is usable: Telegram rejects a message with a bad URL."""
         keyboard = types.InlineKeyboardMarkup()
-        keyboard.add(
-            types.InlineKeyboardButton(text="آیفون", url=config.IPHONE_HELP_POST_URL),
-            types.InlineKeyboardButton(
-                text="اندروید", url=config.ANDROID_HELP_POST_URL
+        for row in (
+            (
+                ("آیفون", config.IPHONE_HELP_POST_URL),
+                ("اندروید", config.ANDROID_HELP_POST_URL),
             ),
-        )
-
-        keyboard.add(
-            types.InlineKeyboardButton(text="ویندوز", url=config.WINDOWS_HELP_POST_URL),
-            types.InlineKeyboardButton(text="مک", url=config.MAC_HELP_POST_URL),
-        )
-        return keyboard
+            (
+                ("ویندوز", config.WINDOWS_HELP_POST_URL),
+                ("مک", config.MAC_HELP_POST_URL),
+            ),
+            ((captions.FULL_GUIDE, config.CUSTOMER_GUIDE_URL),),
+        ):
+            links = [(text, (url or "").strip()) for text, url in row]
+            buttons = [
+                types.InlineKeyboardButton(text=text, url=url)
+                for text, url in links
+                if _usable(url)
+            ]
+            if buttons:
+                keyboard.add(*buttons)
+        return keyboard if keyboard.keyboard else None
 
     @staticmethod
     def my_accounts(accounts):

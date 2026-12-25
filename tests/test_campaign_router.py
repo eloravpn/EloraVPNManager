@@ -86,8 +86,9 @@ class TestCampaignRouter(unittest.TestCase):
             {"error_code": 400, "description": "Bad Request: can't parse entities"},
         )
         data = CampaignCreate(name="n", segment=CampaignSegment.all, message="<b>x")
-        with patch("src.campaign.service.utils.bot") as bot, patch(
-            "src.campaign.service.TELEGRAM_ADMIN_ID", 1
+        with (
+            patch("src.campaign.service.utils.bot") as bot,
+            patch("src.campaign.service.TELEGRAM_ADMIN_ID", 1),
         ):
             bot.send_message.side_effect = error
             result = router.test_send(data, admin=self.admin)

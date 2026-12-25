@@ -111,8 +111,8 @@ class BoundedAdapter(HTTPAdapter):
         self._cutter = Cutter()
         super().__init__()
 
-    def get_connection(self, url, proxies=None):
-        pool = super().get_connection(url, proxies)
+    def get_connection_with_tls_context(self, *args, **kwargs):
+        pool = super().get_connection_with_tls_context(*args, **kwargs)
         if not issubclass(pool.ConnectionCls, _WatchedConnection):
             pool.ConnectionCls = type(
                 "WatchedConnection",

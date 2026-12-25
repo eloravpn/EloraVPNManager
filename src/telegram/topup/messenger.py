@@ -12,7 +12,10 @@ def _markup(buttons: Optional[List[List[Button]]]):
         return None
     return types.InlineKeyboardMarkup(
         keyboard=[
-            [types.InlineKeyboardButton(text=b.label, callback_data=b.token) for b in row]
+            [
+                types.InlineKeyboardButton(text=b.label, callback_data=b.token)
+                for b in row
+            ]
             for row in buttons
         ]
     )
@@ -31,14 +34,22 @@ class TelebotMessenger:
         self._bot.send_message(chat_id, html_text, parse_mode="HTML")
 
     def edit_text(self, chat_id, message_id, text):
-        self._bot.edit_message_text(text=text, chat_id=chat_id, message_id=message_id, reply_markup=None)
+        self._bot.edit_message_text(
+            text=text, chat_id=chat_id, message_id=message_id, reply_markup=None
+        )
 
     def send_photo(self, chat_id, photo_ref, caption, buttons=None):
-        self._bot.send_photo(chat_id, photo_ref, caption=caption, reply_markup=_markup(buttons))
+        self._bot.send_photo(
+            chat_id, photo_ref, caption=caption, reply_markup=_markup(buttons)
+        )
 
     def send_document(self, chat_id, data, filename, caption, buttons=None):
         self._bot.send_document(
-            chat_id, data, caption=caption, reply_markup=_markup(buttons), visible_file_name=filename
+            chat_id,
+            data,
+            caption=caption,
+            reply_markup=_markup(buttons),
+            visible_file_name=filename,
         )
 
     def download_receipt(self, photo_ref):

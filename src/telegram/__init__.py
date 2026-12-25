@@ -9,6 +9,7 @@ from src import app
 from src.logger import logger
 
 from src.config import (
+    CHECK_MODE,
     TELEGRAM_API_TOKEN,
     TELEGRAM_PROXY_URL,
     TELEGRAM_PAYMENT_API_TOKEN,
@@ -25,6 +26,8 @@ if TELEGRAM_API_TOKEN:
 
     @app.on_event("startup")
     def start_bot():
+        if CHECK_MODE:
+            return
         logger.info("Start telegram bot")
         # first matching handler wins: sorted keeps admin/ ahead of topup/ and user/
         handler = sorted(glob.glob(join(dirname(__file__), "**/**.py"), recursive=True))
@@ -47,6 +50,8 @@ if TELEGRAM_PAYMENT_API_TOKEN:
 
     @app.on_event("startup")
     def start_bot():
+        if CHECK_MODE:
+            return
         logger.info("Start payment telegram bot")
 
         thread = Thread(target=payment_bot.infinity_polling, daemon=True)

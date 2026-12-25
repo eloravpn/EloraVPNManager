@@ -1,0 +1,255 @@
+{
+  "pages": [
+    {
+      "path": "operators/how-to/verify-a-top-up",
+      "audience": "operators",
+      "type": "how-to",
+      "title": {
+        "en": "Verify a top-up",
+        "fa": "بررسی و تأیید شارژ حساب"
+      },
+      "covers": [
+        "src/topup/",
+        "src/telegram/topup/",
+        "panel/src/pages/payments/"
+      ]
+    },
+    {
+      "path": "customers/top-up",
+      "audience": "customers",
+      "type": "guide",
+      "title": {
+        "en": "Top up your balance",
+        "fa": "افزایش موجودی"
+      },
+      "covers": [
+        "src/topup/",
+        "src/telegram/topup/"
+      ]
+    }
+  ],
+  "excluded": [
+    {
+      "path": "src/migration/",
+      "reason": "database migrations"
+    },
+    {
+      "path": "src/utils/",
+      "reason": "internal helpers"
+    },
+    {
+      "path": "src/monitoring/",
+      "reason": "an endpoint that only stores results, with nothing to see"
+    },
+    {
+      "path": "src/__init__.py",
+      "reason": "application start-up"
+    },
+    {
+      "path": "src/database.py",
+      "reason": "database connection"
+    },
+    {
+      "path": "src/db_config.py",
+      "reason": "database connection"
+    },
+    {
+      "path": "src/exc.py",
+      "reason": "internal error types"
+    },
+    {
+      "path": "src/logger.py",
+      "reason": "logging"
+    },
+    {
+      "path": "panel/src/pages/components/",
+      "reason": "shared parts of other pages"
+    },
+    {
+      "path": "panel/src/pages/help/",
+      "reason": "shows these files"
+    },
+    {
+      "path": "panel/src/pages/Test.js",
+      "reason": "developer page"
+    }
+  ],
+  "pending": [
+    {
+      "path": "install.sh",
+      "page": "operators/getting-started/install-and-update"
+    },
+    {
+      "path": "src/admins/",
+      "page": "operators/getting-started/first-setup"
+    },
+    {
+      "path": "panel/src/pages/login/",
+      "page": "operators/getting-started/first-setup"
+    },
+    {
+      "path": "panel/src/layout/MenuConfig.js",
+      "page": "operators/getting-started/tour-of-the-panel"
+    },
+    {
+      "path": "panel/src/pages/dashboard/",
+      "page": "operators/reference/dashboard"
+    },
+    {
+      "path": "src/users/",
+      "page": "operators/reference/users"
+    },
+    {
+      "path": "panel/src/pages/users/",
+      "page": "operators/reference/users"
+    },
+    {
+      "path": "src/accounts/",
+      "page": "operators/reference/accounts"
+    },
+    {
+      "path": "panel/src/pages/accounts/",
+      "page": "operators/reference/accounts"
+    },
+    {
+      "path": "src/commerce/",
+      "page": "operators/reference/orders"
+    },
+    {
+      "path": "panel/src/pages/orders/",
+      "page": "operators/reference/orders"
+    },
+    {
+      "path": "panel/src/pages/transactions/",
+      "page": "operators/reference/transactions"
+    },
+    {
+      "path": "panel/src/pages/reports/",
+      "page": "operators/reference/money-report"
+    },
+    {
+      "path": "panel/src/pages/services/",
+      "page": "operators/reference/services"
+    },
+    {
+      "path": "src/discount/",
+      "page": "operators/reference/discount-codes"
+    },
+    {
+      "path": "panel/src/pages/discounts/",
+      "page": "operators/reference/discount-codes"
+    },
+    {
+      "path": "src/notification/",
+      "page": "operators/reference/notifications"
+    },
+    {
+      "path": "panel/src/pages/notifications/",
+      "page": "operators/reference/notifications"
+    },
+    {
+      "path": "src/campaign/",
+      "page": "operators/reference/campaigns"
+    },
+    {
+      "path": "panel/src/pages/campaigns/",
+      "page": "operators/reference/campaigns"
+    },
+    {
+      "path": "src/referral/",
+      "page": "operators/how-to/set-up-invite-friends"
+    },
+    {
+      "path": "src/auto_message/",
+      "page": "operators/reference/auto-messages"
+    },
+    {
+      "path": "panel/src/pages/auto_messages/",
+      "page": "operators/reference/auto-messages"
+    },
+    {
+      "path": "panel/src/pages/zones/",
+      "page": "operators/reference/zones"
+    },
+    {
+      "path": "src/hosts/",
+      "page": "operators/reference/hosts"
+    },
+    {
+      "path": "src/middleware/",
+      "page": "operators/reference/hosts"
+    },
+    {
+      "path": "panel/src/pages/hosts/",
+      "page": "operators/reference/hosts"
+    },
+    {
+      "path": "src/inbounds/",
+      "page": "operators/reference/inbounds"
+    },
+    {
+      "path": "panel/src/pages/inbounds/",
+      "page": "operators/reference/inbounds"
+    },
+    {
+      "path": "src/inbound_configs/",
+      "page": "operators/reference/inbound-configs"
+    },
+    {
+      "path": "panel/src/pages/inbounds_configs/",
+      "page": "operators/reference/inbound-configs"
+    },
+    {
+      "path": "src/config.py",
+      "page": "operators/reference/settings"
+    },
+    {
+      "path": "src/config_setting/",
+      "page": "operators/reference/settings"
+    },
+    {
+      "path": "src/system/",
+      "page": "operators/reference/settings"
+    },
+    {
+      "path": "panel/src/pages/settings/",
+      "page": "operators/reference/settings"
+    },
+    {
+      "path": "panel/src/pages/helps/",
+      "page": "operators/reference/settings"
+    },
+    {
+      "path": "src/telegram/admin/",
+      "page": "operators/reference/admin-and-payment-bots"
+    },
+    {
+      "path": "src/telegram/__init__.py",
+      "page": "operators/reference/customer-bot"
+    },
+    {
+      "path": "src/telegram/utils.py",
+      "page": "operators/reference/customer-bot"
+    },
+    {
+      "path": "src/telegram/user/",
+      "page": "operators/reference/customer-bot"
+    },
+    {
+      "path": "src/messages.py",
+      "page": "operators/reference/customer-bot"
+    },
+    {
+      "path": "src/subscription/",
+      "page": "operators/reference/subscription-link"
+    },
+    {
+      "path": "src/jobs/",
+      "page": "operators/reference/automatic-jobs"
+    },
+    {
+      "path": "src/club/",
+      "page": "operators/reference/automatic-jobs"
+    }
+  ]
+}

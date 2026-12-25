@@ -48,8 +48,9 @@ class TrafficHistoryTest(_Case):
         self.acc.enable = False
         self.paid_order(self.acc)
 
-        with patch.object(order_jobs, "GetDB", _Db(self.db)), patch.object(
-            order_jobs, "utils", MagicMock()
+        with (
+            patch.object(order_jobs, "GetDB", _Db(self.db)),
+            patch.object(order_jobs, "utils", MagicMock()),
         ):
             order_jobs.process_paid_orders()
 

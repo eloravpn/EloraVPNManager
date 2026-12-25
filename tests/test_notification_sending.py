@@ -191,8 +191,9 @@ class TestNotificationSending(unittest.TestCase):
             (requests.exceptions.ReadTimeout(), SEND_FAILED),
             (ValueError("boom"), SEND_FAILED),
         ]
-        with patch.object(utils, "bot") as bot, patch.object(
-            utils, "TELEGRAM_ADMIN_ID", 1
+        with (
+            patch.object(utils, "bot") as bot,
+            patch.object(utils, "TELEGRAM_ADMIN_ID", 1),
         ):
             for error, expected in cases:
                 with self.subTest(error=repr(error)):

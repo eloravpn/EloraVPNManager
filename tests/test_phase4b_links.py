@@ -43,20 +43,24 @@ def run_cleanup(clients, accounts_by_email, zone=1, uuid_match=(), update_ok=Tru
     ctx.__enter__.return_value = MagicMock()
     ctx.__exit__.return_value = False
     exact = {(u, e): a for (u, e), a in uuid_match}
-    with patch.object(account_jobs, "GetDB", return_value=ctx), patch.object(
-        account_jobs, "get_inbounds", return_value=([inbound], 1)
-    ), patch.object(
-        account_jobs,
-        "_get_xui_for_host",
-        return_value=SimpleNamespace(api=api, close=MagicMock()),
-    ), patch.object(
-        account_jobs,
-        "get_account_by_uuid_and_email",
-        side_effect=lambda db, uuid, email: exact.get((uuid, email)),
-    ), patch.object(
-        account_jobs,
-        "get_account_by_email",
-        side_effect=lambda db, email: accounts_by_email.get(email),
+    with (
+        patch.object(account_jobs, "GetDB", return_value=ctx),
+        patch.object(account_jobs, "get_inbounds", return_value=([inbound], 1)),
+        patch.object(
+            account_jobs,
+            "_get_xui_for_host",
+            return_value=SimpleNamespace(api=api, close=MagicMock()),
+        ),
+        patch.object(
+            account_jobs,
+            "get_account_by_uuid_and_email",
+            side_effect=lambda db, uuid, email: exact.get((uuid, email)),
+        ),
+        patch.object(
+            account_jobs,
+            "get_account_by_email",
+            side_effect=lambda db, email: accounts_by_email.get(email),
+        ),
     ):
         account_jobs.clean_up_inbounds()
     return api
@@ -209,9 +213,10 @@ class ReplaceLinkBotTest(ScreensCase):
     def test_replace_sends_the_new_link_and_qr_and_logs_nothing_secret(self):
         a = self.account()
         old = a.uuid
-        with patch.object(self.user.logger, "error") as error, patch.object(
-            self.user.logger, "info"
-        ) as info:
+        with (
+            patch.object(self.user.logger, "error") as error,
+            patch.object(self.user.logger, "info") as info,
+        ):
             self.press(f"replace_link_ok:{a.id}:{old[:8]}")
         new = self.uuid_of(a)
         self.assertNotEqual(new, old)

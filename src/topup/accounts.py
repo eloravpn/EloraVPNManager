@@ -20,7 +20,9 @@ class AccountAdmin:
     """Admin menu, account list, and bonus settings. Tokens use the ta: prefix."""
 
     def __init__(self, session_factory, admin_ids: Iterable[int], admin: Messenger):
-        self._session = session_factory  # callable -> context manager yielding a Session
+        self._session = (
+            session_factory  # callable -> context manager yielding a Session
+        )
         self._admins = set(admin_ids)
         self._admin = admin
 
@@ -39,7 +41,10 @@ class AccountAdmin:
         with self._session() as db:
             pending = (
                 db.query(Payment)
-                .filter(Payment.source == "BOT_TOPUP", Payment.status == PaymentStatus.pending)
+                .filter(
+                    Payment.source == "BOT_TOPUP",
+                    Payment.status == PaymentStatus.pending,
+                )
                 .count()
             )
         buttons = [
@@ -58,7 +63,11 @@ class AccountAdmin:
 
     def help(self, user_id: int, chat_id: int) -> None:
         """/help: list the commands this user may run."""
-        commands = messages.ADMIN_COMMANDS if user_id in self._admins else messages.PUBLIC_COMMANDS
+        commands = (
+            messages.ADMIN_COMMANDS
+            if user_id in self._admins
+            else messages.PUBLIC_COMMANDS
+        )
         lines = [f"/{name} — {description}" for name, description in commands]
         self._admin.send_text(chat_id, "\n".join([messages.HELP_TITLE, *lines]))
 
@@ -71,13 +80,21 @@ class AccountAdmin:
             lines, buttons = [], []
             for account in accounts:
                 if account.bonus_threshold is not None and account.bonus_percent:
-                    lines.append(messages.ACCOUNT_BONUS_ON.format(
-                        bank=account.bank_name, percent=account.bonus_percent,
-                        threshold=_fmt(account.bonus_threshold)))
+                    lines.append(
+                        messages.ACCOUNT_BONUS_ON.format(
+                            bank=account.bank_name,
+                            percent=account.bonus_percent,
+                            threshold=_fmt(account.bonus_threshold),
+                        )
+                    )
                 else:
-                    lines.append(messages.ACCOUNT_BONUS_OFF.format(bank=account.bank_name))
+                    lines.append(
+                        messages.ACCOUNT_BONUS_OFF.format(bank=account.bank_name)
+                    )
                 buttons.append([Button(lines[-1], f"ta:acc:{account.id}")])
-        self._admin.send_text(chat_id, "\n".join([messages.ACCOUNTS_TITLE, *lines]), buttons)
+        self._admin.send_text(
+            chat_id, "\n".join([messages.ACCOUNTS_TITLE, *lines]), buttons
+        )
 
     def show_account(self, user_id: int, chat_id: int, account_id: int) -> None:
         """Screen F."""
@@ -90,15 +107,19 @@ class AccountAdmin:
                 return
             text = messages.ACCOUNT_DETAIL.format(
                 bank=account.bank_name,
-                tail=((account.account_number or account.card_number or "")[-4:] or "----"),
+                tail=(
+                    (account.account_number or account.card_number or "")[-4:] or "----"
+                ),
                 status=messages.STATUS_ON if account.enable else messages.STATUS_OFF,
                 threshold=_fmt(account.bonus_threshold),
                 percent=f"{account.bonus_percent or 0}٪",
             )
         buttons = [
             [Button("تغییر وضعیت", f"ta:st:{account_id}")],
-            [Button("ویرایش آستانه", f"ta:thr:{account_id}"),
-             Button("ویرایش درصد", f"ta:pct:{account_id}")],
+            [
+                Button("ویرایش آستانه", f"ta:thr:{account_id}"),
+                Button("ویرایش درصد", f"ta:pct:{account_id}"),
+            ],
             [Button("حذف بونس", f"ta:del:{account_id}")],
             [Button("بازگشت", "ta:accts")],
         ]
@@ -106,7 +127,9 @@ class AccountAdmin:
 
     # ---- actions ----------------------------------------------------------------
 
-    def start_edit(self, user_id: int, chat_id: int, account_id: int, field: str) -> None:
+    def start_edit(
+        self, user_id: int, chat_id: int, account_id: int, field: str
+    ) -> None:
         """Screen G: field is 'thr' or 'pct'."""
         if not self._allowed(user_id, chat_id):
             return
@@ -116,9 +139,18 @@ class AccountAdmin:
                 self._admin.send_text(chat_id, messages.ACCOUNT_NOT_FOUND)
                 return
             flow.clear(db, chat_id, "admin")
-            flow.set_step(db, chat_id, "admin", step,
-                          {"account_id": account_id, "admin_id": user_id})
-        prompt = messages.EDIT_THRESHOLD_PROMPT if field == "thr" else messages.EDIT_PERCENT_PROMPT
+            flow.set_step(
+                db,
+                chat_id,
+                "admin",
+                step,
+                {"account_id": account_id, "admin_id": user_id},
+            )
+        prompt = (
+            messages.EDIT_THRESHOLD_PROMPT
+            if field == "thr"
+            else messages.EDIT_PERCENT_PROMPT
+        )
         self._admin.send_text(chat_id, prompt)
 
     def handle_edit_input(self, chat_id: int, text: Optional[str]) -> None:
@@ -147,22 +179,34 @@ class AccountAdmin:
                     reply = messages.EDIT_BAD
                 else:
                     try:
-                        set_bonus_rule(db, account_id=account_id, threshold=threshold,
-                                       percent=percent, admin_id=state.payload["admin_id"])
+                        set_bonus_rule(
+                            db,
+                            account_id=account_id,
+                            threshold=threshold,
+                            percent=percent,
+                            admin_id=state.payload["admin_id"],
+                        )
                     except service.InvalidBonusRule:
                         reply = messages.EDIT_BAD
                     else:
                         flow.clear(db, chat_id, "admin")
                         reply = messages.EDIT_SAVED
-        self._admin.send_text(chat_id, reply)  # invalid input keeps the step: retry or /cancel
+        self._admin.send_text(
+            chat_id, reply
+        )  # invalid input keeps the step: retry or /cancel
 
     def remove_bonus(self, user_id: int, chat_id: int, account_id: int) -> None:
         if not self._allowed(user_id, chat_id):
             return
         with self._session() as db:
             try:
-                set_bonus_rule(db, account_id=account_id, threshold=None,
-                               percent=None, admin_id=user_id)
+                set_bonus_rule(
+                    db,
+                    account_id=account_id,
+                    threshold=None,
+                    percent=None,
+                    admin_id=user_id,
+                )
             except service.NotFound:
                 self._admin.send_text(chat_id, messages.ACCOUNT_NOT_FOUND)
                 return

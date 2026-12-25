@@ -8,7 +8,7 @@ argument-hint: "<short message, e.g. add bonus_percent to payment_account>"
 Create an Alembic migration for: $ARGUMENTS
 
 1. Confirm the model change is already in `src/<feature>/models.py` and the model module is imported by `src/database.py` metadata (autogenerate only sees imported models).
-2. Check the target DB: `SQLALCHEMY_DATABASE_URL` from `.env`. It must be a **local/dev** database. If it looks like production, stop and ask.
+2. Check the target DB. Use the development database: `docker compose -f deploy/compose.dev.yaml up -d --wait`, address `postgresql://elora:elora@localhost:5433/elora_dev`. Read `SQLALCHEMY_DATABASE_URL` from `.env` without printing it. If it is any other address, stop and ask the user before running Alembic.
 3. Run `alembic current` then `alembic revision --autogenerate -m "$ARGUMENTS"`.
 4. Read the generated file in `src/migration/alembic/versions/` and fix what autogenerate gets wrong:
    - drops of tables/columns it didn't recognise (renames show up as drop + add — rewrite as `alter_column`/`op.rename_table`)

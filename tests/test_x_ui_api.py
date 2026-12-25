@@ -580,17 +580,13 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         fake_db_ctx.__enter__.return_value = MagicMock()
         fake_db_ctx.__exit__.return_value = False
 
-        with patch.object(
-            account_jobs, "GetDB", return_value=fake_db_ctx
-        ), patch.object(
-            account_jobs, "get_accounts", return_value=accounts
-        ), patch.object(
-            account_jobs, "get_inbounds", return_value=([inb1, inb2], 2)
-        ), patch.object(
-            account_jobs, "get_host", return_value=host_obj
-        ), patch.object(
-            account_jobs, "XUI", return_value=fake_xui
-        ) as mock_xui_cls:
+        with (
+            patch.object(account_jobs, "GetDB", return_value=fake_db_ctx),
+            patch.object(account_jobs, "get_accounts", return_value=accounts),
+            patch.object(account_jobs, "get_inbounds", return_value=([inb1, inb2], 2)),
+            patch.object(account_jobs, "get_host", return_value=host_obj),
+            patch.object(account_jobs, "XUI", return_value=fake_xui) as mock_xui_cls,
+        ):
             account_jobs.sync_new_accounts()
 
         # Host was authenticated only ONCE across both inbounds!
@@ -648,16 +644,14 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         fake_db_ctx.__enter__.return_value = MagicMock()
         fake_db_ctx.__exit__.return_value = False
 
-        with patch.object(
-            account_jobs, "GetDB", return_value=fake_db_ctx
-        ), patch.object(
-            account_jobs, "get_inbounds", return_value=([inb], 1)
-        ), patch.object(
-            account_jobs, "get_host", return_value=host_obj
-        ), patch.object(
-            account_jobs, "XUI", return_value=fake_xui
-        ), patch.object(
-            account_jobs, "get_account_by_uuid_and_email", side_effect=_lookup_acc
+        with (
+            patch.object(account_jobs, "GetDB", return_value=fake_db_ctx),
+            patch.object(account_jobs, "get_inbounds", return_value=([inb], 1)),
+            patch.object(account_jobs, "get_host", return_value=host_obj),
+            patch.object(account_jobs, "XUI", return_value=fake_xui),
+            patch.object(
+                account_jobs, "get_account_by_uuid_and_email", side_effect=_lookup_acc
+            ),
         ):
             account_jobs.clean_up_inbounds()
 
@@ -699,9 +693,14 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         self.assertNotIn("t0ken", "".join(logs.output))
 
     def test_other_connection_errors_keep_their_message(self):
-        with patch.object(
-            account_jobs, "XUI", side_effect=XUIAuthenticationError("Our words", "path")
-        ), self.assertLogs("uvicorn.default", "ERROR") as logs:
+        with (
+            patch.object(
+                account_jobs,
+                "XUI",
+                side_effect=XUIAuthenticationError("Our words", "path"),
+            ),
+            self.assertLogs("uvicorn.default", "ERROR") as logs,
+        ):
             account_jobs._get_xui_for_host(MagicMock(), 1, {}, _make_db_host())
         self.assertIn("host DE-1: Our words", logs.output[0])
 
@@ -714,12 +713,14 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         fake_xui.__enter__.return_value = SimpleNamespace(api=fake_api)
         fake_xui.__exit__.return_value = False
 
-        with patch.object(
-            middleware_router.inbounds_service, "get_inbound", return_value=fake_inbound
-        ), patch.object(
-            middleware_router.service, "get_host", return_value=fake_host
-        ), patch.object(
-            middleware_router, "XUI", return_value=fake_xui
+        with (
+            patch.object(
+                middleware_router.inbounds_service,
+                "get_inbound",
+                return_value=fake_inbound,
+            ),
+            patch.object(middleware_router.service, "get_host", return_value=fake_host),
+            patch.object(middleware_router, "XUI", return_value=fake_xui),
         ):
             ok_res = middleware_router.delete_all_inbound_clients(
                 inbound_id=5, db=MagicMock(), admin=MagicMock()

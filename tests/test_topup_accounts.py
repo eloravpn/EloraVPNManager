@@ -16,13 +16,30 @@ from tests.test_topup_handlers import FakeMessenger
 class TestAccountAdmin(unittest.TestCase):
     def setUp(self):
         from src.topup import accounts
+
         self.engine = make_engine()
         self.db = sessionmaker(bind=self.engine)()
         self.db.add(User(id=1, telegram_chat_id=111, username="user_one", balance=0))
-        self.db.add(PaymentAccount(id=5, bank_name="بانک ملی", account_number="1234567890123456",
-                                   bonus_threshold=500_000, bonus_percent=15, enable=True))
-        self.db.add(PaymentAccount(id=6, bank_name="بانک ملت", account_number="9999888877776666",
-                                   bonus_threshold=None, bonus_percent=None, enable=True))
+        self.db.add(
+            PaymentAccount(
+                id=5,
+                bank_name="بانک ملی",
+                account_number="1234567890123456",
+                bonus_threshold=500_000,
+                bonus_percent=15,
+                enable=True,
+            )
+        )
+        self.db.add(
+            PaymentAccount(
+                id=6,
+                bank_name="بانک ملت",
+                account_number="9999888877776666",
+                bonus_threshold=None,
+                bonus_percent=None,
+                enable=True,
+            )
+        )
         self.db.commit()
         self.msg = FakeMessenger()
         self.accounts = accounts.AccountAdmin(
