@@ -20,11 +20,12 @@ import Status from 'components/chip/Status';
 import { enumLabel } from 'components/variables';
 import { useEffect, useState } from 'react';
 import { Link as RouterLink, useParams } from 'react-router-dom';
-import { convertByteToInt, getDayPersian, separateNum } from 'utils';
+import { convertByteToInt, separateNum } from 'utils';
+import { showMoment } from 'utils/moments';
 import { priceOf } from '../rules';
 import { orderHistory } from './history';
 
-const time = (value) => (value ? getDayPersian(value) : '—');
+const time = (value) => (value ? showMoment(value) : '—');
 
 const To = ({ to, children }) => (
   <Link component={RouterLink} to={to}>

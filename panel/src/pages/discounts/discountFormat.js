@@ -1,5 +1,6 @@
 import dayjs from 'dayjs';
 import { parseServerTime } from 'utils';
+import { showMoment } from 'utils/moments';
 import * as Yup from 'yup';
 
 export { parseServerTime };
@@ -212,7 +213,7 @@ export const offerSummary = (values) => {
   const others = otherConditions(values);
   if (others) parts.push(`${others} other condition${others === 1 ? '' : 's'}`);
   if (values.ends_at && dayjs(values.ends_at).isValid()) {
-    parts.push(`until ${dayjs(values.ends_at).format('D MMM')}`);
+    parts.push(`until ${showMoment(values.ends_at)}`);
   }
   const uses = numberOrNull(values.max_uses);
   if (uses) parts.push(`${fmt(uses)} uses`);

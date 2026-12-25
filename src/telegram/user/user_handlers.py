@@ -12,6 +12,7 @@ from telebot.apihelper import ApiTelegramException
 from telebot.custom_filters import IsReplyFilter
 from telebot.types import ForceReply
 
+from src.admins.directory import AlertKind
 from src import config
 from src.campaign.invite import bot_user_name
 from src.database import GetDB
@@ -162,6 +163,9 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
 
     @staticmethod
     def get_referral_user(message_text) -> User:
+        # the secret of an admin, sent in a group for example: keep it out of the log
+        if re.match(r"/start\S*\s+link_", message_text):
+            return None
         user = None
         try:
             if message_text.startswith("/start") and not (
@@ -488,6 +492,7 @@ def get_test_service(message):
             full_name=html.escape(telegram_user.full_name),
         ),
         disable_notification=True,
+        kind=AlertKind.messages,
     )
 
 

@@ -16,7 +16,8 @@ import HttpService from 'components/httpService';
 import Http from 'components/httpService/Http';
 import api from 'components/httpService/api';
 import Notification from 'components/toast';
-import { getInviteBotName, getReferralSettings } from 'services/referralService';
+import useMe from 'hooks/useMe';
+import { getInviteBotName, getInviteText } from 'services/referralService';
 import { separateNum } from 'utils';
 import { SEGMENTS, segmentLabel, errorDetail } from '../campaignFormat';
 import Preview from '../new/Preview';
@@ -38,6 +39,7 @@ const countRecipients = (segment, days) =>
 
 const InviteCampaign = () => {
   const navigate = useNavigate();
+  const isOwner = useMe().role === 'owner';
   const confirmRef = useRef(null);
   const countSeq = useRef(0);
 
@@ -52,7 +54,7 @@ const InviteCampaign = () => {
 
   const loadSettings = useCallback(() => {
     setSettings({ status: 'loading', data: null });
-    Promise.all([getReferralSettings(), getInviteBotName()])
+    Promise.all([getInviteText(), getInviteBotName()])
       .then(([data, botName]) => setSettings({ status: 'ready', data: { ...data, botName } }))
       .catch((err) => {
         Http.error(err);
@@ -229,13 +231,15 @@ const InviteCampaign = () => {
                   This is the stored invite message. Each customer sees their own link in place of
                   the sample link above.
                 </Alert>
-                <Button
-                  variant="text"
-                  sx={{ alignSelf: 'flex-start' }}
-                  onClick={() => navigate('/settings', { state: { tab: 'invite' } })}
-                >
-                  Edit message and rewards
-                </Button>
+                {isOwner && (
+                  <Button
+                    variant="text"
+                    sx={{ alignSelf: 'flex-start' }}
+                    onClick={() => navigate('/settings', { state: { tab: 'invite' } })}
+                  >
+                    Edit message and rewards
+                  </Button>
+                )}
               </Stack>
             </CardContent>
           </Card>

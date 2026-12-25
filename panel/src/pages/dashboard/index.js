@@ -29,16 +29,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { getReportAccount } from 'services/reportService';
 import { getReportAccounts } from 'services/reportsService';
-import { convertByteToInt, getDayPersian } from 'utils';
+import { convertByteToInt } from 'utils';
+import { showClock, showDay, showMoment } from 'utils/moments';
 import { VersionInfo } from '../../components/version';
 import { tokens } from 'theme/tokens';
 import { buildRange } from './range';
-
-var utc = require('dayjs/plugin/utc');
-var timezone = require('dayjs/plugin/timezone'); // dependent on utc plugin
-
-dayjs.extend(utc);
-dayjs.extend(timezone);
 
 const REFRESH_MS = 600000;
 
@@ -137,9 +132,7 @@ const Dashboard = () => {
       setReportHosts(data);
       setLabelReportHost(
         data.map((i) =>
-          range.trunc === 'hour'
-            ? dayjs.utc(i.date).tz('Asia/Tehran').format('HH:mm')
-            : getDayPersian(i.date.slice(0, 10), 'jYYYY/jM/jD')
+          range.trunc === 'hour' ? showClock(i.date, 'Asia/Tehran') : showDay(i.date.slice(0, 10))
         )
       );
       setTotalUsage({
@@ -241,6 +234,7 @@ const Dashboard = () => {
                     <Fade in={values.date === 4}>
                       <Box display="flex" flexWrap="wrap" gap={1}>
                         <Date
+                          day
                           name="start_date"
                           label={'Start At'}
                           slotProps={{
@@ -253,6 +247,7 @@ const Dashboard = () => {
                           }}
                         />
                         <Date
+                          day
                           name="end_date"
                           label={'End At'}
                           slotProps={{
@@ -271,7 +266,7 @@ const Dashboard = () => {
                 <Box display="flex" alignItems="center" ml="auto">
                   {lastUpdated && (
                     <Typography variant="caption" color="textSecondary" mr={0.5}>
-                      {`Updated ${lastUpdated.tz('Asia/Tehran').format('HH:mm')} (Tehran)`}
+                      {`Updated ${showMoment(lastUpdated)}`}
                     </Typography>
                   )}
                   <IconButton
@@ -356,7 +351,7 @@ const Dashboard = () => {
 
               {/* Traffic: the chart's own header holds only what scopes or summarises the chart. */}
               <Card
-                title="Traffic"
+                title="Traffic (Tehran time)"
                 subheader={
                   isLoadingGetReport ? (
                     <Skeleton width={180} height={20} />

@@ -579,7 +579,11 @@ def overview(db: Session) -> dict:
 
 
 def send_test(
-    db: Session, kind: AutoMessageKind, message: str, offer_id: Optional[int]
+    db: Session,
+    kind: AutoMessageKind,
+    message: str,
+    offer_id: Optional[int],
+    chat_id: Optional[int] = None,
 ) -> Optional[str]:
     """Show the admin how the message looks. Creates nothing; needs no saved
     setting, switch or usable offer. Returns an error text, or None."""
@@ -600,4 +604,4 @@ def send_test(
     keyboard = keyboard_for(sample, SAMPLE_CODE)  # dc:use: never a real renewal
     if renew:
         keyboard[0][0]["text"] = RENEW_LABEL
-    return deliver_to_admin(text, KeyboardFactory.from_json_string(keyboard))
+    return deliver_to_admin(chat_id, text, KeyboardFactory.from_json_string(keyboard))

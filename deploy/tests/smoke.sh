@@ -149,6 +149,8 @@ assert config.AVAILABLE_SERVICES == [
 ], config.AVAILABLE_SERVICES
 EOF
 echo "ok: .env values"
+# the first start made an owner of that login
+same "log in" "$(curl -s -o /dev/null -w '%{http_code}' -d username=admin --data-urlencode "password=p\$a'ss word" "$url/api/admin/token")" 200
 
 # running sync jobs get as long to finish as systemd gave them
 same "seconds to stop" "$(docker inspect -f '{{.Config.StopTimeout}}' "$elora")" 90
