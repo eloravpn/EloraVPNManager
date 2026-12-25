@@ -99,7 +99,7 @@ git push origin refs/tags/v1.28.0
 
 The first line of `message.txt` is a title. What follows after an empty line appears in the release as "Before you update".
 
-**Never publish a release by hand on GitHub's page.** It would have no file for `install.sh`, and every server that installs or updates with it would fail.
+**Never publish a release by hand on GitHub's page.** It would have no tested image, and `sudo elora update` would not find it.
 
 What GitHub does then ([release.yml](../.github/workflows/release.yml), with the steps in [release.sh](../scripts/release.sh)):
 
@@ -113,7 +113,7 @@ What GitHub does then ([release.yml](../.github/workflows/release.yml), with the
 | Moves `latest` and makes the release public | "Re-run failed jobs" |
 
 - To continue a failed run, use **Re-run failed jobs**. The image is never built twice: a second try uses the one that exists.
-- Edit the notes of the draft while it waits. Do not add files to it: `install.sh` downloads the first one.
+- Edit the notes of the draft while it waits. A second run does not change them.
 - Approve or reject a release before you push the next tag. Only one can wait.
 - `v1.28.0-rc.1` is a pre-release. It goes through the same steps, but never reaches the server, and `latest` does not move.
 - Never move or reuse a tag. Make the next version.

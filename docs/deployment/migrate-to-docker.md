@@ -166,10 +166,10 @@ Delete the files of step 1 from the server: `/root/elora-before-docker.dump` and
 
 ## The old `install.sh`
 
-For an emergency on a server that was not moved, this command installs 1.27.3 again and keeps the settings and the data. **Never leave out `--update`:** without it, the script replaces the installation with a new one.
+New versions no longer have it. For an emergency on a server that was not moved, this command installs 1.27.3 again and keeps the settings and the data. **Never leave out `--update`:** without it, the script replaces the installation with a new one.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/NaderJafari/EloraVPNManager/main/install.sh | sudo bash -s -- --update --version v1.27.3
+curl -fsSL https://raw.githubusercontent.com/NaderJafari/EloraVPNManager/v1.28.0/install.sh | sudo bash -s -- --update --version v1.27.3
 ```
 
 The copy inside v1.27.3 looks for the repository under its old owner and stops.

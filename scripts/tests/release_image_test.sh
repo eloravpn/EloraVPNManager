@@ -9,13 +9,9 @@ registry=$(docker run --rm -d -p 127.0.0.1::5000 \
   registry:3.0.0@sha256:6c5666b861f3505b116bb9aa9b25175e71210414bd010d92035ff64018f9457e)
 finish() {
   docker stop "$registry" >/dev/null
-  rm -rf "$work" static elora-vpn-backend.zip
+  rm -rf "$work"
 }
 trap finish EXIT
-if [ -e static ]; then
-  echo "The folder static/ exists already, and this test would replace it." >&2
-  exit 1
-fi
 
 fail() {
   echo "FAIL: $*" >&2
@@ -57,14 +53,5 @@ docker pull --quiet "$IMAGE:latest" >/dev/null
 docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:latest" >"$work/digests"
 grep -qxF "$IMAGE@$DIGEST" "$work/digests" || fail "latest is another image"
 echo "ok: latest is the same image"
-
-scripts/release.sh zip
-# to a file: `grep -q` stops reading early, which fails a pipe
-unzip -Z1 elora-vpn-backend.zip >"$work/files"
-for file in static/index.html static/asset-manifest.json main.py .env.example alembic.ini requirements.txt \
-  src/__init__.py src/migration/alembic/env.py pyqrcode/.gitkeep; do
-  grep -qxF "$file" "$work/files" || fail "$file is not in the zip"
-done
-echo "ok: the zip for install.sh"
 
 echo "All checks passed."

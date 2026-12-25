@@ -23,6 +23,8 @@ class MoveGuideTest(unittest.TestCase):
         for name in ("migrate-to-docker.md", "migrate-to-docker.fa.md"):
             text = (DOCS / name).read_text(encoding="utf-8")
             self.assertIn("--update --version v1.27.3", text)
+            # `main` has no script any more
+            self.assertIn("/v1.28.0/install.sh |", text)
             self.assertEqual(text.count("--version v1"), 1)
 
 
@@ -53,8 +55,3 @@ class ImageAddressTest(unittest.TestCase):
         )
         expected = {f"ghcr.io/{source.group(1).lower()}/eloravpnmanager"}
         self.assertEqual(addresses, {name: expected for name in addresses})
-
-    def test_install_script_follows_a_moved_repository(self):
-        script = (DOCS.parent.parent / "install.sh").read_text(encoding="utf-8")
-        calls = re.findall(r"curl (\S+) \"?https://api\.github\.com", script)
-        self.assertEqual(calls, ["-sL", "-sL"])
