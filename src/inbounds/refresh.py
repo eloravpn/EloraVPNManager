@@ -121,7 +121,7 @@ def refresh_host(db: Session, db_host: Host) -> Optional[str]:
 
 
 def refresh_saved_host(host_id: int) -> None:
-    """Runs after the answer to the admin, whose session is closed by then."""
+    """Runs after the answer to the admin, in its own session."""
     try:
         with GetDB() as db:
             db_host = db.get(Host, host_id)

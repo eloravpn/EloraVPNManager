@@ -281,6 +281,21 @@ class TestMHSANAEIEndpoints(unittest.TestCase):
         self.assertIn("500", logs.output[0])
         self.assertNotIn("planted", "".join(logs.output))
 
+    def test_get_inbound_is_none_on_any_failure(self):
+        obj = {"id": 5}
+        self.session.request.return_value = _json_response(
+            200, {"success": True, "obj": obj}
+        )
+        self.assertEqual(self.client.get_inbound(5), obj)
+        for payload in ({"success": False, "obj": obj}, {"success": True, "obj": []}):
+            self.session.request.return_value = _json_response(200, payload)
+            self.assertIsNone(self.client.get_inbound(5))
+        self.session.request.side_effect = requests.ConnectionError("planted")
+        with self.assertLogs("uvicorn.default", "WARNING") as logs:
+            self.assertIsNone(self.client.get_inbound(5))
+        self.assertIn("ConnectionError", logs.output[0])
+        self.assertNotIn("planted", "".join(logs.output))
+
     def test_add_client_omits_alter_id_and_supports_trojan_password(self):
         self.session.request.return_value = _json_response(
             200, {"success": True, "msg": "Client added"}
