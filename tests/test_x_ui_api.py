@@ -582,7 +582,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         self.assertIsNone(MHSANAEI.get_account_real_email(""))
 
     def test_router_delete_all_clients_success_and_failure(self):
-        fake_inbound = SimpleNamespace(id=5, key=7, host_id=1)
+        fake_inbound = SimpleNamespace(id=5, key=7, host_id=1, remark="r")
         fake_host = _make_host_response()
         fake_api = MagicMock()
         fake_api.remove_inbound_clients.return_value = True
@@ -601,6 +601,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
                 middleware_router.HostResponse, "from_orm", return_value=fake_host
             ),
             patch.object(middleware_router, "XUI", return_value=fake_xui),
+            patch.object(middleware_router, "record_now"),
         ):
             ok_res = middleware_router.delete_all_inbound_clients(
                 inbound_id=5, db=MagicMock(), admin=MagicMock()
