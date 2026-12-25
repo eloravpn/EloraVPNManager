@@ -420,6 +420,7 @@ test('Test again repeats the request', ...)
 - Redirecting hosts: the check reports them; the jobs still follow redirects, which can pass the sign-in on. Restrict this once no host depends on it (owner's decision).
 - Replace the log lines in `x_ui.py` and `account_jobs.py` that hold x-ui's raw reply or a full exception text. `hide_parameters` does not cover the database driver's own text ("Failing row contains").
 - "Delete all clients" in the panel closes as if it worked when the API answers `result: "ERROR"`.
+- Small limits of the check: each redirect hop gets its own deadline, a sign-in that ends after the check gave up is not closed, a SOCKS proxy from the environment is ignored, and the search test for hosts compiles its condition on its own.
 - A check test with a certificate made at run time; `REQUESTS_CA_BUNDLE` with `X_UI_VERIFY_SSL` on; an endless chunk-size line, bounded today by the deadline only.
 
 ## Security review (2026-12-24)
@@ -440,6 +441,8 @@ Read-only review of the whole branch: nothing critical or high.
 
 - CI on Linux must pass: the cut-off of a silent connection was tried on Windows only.
 - Try the check on a real x-ui server, and on PostgreSQL.
+- Install `requirements.txt`: with `requests` older than 2.32 the cut-off does nothing.
+- The operator help (pull request 146) describes the old Hosts page: the fields, Test, Copy and the zone filter. Update `reference/hosts.md` in English and Persian once both are merged, or here if 146 is merged first.
 - Owner: copies of hosts made before this release still hold the real password under an invented address. Correct or delete them.
 - Owner: search the backend logs for `[parameters:`. Change any host password found there.
 
@@ -448,4 +451,5 @@ Read-only review of the whole branch: nothing critical or high.
 - After merging main (2026-12-25), with its packages: 1,396 backend tests, 220 panel tests, the `CI=true` build, `black --check` and the help check pass.
 - `bounded.py` depends on the function through which `requests` gets a connection; 2.32 changed it, and the check tests then hang. Run `tests.test_host_check` after each `requests` update.
 - In a browser at 1024 and 375 px with made-up hosts: a closed port and an unknown address are named; moving a host without its password is refused; a rename keeps the password; a copy has none and is off; no password in the answers for hosts, inbounds and configs.
+- With those packages, over real HTTPS with a self-signed certificate: password and token sign-in work; a server that goes silent or never stops sending is cut off within 8 s. The real host, inbound and config routes return no password.
 - Added while checking: error messages stay 5 seconds, and one panel test may take 20 seconds (the order form test takes 4.4 s alone).
