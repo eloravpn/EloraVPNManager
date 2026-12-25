@@ -445,6 +445,34 @@ class OpenRequestTest(Base):
         self.assertEqual(buttons[0].callback_data, f"tu:cx:{payment.id}")
         self.assertIsNone(self.step())
 
+    def assert_only_the_open_request_is_shown(self, payment):
+        ((text, kwargs),) = self.sent()
+        self.assertIn(f"{payment.id}", text)
+        buttons = kwargs["reply_markup"].keyboard[0]
+        self.assertEqual(buttons[0].callback_data, f"tu:cx:{payment.id}")
+        self.assertIsNone(self.step())
+
+    def test_an_old_bank_button_shows_the_open_request(self):
+        self.offer(self.account(card_number="6037"))
+        payment = self.open_request()
+        self.press("tu:dest:5")
+        self.assert_only_the_open_request_is_shown(payment)
+        self.bot.answer_callback_query.assert_called_once()
+
+    def test_an_amount_sent_with_an_open_request_shows_it_and_no_bank_details(self):
+        self.offer(self.account(card_number="6037"))
+        payment = self.open_request()
+        self.start_step("ENTER_AMOUNT", {"account_id": 5})
+        self.send("500000")
+        self.assert_only_the_open_request_is_shown(payment)
+
+    def test_a_decided_request_does_not_block_an_old_bank_button(self):
+        self.offer(self.account())
+        payment = self.open_request()
+        service.cancel_topup(self.db, payment_id=payment.id, user_id=1)
+        self.press("tu:dest:5")
+        self.assertEqual(self.step(), "ENTER_AMOUNT")
+
     def test_cancel_asks_first_and_warns_about_money_already_sent(self):
         payment = self.open_request()
         self.press(f"tu:cx:{payment.id}")

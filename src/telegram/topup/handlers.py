@@ -282,14 +282,16 @@ def topup_pick(call):
     ids = _ids(call.data, "tu:dest:", 1)
     if ids is None:
         return bot.answer_callback_query(call.id)
+    user = utils.add_or_get_user(telegram_user=call.from_user)
     with GetDB() as db:
-        awaited = purchase.receipt_awaited(db, call.message.chat.id)
-    if awaited:  # an old bank list: the money may already be sent
+        already_started = purchase.receipt_awaited(
+            db, call.message.chat.id
+        ) or service.has_open_topup(db, user.id)
+    if already_started:  # an old bank list: the money may already be sent
         bot.answer_callback_query(call.id)
         return _begin_topup(call.message.chat.id, call.from_user)
     account_id = ids[0]
     # only what topup_start offered: button data can be forged
-    user = utils.add_or_get_user(telegram_user=call.from_user)
     offered = utils.get_available_payment_accounts(user_id=user.id)
     account = next((a for a in offered if a.id == account_id), None)
     if account is None:
@@ -328,6 +330,10 @@ def topup_amount(message):
     user = utils.add_or_get_user(telegram_user=message.from_user)
     if user.banned:
         return _refuse_banned(message.chat.id)
+    with GetDB() as db:
+        has_open_topup = service.has_open_topup(db, user.id)
+    if has_open_topup:  # no bank details: a second receipt would be refused
+        return _begin_topup(message.chat.id, message.from_user)
     with GetDB() as db:
         state = flow.get_step(db, message.chat.id, "customer")
         account_id = state.payload.get("account_id") if state else None
