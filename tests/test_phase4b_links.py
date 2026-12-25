@@ -9,7 +9,6 @@ from unittest.mock import MagicMock, patch
 from src import config
 from src.accounts import service as account_service
 from src.accounts.models import Account
-from src.inbounds.schemas import InboundType
 from src.jobs import account_jobs
 from src.middleware.x_ui import MHSANAEI
 from src.telegram.user import messages
@@ -28,11 +27,11 @@ def run_cleanup(clients, accounts_by_email, zone=1, uuid_match=(), update_ok=Tru
         host_id=1,
         enable=True,
         flow=None,
-        type=InboundType.Trojan,
+        protocol="trojan",
         host=SimpleNamespace(id=1, name="DE", enable=True, host_zone_id=zone),
     )
     api = MagicMock()
-    api.get_inbound_clients.return_value = clients
+    api.clients_in.return_value = clients
     api.extract_client_uuid.side_effect = MHSANAEI.extract_client_uuid
     api.get_account_real_email.side_effect = MHSANAEI.get_account_real_email
     api.update_client.return_value = update_ok
@@ -46,6 +45,7 @@ def run_cleanup(clients, accounts_by_email, zone=1, uuid_match=(), update_ok=Tru
     with (
         patch.object(account_jobs, "GetDB", return_value=ctx),
         patch.object(account_jobs, "get_inbounds", return_value=([inbound], 1)),
+        patch.object(account_jobs, "apply_reply", return_value=True),
         patch.object(
             account_jobs,
             "_get_xui_for_host",
@@ -84,7 +84,7 @@ class CleanupReplacedLinkTest(unittest.TestCase):
             enable=True,
             ip_limit=2,
             flow=None,
-            protocol=InboundType.Trojan,
+            protocol="trojan",
         )
         api.bulk_delete_clients.assert_not_called()
 

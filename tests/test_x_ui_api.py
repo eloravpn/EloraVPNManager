@@ -533,7 +533,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
             host_id=1,
             enable=True,
             flow=InboundFlow.xtls_rprx_vision,
-            type=InboundType.VLESS,
+            protocol="vless",
             host=_make_db_host(),
         )
         inb2 = SimpleNamespace(
@@ -543,7 +543,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
             host_id=1,
             enable=True,
             flow=None,
-            type=InboundType.Trojan,
+            protocol="trojan",
             host=_make_db_host(),
         )
         accounts = [
@@ -566,7 +566,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         ]
 
         fake_api = MagicMock()
-        fake_api.get_inbound_clients.side_effect = [
+        fake_api.clients_in.side_effect = [
             [{"email": "1_acc1", "id": "u-1"}],  # inbound 1 already has acc1
             [],  # inbound 2 is brand-new empty inbound
         ]
@@ -584,6 +584,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
             patch.object(account_jobs, "GetDB", return_value=fake_db_ctx),
             patch.object(account_jobs, "get_accounts", return_value=accounts),
             patch.object(account_jobs, "get_inbounds", return_value=([inb1, inb2], 2)),
+            patch.object(account_jobs, "apply_reply", return_value=True),
             patch.object(account_jobs, "get_host", return_value=host_obj),
             patch.object(account_jobs, "XUI", return_value=fake_xui) as mock_xui_cls,
         ):
@@ -612,12 +613,12 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
             host_id=1,
             enable=True,
             flow=None,
-            type=InboundType.Trojan,
+            protocol="trojan",
             host=_make_db_host(),
         )
 
         fake_api = MagicMock()
-        fake_api.get_inbound_clients.return_value = [
+        fake_api.clients_in.return_value = [
             {"email": "3_to_disable", "password": "u-1", "enable": True},
             {"email": "3_to_enable", "password": "u-2", "enable": False},
             {"email": "3_wrong_zone", "password": "u-3", "enable": True},
@@ -647,6 +648,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         with (
             patch.object(account_jobs, "GetDB", return_value=fake_db_ctx),
             patch.object(account_jobs, "get_inbounds", return_value=([inb], 1)),
+            patch.object(account_jobs, "apply_reply", return_value=True),
             patch.object(account_jobs, "get_host", return_value=host_obj),
             patch.object(account_jobs, "XUI", return_value=fake_xui),
             patch.object(

@@ -8,7 +8,7 @@ import unittest
 from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, call, patch
 
 import requests
 from fastapi import HTTPException
@@ -144,6 +144,7 @@ class CheckCase(unittest.TestCase):
         certificate=None,
         selected=None,
         addresses=(),
+        on_list=None,
     ):
         self.api = MagicMock()
         self.api.get_status.return_value = status
@@ -161,7 +162,7 @@ class CheckCase(unittest.TestCase):
                 stack.enter_context(
                     patch.object(check, "_certificate", side_effect=[certificate])
                 )
-            result = check_host(conn or self.conn(), selected, addresses)
+            result = check_host(conn or self.conn(), selected, addresses, on_list)
         self.assertEqual([step.key for step in result.steps], ALL_KEYS)
         self.steps = {s.key: (s.status, s.message) for s in result.steps}
         return result
@@ -410,6 +411,19 @@ class HostCheckTest(CheckCase):
         )
         self.assertEqual(self.steps["inbounds"], ("warn", "3 could not be read."))
         self.assertEqual([i.key for i in result.inbounds], [1])
+
+    def test_the_list_is_passed_on_once_and_only_when_it_was_read(self):
+        for inbounds, calls in (
+            ((inbound(1), "broken"), [call([inbound(1), "broken"])]),
+            ((), [call([])]),
+            (None, []),
+        ):
+            on_list = MagicMock()
+            self.run_check(inbounds=inbounds, on_list=on_list)
+            self.assertEqual(on_list.call_args_list, calls)
+        on_list = MagicMock()
+        self.run_check(self.conn(password=""), on_list=on_list)
+        on_list.assert_not_called()
 
     def test_no_inbound_list_fails_but_does_not_stop(self):
         result = self.run_check(
@@ -1112,6 +1126,7 @@ class EndpointTest(unittest.TestCase):
             HostConnection.from_orm(self.host),
             {3: "Three"},
             customer_addresses(self.host),
+            on_list=ANY,
         )
 
     def test_an_inbound_that_is_off_in_elora_is_not_looked_for(self):

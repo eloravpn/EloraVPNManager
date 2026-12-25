@@ -1,0 +1,131 @@
+"""Saves what x-ui says about each inbound, and tells the jobs when to keep off."""
+
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import set_committed_value
+
+from src.database import GetDB
+from src.hosts.check import LIST_SECONDS, STEP_SECONDS
+from src.hosts.models import Host
+from src.hosts.schemas import HostConnection
+from src.inbounds.models import Inbound
+from src.inbounds.remote import read_inbound
+from src.logger import logger
+from src.middleware.x_ui import XUI, XUIAuthenticationError
+
+NO_ANSWER = "x-ui did not answer."
+
+
+def apply_reply(db: Session, db_inbound: Inbound, obj: Dict[str, Any]) -> bool:
+    """True when the jobs may change accounts on this inbound."""
+    try:
+        params = read_inbound(obj).params
+    except Exception as error:
+        logger.warning(
+            f"Inbound {db_inbound.id} could not be read: {type(error).__name__}"
+        )
+        return not db_inbound.paused
+
+    # not `protocol`: before the first read that is the type typed by hand
+    saved = db_inbound.settings
+    if saved and saved["protocol"] != params["protocol"]:
+        _save(db, db_inbound, other_protocol=params["protocol"])
+        return False
+    return _save(
+        db, db_inbound, settings=params, missing_since=None, other_protocol=None
+    )
+
+
+def apply_list(db: Session, db_inbounds: List[Inbound], items: List[Any]) -> None:
+    for db_inbound in db_inbounds:
+        for item in items:
+            if isinstance(item, dict) and item.get("id") == db_inbound.key:
+                apply_reply(db, db_inbound, item)
+                break
+        else:
+            if not db_inbound.missing_since:
+                _save(db, db_inbound, missing_since=datetime.utcnow())
+
+
+def _save(db: Session, db_inbound: Inbound, **values) -> bool:
+    """False when the inbound was edited or deleted since it was loaded."""
+    if all(getattr(db_inbound, name) == value for name, value in values.items()):
+        return True
+    inbound_id, matched = db_inbound.id, True
+    try:
+        matched = (
+            db.query(Inbound)
+            .filter(
+                Inbound.id == inbound_id,
+                Inbound.key == db_inbound.key,
+                Inbound.host_id == db_inbound.host_id,
+            )
+            .update(
+                {**values, "modified_at": Inbound.modified_at},
+                synchronize_session=False,
+            )
+        )
+        db.commit()
+    except Exception as error:
+        db.rollback()
+        logger.error(f"Inbound {inbound_id} was not saved: {type(error).__name__}")
+    if matched:
+        # also after a failed save: this run must still add accounts with x-ui's protocol
+        for name, value in values.items():
+            set_committed_value(db_inbound, name, value)
+    return bool(matched)
+
+
+def contact_error(error: Exception) -> str:
+    # any other error can quote the address, the token or x-ui's reply
+    return str(error) if isinstance(error, XUIAuthenticationError) else NO_ANSWER
+
+
+def record_contact(db: Session, host_id: int, error: Optional[str]) -> None:
+    query = db.query(Host).filter(Host.id == host_id)
+    if error is None:
+        values = {"last_contact_at": datetime.utcnow(), "last_error": None}
+    else:
+        query = query.filter(Host.last_error.is_distinct_from(error))
+        values = {"last_error": error}
+    try:
+        query.update(
+            {**values, "modified_at": Host.modified_at}, synchronize_session=False
+        )
+        db.commit()
+    except Exception as failure:
+        db.rollback()
+        logger.error(
+            f"The contact with host {host_id} was not saved: {type(failure).__name__}"
+        )
+
+
+def refresh_host(db: Session, db_host: Host) -> Optional[str]:
+    """Returns the error text, or None when x-ui answered."""
+    # loaded first: one that is added meanwhile is not in x-ui's list
+    host_id, db_inbounds = db_host.id, list(db_host.inbounds)
+    items, error = None, NO_ANSWER
+    try:
+        with XUI(host=HostConnection.from_orm(db_host), timeout=STEP_SECONDS) as xui:
+            items = xui.api.list_inbounds(timeout=LIST_SECONDS)
+    except Exception as failure:
+        logger.warning(f"Host {host_id} was not refreshed: {type(failure).__name__}")
+        error = contact_error(failure)
+    if items is not None:
+        error = None
+        apply_list(db, db_inbounds, items)
+    record_contact(db, host_id, error)
+    return error
+
+
+def refresh_saved_host(host_id: int) -> None:
+    """Runs after the answer to the admin, whose session is closed by then."""
+    try:
+        with GetDB() as db:
+            db_host = db.get(Host, host_id)
+            if db_host:
+                refresh_host(db, db_host)
+    except Exception as error:
+        logger.error(f"Host {host_id} was not refreshed: {type(error).__name__}")

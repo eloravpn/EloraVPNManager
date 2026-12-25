@@ -450,12 +450,34 @@ class MHSANAEI:
             logger.warning(f"Could not list the inbounds: {type(error).__name__}")
             return None
 
-    def _get_inbound_obj(self, inbound_id: int) -> Optional[Dict[str, Any]]:
-        data = self._request("GET", f"/inbounds/get/{inbound_id}")
-        if not data or data.get("success") is not True:
+    def get_inbound(self, inbound_id: int) -> Optional[Dict[str, Any]]:
+        """`None` on any failure."""
+        try:
+            data = self._request("GET", f"/inbounds/get/{inbound_id}")
+            if not data or data.get("success") is not True:
+                return None
+            obj = data.get("obj")
+            return obj if isinstance(obj, dict) else None
+        except Exception as error:
+            logger.warning(
+                f"Could not get inbound {inbound_id}: {type(error).__name__}"
+            )
             return None
-        obj = data.get("obj")
-        return obj if isinstance(obj, dict) else None
+
+    @staticmethod
+    def clients_in(obj: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Raises ValueError when the settings cannot be read."""
+        settings = obj.get("settings")
+        if not settings:
+            return []
+
+        # 3x-ui v3 returns settings as a nested dict; legacy versions return a JSON string.
+        setting_obj = json.loads(settings) if isinstance(settings, str) else settings
+        if not isinstance(setting_obj, dict):
+            return []
+
+        clients = setting_obj.get("clients")
+        return clients if isinstance(clients, list) else []
 
     def get_client_stat(self, email: str) -> Optional[Dict[str, Any]]:
         if not email or email in _RESERVED_DOT_EMAILS:
@@ -828,7 +850,7 @@ class MHSANAEI:
             logger.debug(
                 f"Get client stats from {self._host.name} inbound {inbound_id}"
             )
-            obj = self._get_inbound_obj(inbound_id)
+            obj = self.get_inbound(inbound_id)
             if obj is None:
                 return None
 
@@ -888,23 +910,11 @@ class MHSANAEI:
         try:
             logger.debug(f"Get clients from {self._host.name} inbound {inbound_id}")
 
-            obj = self._get_inbound_obj(inbound_id)
+            obj = self.get_inbound(inbound_id)
             if obj is None:
                 return None
 
-            settings = obj.get("settings")
-            if not settings:
-                return []
-
-            # 3x-ui v3 returns settings as a nested dict; legacy versions return a JSON string.
-            setting_obj = (
-                json.loads(settings) if isinstance(settings, str) else settings
-            )
-            if not isinstance(setting_obj, dict):
-                return []
-
-            clients = setting_obj.get("clients")
-            return clients if isinstance(clients, list) else []
+            return self.clients_in(obj)
         except Exception as error:
             logger.warning(error)
             return None

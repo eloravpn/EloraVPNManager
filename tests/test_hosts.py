@@ -192,7 +192,7 @@ class HostPasswordTest(unittest.TestCase):
             r.endpoint for r in router.host_router.routes if "PUT" in r.methods
         )
         with self.assertRaises(HTTPException) as raised:
-            endpoint(self.host.id, self.modify(port=2054), db=self.db, admin=None)
+            endpoint(self.host.id, self.modify(port=2054), None, db=self.db, admin=None)
         self.assertEqual(raised.exception.status_code, 400)
         self.assertEqual(
             raised.exception.detail,
