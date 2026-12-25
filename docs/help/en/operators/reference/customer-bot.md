@@ -11,7 +11,7 @@ What your customers see in the bot, so that you can guide them. The buttons are 
 | «🛍 خرید سرویس» (buy a service) | A new service, or a renewal or reserve for one they have |
 | «💰 افزایش موجودی» (add balance) | The top-up: bank account, amount, then the receipt |
 | «👤 پروفایل من» (my profile) | The balance, the number of invited friends, the invite link and the history |
-| «💲 تعرفه سرویس‌ها» (prices) | The same plans with their prices |
+| «💲 تعرفه سرویس‌ها» (prices) | The plans on sale with their prices, at most 20 |
 | «💭 پشتیبانی آنلاین» (support) | Links to you and to your channel |
 | «❔ راهنما» (help) | The help links for each device from **Settings** |
 

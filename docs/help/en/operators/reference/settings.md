@@ -67,7 +67,7 @@ The rewards and the texts of the invites. The page on setting up Invite Friends 
 
 If a file is missing or wrong, the panel starts without `https`. After you renew the certificate, restart the server.
 
-After you turn on `https`, change **Subscription Base URL** in **Basic** so that it starts with `https://`. Links with `http://` that customers already have stop working, so ask them to take the new link from the bot.
+After you turn on `https` and restart, the panel itself opens at `https://` too. Open it there and change **Subscription Base URL** in **Basic** so that it starts with `https://`. Save and restart again. Links with `http://` that customers already have stop working, so ask them to take the new link from the bot.
 
 ## Rules and limits
 

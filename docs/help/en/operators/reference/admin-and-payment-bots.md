@@ -17,7 +17,7 @@ Send `/admin` to open four reports:
 
 **Look up a customer.** Forward a message of the customer to the bot. It answers with the balance, the orders, the last purchase and the active accounts. If the customer hides their identity on forwarded messages, the bot cannot say who it is.
 
-**Approve a message.** A notification with **Approve** off waits, and the bot does not tell you. Open it on the **Notifications** page and turn **Approve** on.
+**Approve a message.** A notification with **Approve** off waits, and the bot does not tell you. On the **Notifications** page, choose **Edit** in its ⋮ menu, turn **Approve** on and save.
 
 ## In the payment bot
 
