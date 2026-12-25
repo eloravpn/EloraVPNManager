@@ -22,7 +22,10 @@ const Http = {
           window.location.reload();
           break;
         case 403:
-          Notification.danger('Access denied');
+          // the gate shows the password form for this one
+          if (detail !== 'password_change_required') {
+            Notification.danger(typeof detail === 'string' && detail ? detail : 'Access denied');
+          }
           break;
         case 404:
           Notification.danger(detail || 'Not Found');

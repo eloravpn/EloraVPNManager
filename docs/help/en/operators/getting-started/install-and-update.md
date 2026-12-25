@@ -32,8 +32,8 @@ sudo docker run --rm --user 0 -v /opt/elora:/out ghcr.io/naderjafari/eloravpnman
 sudo /opt/elora/elora install --domain panel.example.com
 ```
 
-4. At the end it prints the panel address, the user name `admin` and the password. The password is shown only this once, so save it in a safe place.
-5. Open the panel address in your browser and sign in. The first certificate can take a minute.
+4. At the end it prints the panel address, the user name `admin` and the password. The password is shown only this once, so save it in a safe place. This first admin is an owner, who can do everything.
+5. Open the panel address in your browser and sign in. The first certificate can take a minute. Then choose your own password, as shown below.
 
 These options can be added to the install command:
 
@@ -65,15 +65,20 @@ It prints the folder of the backup. The newest 10 backups stay on the server. Th
 
 Copy backups to another computer, because they are lost together with the server. They contain customer data and passwords, so keep them private. [Backups](https://github.com/NaderJafari/EloraVPNManager/blob/main/docs/deployment/backups.md) shows how to copy one, restore one and make one every night.
 
-## Change the admin password
+## Change your password
 
-1. Open the file `/opt/elora/.env` on the server, for example with `sudo nano /opt/elora/.env`.
-2. Change the value of `SUDO_PASSWORD`. An empty value, or `admin`, turns off the sign-in.
-3. Restart Elora:
+1. In the panel, open your profile with your name at the bottom of the menu.
+2. Open the **Security** tab, enter the current password and a new one, and press **Change password**.
+
+If you forgot your password, another owner can reset it on the **Admins** page. If no owner can sign in, run this on the server, with your own user name in place of `admin`:
 
 ```bash
-sudo docker restart elora-elora-1
+sudo elora reset-owner admin
 ```
+
+It prints a new temporary password, signs this admin out everywhere and unlinks their Telegram. Link it again after you sign in.
+
+`SUDO_PASSWORD` in the file `/opt/elora/.env` only creates the first owner. Changing it later does nothing.
 
 ## Check that it worked
 
@@ -87,11 +92,12 @@ The last line is `Health: ok`, and the panel opens in the browser. The same comm
 
 - **The panel does not open.** Check that the domain points to the server and that the firewall of your provider allows ports 80 and 443. Then read the messages of the web server with `sudo elora logs caddy`.
 - **The panel opens, but something does not work.** Read the messages of Elora with `sudo elora logs --tail 200 elora`.
-- **The user name or password is refused.** Look at `SUDO_USERNAME` and `SUDO_PASSWORD` in `/opt/elora/.env`, and restart Elora after a change.
+- **The user name or password is refused.** Check the keyboard language and Caps Lock. If you forgot the password, see "Change your password" on this page.
 - **The installation stops with an error.** The message says why. Fix it and run the same command again.
 - **The update stops with an error.** Read the message first. The details are in `/opt/elora/last-run.log`.
 
 ## Related pages
 
 - [First setup](first-setup.md)
+- [Manage admins](../how-to/manage-admins.md)
 - [Settings](../reference/settings.md)

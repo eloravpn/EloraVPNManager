@@ -30,6 +30,7 @@ The columns of the list show the same values. **Modified** is the last change.
 
 ## Rules and limits
 
+- Only owners can open this page.
 - Turn **Master** on whenever the 3x-ui panel has a certificate. With `http` the password travels without protection.
 - When a host is off, its configs disappear from the subscription of customers. People who are already connected stay connected, and Elora no longer turns them off when their time ends.
 - **Delete** does not touch the server. Customers stay on it. To clean it, first use **Delete Clients** for each of its inbounds on the **Inbounds** page.

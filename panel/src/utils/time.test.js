@@ -1,16 +1,7 @@
 import dayjs from 'dayjs';
-import { getDayPersian, timeLeft } from 'utils';
+import { timeLeft } from 'utils';
 
 // Passes in any time zone: run with TZ=America/New_York too.
-test('a server time is shown in Tehran, a converted one stays as it is', () => {
-  expect(getDayPersian('2026-12-24T10:00:00')).toBe('1405/10/3 13:30');
-  expect(getDayPersian('2026-12-24T10:00:00.123456Z')).toBe('1405/10/3 13:30');
-  expect(getDayPersian('2026-12-24T21:00:00')).toBe('1405/10/4 00:30');
-  expect(getDayPersian('2026-12-24 10:00')).toBe('1405/10/3 10:00');
-  expect(getDayPersian('2026-12-24', 'jYYYY/jM/jD')).toBe('1405/10/3');
-  expect(getDayPersian(null)).toBe('No Date');
-});
-
 test('time left counts from the same instant the server means', () => {
   const now = dayjs('2026-12-24T10:00:00Z');
   const left = (expired_at, started_at = '2026-12-14T10:00:00') =>

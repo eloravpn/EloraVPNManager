@@ -6,6 +6,7 @@ from typing import Optional
 
 from telebot import types
 
+from src.admins.directory import AlertKind
 from src import scheduler, config, messages as common_messages
 from src.logger import logger
 
@@ -273,6 +274,7 @@ def process_pending_notifications():
                             message=admin_message,
                             parse_mode="html",
                             disable_notification=True,
+                            kind=AlertKind.messages,
                         )
                     except Exception as error:
                         # the user already got the message; never flip the row

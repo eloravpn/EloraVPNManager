@@ -125,7 +125,7 @@ If something is wrong and you cannot solve it:
 sudo /opt/elora/elora migrate go-back
 ```
 
-**The old version comes back with its data from the moment of the switch. Orders, payments, customers and changes since then are not in it.** So decide soon, before customers use the new version. The data in Docker is saved first, in `/opt/elora/backups`. Copy that backup to another computer.
+**The old version comes back with its data from the moment of the switch. Orders, payments, customers and changes since then are not in it.** So decide soon, before customers use the new version. Admins added and passwords changed since then are not there either: sign in with the password from before the switch. The data in Docker is saved first, in `/opt/elora/backups`. Copy that backup to another computer.
 
 If the old version does not start, Elora in Docker starts again by itself. If the server restarts meanwhile, run the same command again.
 

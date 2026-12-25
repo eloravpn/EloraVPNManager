@@ -42,7 +42,7 @@ Only customers who are enabled, not banned and have opened the bot are counted.
 
 ## Actions
 
-- **New campaign** opens the form. **Send test to me** sends the message to the admin chat. **Send** opens a window with the number of customers before anything is sent.
+- **New campaign** opens the form. **Send test to me** sends the message to your own linked Telegram. **Send** opens a window with the number of customers before anything is sent.
 - **Invite friends** sends each customer in the audience you choose their own invite link.
 - In the ⋮ menu, **Duplicate** opens a new campaign with the same content. **Cancel campaign** stops the messages that are not sent yet.
 

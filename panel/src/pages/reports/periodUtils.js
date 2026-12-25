@@ -1,14 +1,9 @@
-import dayjs from 'dayjs';
+import { nextDay, startOfDay } from 'utils/tehranDays';
 
-const dayStart = (value, plus = 0) =>
-  value && dayjs(value).isValid()
-    ? dayjs(value).add(plus, 'day').startOf('day').toISOString()
-    : null;
-
-/** Whole days in the admin's time zone. The server leaves the end out, so it is the next midnight. */
+/** Whole Tehran days. The server leaves the end out, so it is the next midnight. */
 export const periodParams = ({ start_date, end_date }) => ({
-  start_date: dayStart(start_date),
-  end_date: dayStart(end_date, 1)
+  start_date: startOfDay(start_date),
+  end_date: nextDay(end_date)
 });
 
 /**

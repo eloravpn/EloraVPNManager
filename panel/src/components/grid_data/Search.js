@@ -42,6 +42,8 @@ const Search = (props) => {
     tabsName,
     filters,
     searchChildren,
+    // for a list whose server side cannot search
+    noSearch,
     setFilters
   } = props;
 
@@ -86,21 +88,23 @@ const Search = (props) => {
         </Grid>
       )}
       <Grid item xs={12} display="flex" flexWrap="wrap" alignItems="center" gap={1} my={1}>
-        <OutlinedInput
-          type="search"
-          name="q"
-          size="small"
-          placeholder="Search"
-          inputProps={{ 'aria-label': 'Search' }}
-          onChange={(e) => debouncedResults('q', e)}
-          startAdornment={
-            <InputAdornment position="start">
-              <SearchRounded />
-            </InputAdornment>
-          }
-          // on a phone it shares the first row with refresh and filter
-          sx={{ flex: { xs: '1 1 160px', sm: '0 1 260px' }, ml: { md: 1.5 } }}
-        />
+        {!noSearch && (
+          <OutlinedInput
+            type="search"
+            name="q"
+            size="small"
+            placeholder="Search"
+            inputProps={{ 'aria-label': 'Search' }}
+            onChange={(e) => debouncedResults('q', e)}
+            startAdornment={
+              <InputAdornment position="start">
+                <SearchRounded />
+              </InputAdornment>
+            }
+            // on a phone it shares the first row with refresh and filter
+            sx={{ flex: { xs: '1 1 160px', sm: '0 1 260px' }, ml: { md: 1.5 } }}
+          />
+        )}
         {sortItem.length > 0 && (
           <Box display="flex" alignItems="center" sx={{ order: { xs: 2, sm: 0 } }}>
             <FormControl>

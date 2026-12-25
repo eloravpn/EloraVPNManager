@@ -204,4 +204,15 @@ same "database time zone" "$(sql 'SHOW timezone')" Asia/Tehran
 same "admin password from the backup" "$(setting .env SUDO_PASSWORD)" "$password"
 same ".env after a restore" "$(stat -c '%a %u' "$ELORA_HOME/.env")" "600 10001"
 
+# --- a lost password
+sign_in() { # password
+  curl -s -o /dev/null -w '%{http_code}' -d username=admin --data-urlencode "password=$1" "$url/api/admin/token"
+}
+same "log in with the restored password" "$(sign_in "$password")" 200
+refuses "reset-owner needs a username" "Which username" reset-owner
+new=$("$elora" reset-owner admin 2>"$work/output" | sed -n 's/^Password:  //p') || fail "reset-owner"
+[ -n "$new" ] || fail "reset-owner printed no password"
+same "log in with the new password" "$(sign_in "$new")" 200
+same "log in with the old password" "$(sign_in "$password")" 401
+
 echo "All checks passed."

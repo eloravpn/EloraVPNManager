@@ -4,6 +4,7 @@ Reward customers who bring their friends, and send each customer their own invit
 
 ## Before you start
 
+- Only owners can change the rewards and texts. Every admin can send the links.
 - The bot name must be set on the **Settings** page, in the **Telegram Bot** tab. Without it there is no invite link.
 - Rewards are counted in points. The value of one point in toman is fixed on the server (`CLUB_SCORE_PRICE`, 1000 by default). A reward goes to the balance of the customer as a bonus.
 
