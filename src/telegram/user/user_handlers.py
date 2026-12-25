@@ -230,7 +230,12 @@ def _purchase_failed(call: types.CallbackQuery) -> None:
         )
 
 
-def _service_disabled(call: types.CallbackQuery) -> None:
+def _service_disabled(
+    call: types.CallbackQuery, service_id: int, account_id: int
+) -> None:
+    utils.purchase_refused(
+        call.from_user.id, account_id, service_id, "service disabled"
+    )
     keyboard = types.InlineKeyboardMarkup()
     keyboard.add(
         types.InlineKeyboardButton(
@@ -453,10 +458,14 @@ def get_test_service(message):
     user = utils.add_or_get_user(telegram_user=telegram_user)
 
     if config.TEST_SERVICE_ID <= 0:
+        utils.purchase_refused(telegram_user.id, 0, 0, "no free service")
         bot.reply_to(message, messages.GET_TEST_SERVICE_UNAVAILABLE)
         return
 
     if not utils.allow_to_get_new_test_service(user_id=user.id):
+        utils.purchase_refused(
+            telegram_user.id, 0, config.TEST_SERVICE_ID, "free service limit"
+        )
         bot.reply_to(
             message,
             messages.GET_TEST_SERVICE_NOT_ALLOWED.format(
@@ -698,7 +707,7 @@ def buy_service_step_1(call: types.CallbackQuery):
             if "message is not modified" not in str(error):
                 raise
     else:
-        _service_disabled(call)
+        _service_disabled(call, ids[0], ids[1])
 
     bot.answer_callback_query(callback_query_id=call.id)
 
@@ -727,16 +736,22 @@ def buy_service_step_2(call: types.CallbackQuery):
     # Button data can be forged: only enabled services (campaign buttons may link
     # any of them), and the free test one keeps the same limit as its own button.
     if not (service and service.enable):
-        _service_disabled(call)
+        _service_disabled(call, service_id, account_id)
         bot.answer_callback_query(callback_query_id=call.id)
         return
     if int(account_id) > 0 and utils.is_free_plan(int(service_id)):
+        utils.purchase_refused(
+            telegram_user.id, account_id, service_id, "free service renewal"
+        )
         bot.send_message(telegram_user.id, messages.TEST_PLAN_NOT_RENEWABLE)
         bot.answer_callback_query(callback_query_id=call.id)
         return
     if int(service_id) == config.TEST_SERVICE_ID and not (
         utils.allow_to_get_new_test_service(user_id=user.id)
     ):
+        utils.purchase_refused(
+            telegram_user.id, account_id, service_id, "free service limit"
+        )
         bot.send_message(
             telegram_user.id,
             messages.GET_TEST_SERVICE_NOT_ALLOWED.format(
@@ -1033,6 +1048,7 @@ def replace_link_confirm(call: types.CallbackQuery):
         )
         _send_qr(call.from_user.id, account)
     except Exception as error:
+        failed(error)
         # class name only: the text of an error can hold the link
         logger.error(f"Replace link message failed: {type(error).__name__}")
     bot.answer_callback_query(callback_query_id=call.id)

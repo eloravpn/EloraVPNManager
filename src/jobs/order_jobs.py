@@ -130,7 +130,13 @@ def _report_failed_order(db: Session, order_id: int, user_id: int, error: Except
     if any((details or {}).get("alerted") for (details,) in reported):
         return
 
-    alerted = utils.send_message_to_admin(message=f"Error in process order {order_id}")
+    try:
+        alerted = utils.send_message_to_admin(
+            message=f"Error in process order {order_id}"
+        )
+    except Exception as send_error:  # Telegram not reached: the log still says it
+        logger.error(f"order {order_id}: no alert, {type(send_error).__name__}")
+        alerted = False
     if reported and not alerted:
         return  # already in the log; the alert is tried again on the next run
     record_now(
@@ -140,7 +146,7 @@ def _report_failed_order(db: Session, order_id: int, user_id: int, error: Except
         order_id=order_id,
         result="failed",
         summary=f"Order {order_id} not delivered",
-        details={"error": type(error).__name__, "alerted": bool(alerted)},
+        details={"reason": type(error).__name__, "alerted": bool(alerted)},
     )
 
 

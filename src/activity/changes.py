@@ -1,6 +1,7 @@
 """What an edit changed. Values are shown only for the fields listed here as shown;
 the rest may hold a secret or private text, so only their names are kept."""
 
+from datetime import datetime, timedelta
 from typing import Any, Dict, Optional, Tuple
 
 FIELDS: Dict[str, Tuple[str, str]] = {  # subject: (shown, named only)
@@ -67,12 +68,23 @@ def snapshot(subject: str, row: Any) -> dict:
     return values
 
 
+def _same(old: Any, new: Any) -> bool:
+    # the panel sends dates back in milliseconds, the database keeps microseconds
+    if (
+        isinstance(old, datetime)
+        and isinstance(new, datetime)
+        and old.tzinfo == new.tzinfo
+    ):
+        return abs(old - new) < timedelta(seconds=1)
+    return old == new
+
+
 def diff(subject: str, before: dict, after: Any) -> dict:
     """{"changed": {field: [old, new]}, "also_changed": [field]}, or {} for no change."""
     if not isinstance(after, dict):
         after = snapshot(subject, after)
     shown = FIELDS[subject][0].split()
-    different = [n for n in before if n in after and before[n] != after[n]]
+    different = [n for n in before if n in after and not _same(before[n], after[n])]
     changed = {n: [before[n], after[n]] for n in different if n in shown}
     named = [n for n in different if n not in shown]
     result: Dict[str, Any] = {}

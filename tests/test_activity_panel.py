@@ -443,7 +443,7 @@ class NotificationsTest(PanelCase):
         self.press("approve_notification", send=RuntimeError("private"))
         (row,) = self.rows("notification.approved")
         self.assertEqual(row.result, "failed")
-        self.assertEqual(row.details["error"], "RuntimeError")
+        self.assertEqual(row.details["reason"], "RuntimeError")
         self.assertNotIn("private", self.text())
 
     def test_approve_when_only_the_admin_s_own_message_fails(self):
@@ -608,7 +608,7 @@ class ServersTest(PanelCase):
     def test_clients_not_deleted_for_an_error(self):
         row = self.clients_deleted(side_effect=RuntimeError("root-name"))
         self.assertEqual(row.result, "failed")
-        self.assertEqual(row.details["error"], "RuntimeError")
+        self.assertEqual(row.details["reason"], "RuntimeError")
 
 
 class AdminTest(PanelCase):

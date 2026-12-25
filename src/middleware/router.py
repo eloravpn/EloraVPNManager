@@ -113,7 +113,7 @@ def delete_all_inbound_clients(
             details={
                 "inbound_id": inbound_id,
                 "host_id": db_host.id,
-                "error": error_type,
+                "reason": error_type,
             },
         )
 

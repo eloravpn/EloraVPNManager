@@ -154,6 +154,11 @@ class TextTest(unittest.TestCase):
         self.assertEqual(search_words("Sara_X (@s-x)"), ["sara", "x", "s", "x"])
         self.assertEqual(search_words("!!! & | :*"), [])
 
+    def test_an_amount_with_or_without_commas(self):
+        for text in ("1,200,000", "1200000", "۱٬۲۰۰٬۰۰۰"):
+            self.assertEqual(search_words(text), ["1200000"])
+        self.assertEqual(search_words("5,12 a,100"), ["5", "12", "a", "100"])
+
 
 class ActorTest(unittest.TestCase):
     def test_actor_does_not_leak(self):
@@ -196,6 +201,19 @@ class ChangesTest(unittest.TestCase):
             {"changed": {"port": [1, 2]}, "also_changed": ["password"]},
         )
         self.assertEqual(diff("host", {"port": 1}, {"port": 1}), {})
+
+    def test_part_of_a_second_is_no_edit(self):
+        stored = datetime(2026, 5, 1, 10, 0, 0, 123456)
+        sent_back = stored.replace(microsecond=123000)
+        self.assertEqual(
+            diff("account", {"expired_at": stored}, {"expired_at": sent_back}), {}
+        )
+        later = stored.replace(second=1)
+        for value in (later, None):
+            self.assertIn(
+                "changed",
+                diff("account", {"expired_at": stored}, {"expired_at": value}),
+            )
 
     def test_snapshot_keeps_ids_of_related_rows(self):
         row = SimpleNamespace(

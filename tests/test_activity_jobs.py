@@ -104,7 +104,7 @@ class OrdersTest(JobsCase):
         self.assertIn(str(order.id), str(self.alert.call_args))
         self.assertEqual(
             (row.order_id, row.user_id, row.result, row.details),
-            (order.id, 1, "failed", {"error": "KeyError"}),
+            (order.id, 1, "failed", {"reason": "KeyError"}),
         )
         row.created_at -= timedelta(hours=25)
         self.db.commit()
@@ -122,11 +122,13 @@ class OrdersTest(JobsCase):
     def test_an_alert_that_was_not_sent_is_tried_again(self):
         self.paid_order()
         self.alert.side_effect = OSError
-        self.run_failing()
-        self.rows("orders")
+        self.run_failing(runs=2)
+        (row,) = self.rows("orders", "order.failed")  # in the log all the same
+        self.assertEqual(row.details["alerted"], False)
         self.alert.side_effect = None
-        self.run_failing()
-        self.rows("orders", "order.failed")
+        self.run_failing(runs=2)
+        self.rows("orders", "order.failed", "order.failed")
+        self.assertEqual(self.alert.call_count, 3)
 
     def test_an_alert_that_telegram_refused_is_logged_once_and_tried_again(self):
         self.paid_order()
@@ -207,6 +209,11 @@ class LedgerTest(JobsCase):
         self.assertEqual(
             (row.result, row.details), ("failed", {"balances": 1, "orders": 1})
         )
+
+    def test_a_mismatch_is_logged_when_telegram_is_down(self):
+        self.alert.side_effect = OSError
+        ledger_jobs.check_ledger()
+        self.rows("ledger check", "ledger.mismatch")
 
     def test_clean_books(self):
         self.db.get(User, 1).balance = 0

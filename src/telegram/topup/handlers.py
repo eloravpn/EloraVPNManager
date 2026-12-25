@@ -8,7 +8,7 @@ from telebot import types
 
 from src import config
 from src.activity.actor import acting
-from src.activity.bot import failed
+from src.activity.bot import failed, refused
 from src.activity.service import record_now
 from src.logger import logger
 from src.database import GetDB
@@ -310,6 +310,7 @@ def topup_pick(call):
 
 def _refuse_banned(chat_id):
     """A top-up started before the ban ends here: nobody pays for a balance they cannot use."""
+    refused("banned")
     with GetDB() as db:
         flow.clear(db, chat_id, "customer")
     messenger.send_html(chat_id, user_messages.banned_note())

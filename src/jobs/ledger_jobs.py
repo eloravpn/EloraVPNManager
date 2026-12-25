@@ -48,7 +48,7 @@ def check_ledger() -> None:
         with GetDB() as db:
             report, counts = ledger_report(db)
         if report:
-            utils.send_message_to_admin(message=report)
+            # first, so that it is kept when Telegram is not reached
             record_now(
                 "ledger.mismatch",
                 result="failed",
@@ -56,6 +56,7 @@ def check_ledger() -> None:
                 f"{counts['orders']} paid orders cannot be delivered",
                 details=counts,
             )
+            utils.send_message_to_admin(message=report)
     except Exception:  # must not stop the scheduler
         logger.exception("ledger check failed")
 

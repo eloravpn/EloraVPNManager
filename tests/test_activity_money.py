@@ -444,6 +444,14 @@ class RefusedPurchaseTest(MoneyCase):
             row.details, {"reason": "NoEnoughBalanceError", "service_id": 1}
         )
 
+    def test_crashed_purchase_in_the_bot(self):
+        with patch.object(utils, "_place_paid_order", side_effect=KeyError("private")):
+            with self.assertRaises(KeyError):
+                utils.place_paid_order(111, 0, 1, PRICE)
+        (row,) = self.assertLogged(("order.failed", None, None, None, None))
+        self.assertEqual((row.result, row.user_id), ("failed", 1))
+        self.assertEqual(row.details, {"reason": "KeyError", "service_id": 1})
+
     def test_a_purchase_that_works_is_not_refused(self):
         order = utils.place_paid_order(111, 0, 1, PRICE)
         self.assertLogged(("order.paid", order.id, None, None, -PRICE))

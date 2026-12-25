@@ -14,7 +14,7 @@ The list shows the newest entries first, 50 at a time. Times are in Tehran time.
 | **Customer** | The customer it is about, with the name they had at that moment. A Telegram number means that the person is not registered. |
 | **Event** | What happened. **Refused** means that the customer was turned down, for example because the balance was too low. **Failed** means that something went wrong. |
 | **Details** | A short description |
-| **By** | Who did it: **Customer**, the name of an admin, or **System** for automatic work |
+| **By** | Who did it: **Customer**, the name of an admin (a Telegram number when they acted in Telegram), or **System** for automatic work |
 
 There are three tabs:
 
@@ -26,7 +26,7 @@ There are three tabs:
 
 ## Actions
 
-- **Search.** Type one or more words. An entry is found when each of your words is the start of a word in its description, its reason, or the name or Telegram username of the customer. Persian and English digits count as the same, and so do the Persian and Arabic forms of a letter.
+- **Search.** Type one or more words. An entry is found when each of your words is the start of a word in its description, its reason, or the name or Telegram username of the customer. Persian and English digits count as the same, and so do the Persian and Arabic forms of a letter. Write an amount with or without commas.
 - **Customer** and **Event.** Choose one of each to see only those entries.
 - **Filters.** Choose who did it, the result, an order, payment or account number, and the first and last day. Press **Apply filters**. **Clear filters** removes them again.
 - **Open an entry.** Click a row. You see all its fields and, for an edit, the values before and after.

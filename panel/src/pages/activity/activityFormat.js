@@ -1,5 +1,6 @@
 import dayjs from 'dayjs';
 import { periodParams } from 'pages/reports/periodUtils';
+import { convertByteToInt, getDayPersian } from 'utils';
 
 const DEFAULT_DAYS = 30;
 
@@ -19,6 +20,17 @@ export const actorText = ({ actor_type: type, actor_name: name }) => {
   if (type === 'customer') return 'Customer';
   if (type === 'admin') return name || 'Admin';
   return name ? `System (${name})` : 'System';
+};
+
+/** A value of the details: dates in Tehran time, traffic in GB. */
+export const showValue = (name, value) => {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (['data_limit', 'used_traffic'].includes(name))
+    return `${convertByteToInt(value).toFixed(2)} GB`;
+  if (Array.isArray(value)) return value.map((item) => showValue('', item)).join(', ') || '—';
+  if (/^\d{4}-\d\d-\d\dT/.test(value)) return getDayPersian(value);
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
 };
 
 export const RESULTS = {

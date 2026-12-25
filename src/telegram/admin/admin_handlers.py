@@ -103,7 +103,7 @@ def approve_notification(call: types.CallbackQuery):
                 summary=f"Notification {db_notification.id} approved but not sent",
                 details={
                     "notification_id": db_notification.id,
-                    "error": type(error).__name__,
+                    "reason": type(error).__name__,
                 },
             )
             update_status(

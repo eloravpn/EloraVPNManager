@@ -14,14 +14,7 @@ import {
 import { enumLabel } from 'components/variables';
 import { Link as RouterLink } from 'react-router-dom';
 import { getDayPersian, separateNum } from 'utils';
-import { RESULTS, actorText } from './activityFormat';
-
-const show = (value) => {
-  if (value === null || value === undefined || value === '') return '—';
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-  if (Array.isArray(value)) return value.map(show).join(', ') || '—';
-  return typeof value === 'object' ? JSON.stringify(value) : String(value);
-};
+import { RESULTS, actorText, showValue } from './activityFormat';
 
 const Lines = ({ label, rows }) => (
   <Table size="small" aria-label={label} sx={{ mt: 2 }}>
@@ -95,7 +88,7 @@ const Content = ({ row, label }) => {
                 </TableCell>
                 {[0, 1].map((side) => (
                   <TableCell key={side} sx={{ overflowWrap: 'anywhere' }}>
-                    <bdi>{show(values[side])}</bdi>
+                    <bdi>{showValue(name, values[side])}</bdi>
                   </TableCell>
                 ))}
               </TableRow>
@@ -111,7 +104,10 @@ const Content = ({ row, label }) => {
       {Object.keys(others).length > 0 && (
         <Lines
           label="More"
-          rows={Object.entries(others).map(([name, value]) => [enumLabel(name), show(value)])}
+          rows={Object.entries(others).map(([name, value]) => [
+            enumLabel(name),
+            showValue(name, value)
+          ])}
         />
       )}
     </>

@@ -5,7 +5,7 @@ import dayjs from 'dayjs';
 import { MemoryRouter } from 'react-router-dom';
 import ActivityLog from 'pages/settings/add_edit/ActivityLog';
 import Activity from '.';
-import { actorText, toQuery } from './activityFormat';
+import { actorText, showValue, toQuery } from './activityFormat';
 
 jest.mock('components/httpService', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('components/httpService/Http', () => ({
@@ -45,6 +45,16 @@ test('who did it', () => {
   expect(actorText({ actor_type: 'admin', actor_name: null })).toBe('Admin');
   expect(actorText({ actor_type: 'system', actor_name: 'orders' })).toBe('System (orders)');
   expect(actorText({ actor_type: 'system', actor_name: null })).toBe('System');
+});
+
+test('values of the details as the rest of the panel shows them', () => {
+  // 21:00 UTC is already the next day in Tehran
+  expect(showValue('expired_at', '2026-03-21T21:00:00.123456')).toBe('1405/1/2 00:30');
+  expect(showValue('data_limit', 5 * 1024 ** 3)).toBe('5.00 GB');
+  expect(showValue('used_traffic', 0)).toBe('0.00 GB');
+  expect(showValue('ip_limit', 2)).toBe('2');
+  expect(showValue('data_limit', null)).toBe('—');
+  expect(showValue('enable', false)).toBe('No');
 });
 
 const row = (id, fields) => ({
@@ -205,19 +215,23 @@ test('older entries that fail to load keep the list, and can be tried again', as
 test.each([
   ['table', true],
   ['phone list', false]
-])('a row of the %s opens its details by keyboard', async (_, wide) => {
-  await open(() => page([EDIT]), wide);
-  (await screen.findByRole('button', { name: /Service edited/ })).focus();
-  await userEvent.keyboard('{Enter}');
-  const dialog = await screen.findByRole('dialog');
-  const line = (name) => within(dialog).getByRole('row', { name });
-  expect(line(/Price/)).toHaveTextContent('Price100250');
-  expect(line(/Enable/)).toHaveTextContent('EnableYesNo');
-  expect(within(dialog).getByText('Uuid')).toBeInTheDocument();
-  expect(within(dialog).getByText('boss')).toBeInTheDocument();
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Close details' }));
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-}, 20000);
+])(
+  'a row of the %s opens its details by keyboard',
+  async (_, wide) => {
+    await open(() => page([EDIT]), wide);
+    (await screen.findByRole('button', { name: /Service edited/ })).focus();
+    await userEvent.keyboard('{Enter}');
+    const dialog = await screen.findByRole('dialog');
+    const line = (name) => within(dialog).getByRole('row', { name });
+    expect(line(/Price/)).toHaveTextContent('Price100250');
+    expect(line(/Enable/)).toHaveTextContent('EnableYesNo');
+    expect(within(dialog).getByText('Uuid')).toBeInTheDocument();
+    expect(within(dialog).getByText('boss')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close details' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  },
+  20000
+);
 
 describe('settings', () => {
   const openSettings = async (put) => {

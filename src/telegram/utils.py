@@ -315,6 +315,20 @@ def check_channel(channel: str, chat_id: int) -> Optional[bool]:
         return None
 
 
+def purchase_refused(
+    chat_id: int, account_id: int, service_id: int, reason: str
+) -> None:
+    refused(reason)
+    record_now(
+        "order.refused",
+        telegram_id=chat_id,
+        account_id=account_id or None,
+        result="refused",
+        summary=f"Purchase of service {service_id} refused, {reason}",
+        details={"reason": reason, "service_id": service_id},
+    )
+
+
 def place_paid_order(
     chat_id: int, account_id: int, service_id: int, shown: Optional[int] = None
 ) -> Order:
@@ -327,19 +341,19 @@ def place_paid_order(
     try:
         return _place_paid_order(chat_id, account_id, service_id, shown)
     except EloraApplicationError as error:
-        reason = type(error).__name__
-        refused(reason)
-        record_now(
-            "order.refused",
-            telegram_id=chat_id,
-            account_id=account_id or None,
-            result="refused",
-            summary=f"Purchase of service {service_id} refused, {reason}",
-            details={"reason": reason, "service_id": service_id},
-        )
+        purchase_refused(chat_id, account_id, service_id, type(error).__name__)
         raise
     except Exception as error:
         failed(error)
+        reason = type(error).__name__
+        record_now(
+            "order.failed",
+            telegram_id=chat_id,
+            account_id=account_id or None,
+            result="failed",
+            summary=f"Purchase of service {service_id} failed, {reason}",
+            details={"reason": reason, "service_id": service_id},
+        )
         raise
 
 

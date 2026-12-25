@@ -262,6 +262,85 @@ class ResultTest(ActivityCase):
         self.assertEqual((row.result, row.details["reason"]), ("failed", "KeyError"))
         self.assertNotIn("private", f"{row.summary}{row.details}")
 
+    def turned_down(self, reason, press, **service):
+        service = SimpleNamespace(**{"id": 4, "enable": True, "name": "s", **service})
+        with (
+            patch.object(utils, "get_service", return_value=service),
+            patch.object(utils, "place_paid_order") as bought,
+            patch.object(utils, "place_paid_order_once", bought),
+        ):
+            press()
+        bought.assert_not_called()
+        event, tap = self.rows()
+        self.assertEqual((event.action, event.kind), ("order.refused", "event"))
+        self.assertEqual((event.telegram_id, event.user_id), (CHAT, 1))
+        for row in (event, tap):
+            self.assertEqual((row.result, row.details["reason"]), ("refused", reason))
+
+    def test_a_disabled_service(self):
+        for step in ("1:4:0", "2:4:0:100"):
+            with self.subTest(step):
+                self.db.query(ActivityLog).delete()
+                self.turned_down(
+                    "service disabled",
+                    lambda: self.press(f"buy_service_step_{step}"),
+                    enable=False,
+                )
+
+    def test_a_free_plan_is_not_renewed(self):
+        with patch.object(utils, "is_free_plan", return_value=True):
+            self.turned_down(
+                "free service renewal", lambda: self.press("buy_service_step_2:4:5:0")
+            )
+
+    def test_the_free_service_again_too_soon(self):
+        presses = (
+            lambda: self.press("buy_service_step_2:4:0:0"),
+            lambda: self.send(captions.GET_TEST_SERVICE),
+        )
+        for press in presses:
+            self.db.query(ActivityLog).delete()
+            with (
+                patch.object(self.user.config, "TEST_SERVICE_ID", 4),
+                patch.object(
+                    utils, "allow_to_get_new_test_service", return_value=False
+                ),
+            ):
+                self.turned_down("free service limit", press)
+
+    def test_no_free_service(self):
+        with patch.object(self.user.config, "TEST_SERVICE_ID", 0):
+            self.turned_down(
+                "no free service", lambda: self.send(captions.GET_TEST_SERVICE)
+            )
+
+    def test_banned_during_a_topup(self):
+        scope = lambda: contextlib.nullcontext(self.db)  # noqa: E731
+        with (
+            patch.object(self.topup, "GetDB", scope),
+            patch.object(self.topup, "refused") as refused,
+        ):
+            self.topup._refuse_banned(CHAT)
+        refused.assert_called_once_with("banned")
+
+    def test_a_code_that_could_not_be_saved(self):
+        with (
+            patch.object(purchase, "failed") as failed,
+            patch.object(purchase.utils, "GetDB", side_effect=KeyError("private")),
+        ):
+            self.assertFalse(purchase.try_save(CHAT, "CODE")[0])
+        self.assertIsInstance(failed.call_args.args[0], KeyError)
+
+    def test_the_new_link_was_not_sent(self):
+        self.own_account()
+        with (
+            patch.object(utils, "replace_account_uuid", return_value=True),
+            patch.object(self.user, "_send_qr", side_effect=OSError("private")),
+        ):
+            self.press("replace_link_ok:5:12345678")
+        row = self.row()
+        self.assertEqual((row.result, row.details["reason"]), ("failed", "OSError"))
+
     def test_crashed_qr_code(self):
         self.own_account()
         with patch.object(self.user, "_send_qr", side_effect=OSError("private")):
