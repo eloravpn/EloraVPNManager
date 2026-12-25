@@ -49,10 +49,15 @@ die() {
 # From here the command finishes even when the connection drops. Docker's output goes
 # to a file, because Docker stops when it cannot write.
 detach() {
+  local log="$home/last-run.log"
   [ "$terminal" = 2 ] || return 0
   trap '' HUP INT TERM PIPE
-  exec 8>&2 2>"$home/last-run.log"
+  # earlier runs stay readable: a refused update must not hide why the last one failed
+  { tail -n 2000 "$log" 2>/dev/null || true; } >"$log.new"
+  mv "$log.new" "$log"
+  exec 8>&2 2>>"$log"
   terminal=8
+  echo "--- $(date) elora $command" >&2
 }
 
 on_exit() {
@@ -60,7 +65,8 @@ on_exit() {
   trap - EXIT
   if [ -n "$undo" ]; then
     set +e
-    detach
+    # a refused update has nothing to finish, and may not have the lock
+    [ "$undo" = refuse_update ] || detach
     "$undo" # can change `code`
     [ "$code" -ne 0 ] || code=1
   fi
@@ -92,9 +98,9 @@ start() { compose up -d --remove-orphans --wait --wait-timeout "$wait_seconds" >
 # SQL from stdin, as the database's administrator. :'password' and :'zone' are
 # the values Compose gave the container.
 admin_sql() {
-  # shellcheck disable=SC2016 # expanded in the container
-  compose exec -T postgres sh -c \
-    'exec psql -q -v ON_ERROR_STOP=1 -v password="$POSTGRES_PASSWORD" -v zone="$TZ" -U elora -d postgres' >&2
+  # not as arguments, which every user of the server can read
+  { printf '%s\n' '\getenv password POSTGRES_PASSWORD' '\getenv zone TZ' && cat; } |
+    compose exec -T postgres psql -q -v ON_ERROR_STOP=1 -U elora -d postgres >&2
 }
 
 lock() {
@@ -321,6 +327,11 @@ cmd_backup() {
 # ones stay as they are.
 load_backup() {
   cp -a "$1/files/." "$stage/"
+  # a copy from another server can belong to anyone, and root runs these files
+  chown -Rh root:root "$stage"
+  chmod -R go-w "$stage"
+  chown "$app_user:$app_user" "$stage/.env"
+  chmod 600 "$stage/.env"
   admin_sql <<'SQL'
 DROP DATABASE IF EXISTS elora_restore;
 CREATE DATABASE elora_restore TEMPLATE template0;
@@ -357,16 +368,25 @@ SQL
 undo_restore() {
   rm -rf "${stage:?}"
   echo 'DROP DATABASE IF EXISTS elora_restore' | admin_sql
-  compose up -d >&2
-  say "The restore failed. Nothing was changed."
+  if [ -e "$home/update.state" ]; then
+    # the files and data are those of a half-finished update
+    say "The restore failed. Nothing was changed. Elora is still offline because of the interrupted update."
+  else
+    compose up -d >&2
+    say "The restore failed. Nothing was changed."
+  fi
 }
 
 restore_unfinished() {
+  local before
   say "The backup's data is in place, but the restore did not finish. See: elora status, elora logs, $home/last-run.log"
   if [ -n "$saved" ]; then
     say "To go back to the state before: elora restore $saved --no-backup"
   else
-    say "The data from before is still in the database elora_old."
+    # the only copy. The next restore would delete elora_old.
+    before="elora_before_$(date -u +%Y%m%d%H%M%S)"
+    echo "ALTER DATABASE elora_old RENAME TO $before" | admin_sql || before=elora_old
+    say "The data from before is in the database $before."
   fi
 }
 
@@ -431,7 +451,9 @@ is_newer() { # version, than
 
 check_free_space() {
   local size needed folder free
-  size=$(compose exec -T postgres psql -U elora -d elora_db -Atc "SELECT pg_database_size('elora_db')" </dev/null)
+  size=$(compose exec -T postgres psql -U elora -d elora_db -Atc "SELECT pg_catalog.pg_database_size('elora_db'::name)" </dev/null)
+  # Bash would run commands hidden in something else than a number
+  [[ $size =~ ^[0-9]+$ ]] || die "The database's size is unknown."
   needed=$((2 * size + 2000000000))
   for folder in "$home" "$(docker info -f '{{.DockerRootDir}}')"; do
     [ -d "$folder" ] || continue
@@ -445,6 +467,7 @@ refuse_update() {
   code=10
   [ -z "$stage" ] || rm -rf "$stage"
   say "Nothing was changed."
+  [ "$terminal" = 2 ] || say "Details: $home/last-run.log"
 }
 
 undo_update() {
@@ -510,8 +533,13 @@ cmd_update() {
   fi
 
   lock
+  # Docker's messages can contain settings, and those of a deploy appear on GitHub
+  detach
   if [ -e "$home/update.state" ]; then
-    die "The update to $(setting version "$home/update.state") was interrupted. Go back to the state before it with:
+    name="Go back to the state before it with:"
+    [ "$(setting step "$home/update.state")" != open ] ||
+      name="Customers may have used it. To go back, and lose new orders:"
+    die "The update to $(setting version "$home/update.state") was interrupted. $name
   elora restore $(setting backup "$home/update.state")"
   fi
   current=$(setting ELORA_VERSION)
@@ -523,6 +551,7 @@ cmd_update() {
   # What is likely to fail comes first, while Elora still runs.
   image=$(repository "$(setting ELORA_IMAGE)")
   if [ -n "$digest" ]; then image+="@$digest"; else image+=":$wanted"; fi
+  say "Downloading $image..."
   docker pull "$image" >&2 || die "$image could not be downloaded."
   name=$(image_version "$image")
   [ "$wanted" != latest ] || wanted=$name
@@ -548,7 +577,6 @@ cmd_update() {
 
   say "Updating $current to $wanted. Elora is offline from here..."
   undo=undo_update
-  detach
   compose stop caddy elora >&2
   make_backup
 
@@ -590,6 +618,7 @@ only_root_can_change() {
 cmd_install_deploy_key() {
   local key user=elora-deploy user_home=/var/lib/elora-deploy rule
   [ $# -eq 1 ] || die "Which public key file? See: elora help"
+  home=$(realpath "$home") # a link could be changed later
   [[ $home =~ ^[A-Za-z0-9/._-]+$ ]] || die "$home has unusual characters."
   key=$(<"$1")
   # one line, without options in front. The comment is left out.
@@ -598,6 +627,9 @@ cmd_install_deploy_key() {
   key=${BASH_REMATCH[1]}
   ssh-keygen -l -f - <<<"$key" >/dev/null || die "$1 is not a valid public key."
   command -v visudo >/dev/null || die "sudo is not installed."
+  if id "$user" >/dev/null 2>&1 && [ "$(getent passwd "$user" | cut -d: -f6)" != "$user_home" ]; then
+    die "The user $user exists with another home folder. Remove it first: userdel $user"
+  fi
   only_root_can_change "$home/elora"
   only_root_can_change "$home/elora-deploy"
   lock
@@ -640,7 +672,7 @@ cmd_logs() {
 }
 
 main() {
-  local command=${1:-help}
+  command=${1:-help} # not local: on_exit runs after main is gone
   shift || true
   case $command in
     install | backup | restore | update | install-deploy-key | status | logs) ;;

@@ -3,7 +3,7 @@
 # Usage, as root on a throwaway Linux machine with systemd: deploy/tests/update_test.sh <image>
 # It has its own folder, Docker project, registry and images, and removes them at the
 # end. Bots and jobs are on, with no tokens and only a test user.
-set -uo pipefail
+set -euo pipefail
 
 image=${1:?usage: update_test.sh <image>}
 [ "$(id -u)" -eq 0 ] || { echo "run it as root" >&2; exit 1; }
@@ -51,6 +51,7 @@ trap finish EXIT
 
 fail() {
   echo "FAIL: $*" >&2
+  exit 1
 }
 
 same() { # name, actual, expected

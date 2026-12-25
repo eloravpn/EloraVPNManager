@@ -2,7 +2,7 @@
 # Checks that the deploy key can start an update and nothing else.
 # Usage, as root on a throwaway Linux machine: deploy/tests/deploy_key_test.sh
 # It creates the user elora-deploy and starts its own SSH server, and removes both.
-set -uo pipefail
+set -euo pipefail
 
 [ "$(id -u)" -eq 0 ] || { echo "run it as root" >&2; exit 1; }
 if id elora-deploy >/dev/null 2>&1; then
@@ -34,6 +34,7 @@ trap finish EXIT
 
 fail() {
   echo "FAIL: $*" >&2
+  exit 1
 }
 
 same() { # name, actual, expected
