@@ -26,7 +26,7 @@
 
 ## Review Focus
 
-1. A password in Persian letters, over 72 bytes, or with a NUL character is typed at sign-in: the answer is 401, never a server error. (Task 2)
+1. A password in Persian letters or over 72 bytes, or a username or password with a NUL character, is typed at sign-in: the answer is 401, never a server error. (Tasks 2 and 3)
 2. An admin is disabled while the bot waits for their typed amount, reason or bonus value: the typed text changes nothing. (Task 7)
 3. Telegram is slow or down when an admin is linked, unlinked or disabled: the change is kept and the panel answers without waiting. (Task 9)
 4. A panel tab from before the upgrade saves the Telegram settings with `TELEGRAM_ADMIN_ID`: a clear 400, and none of the values is half saved. (Task 5)
@@ -195,7 +195,7 @@ def test_memory_is_bounded(self):
 - Produces: `create_admin_token(admin_id: int, session_version: int) -> str`; `get_admin_payload(token) -> Optional[dict]` with `id`, `version`.
 - Produces: `Admin(BaseModel)`: `id: int = 0`, `username: str`, `role: AdminRole = AdminRole.admin`, `telegram_id: Optional[int] = None`, `must_change_password: bool = False`. The defaults keep `Admin(username="boss")` in existing tests working with the fewest rights. `is_sudo` goes away.
 - Produces: three dependencies with the signature `(cls, db, token) -> Admin`: `get_signed_in` (token, enabled, version), `get_current` (also 403 `password_change_required`), `get_owner` (also 403 `Only owners can do this`). The later ones call the earlier ones directly.
-- Produces: `audit.record(db, action: str, *, actor_id=None, target_id=None, details=None, ip=None) -> None`, which adds a row and does not commit; `client_address(request) -> str`; `service.sign_in(db, username, password, address) -> str` (a token), raising `HTTPException`; `service.confirm_password(db, admin_id, password, address) -> AdminAccount`.
+- Produces: `audit.record(db, action: str, *, actor_id=None, target_id=None, details=None, ip=None) -> None`, which adds a row and does not commit; `target_id` is always an admin's id, and ids of orders and payment accounts go into `details`; `client_address(request) -> str`; `service.sign_in(db, username, password, address) -> str` (a token), raising `HTTPException`; `service.confirm_password(db, admin_id, password, address) -> AdminAccount`.
 - Produces: `first_owner.ensure(db) -> None`.
 - Action names, used from here on: `sign_in`, `sign_in_throttled`, `admin_created`, `admin_edited`, `role_changed`, `admin_enabled`, `admin_disabled`, `password_changed`, `password_reset`, `signed_out_everywhere`, `telegram_linked`, `telegram_unlinked`, `settings_changed`, `payment_account_created`, `payment_account_edited`, `payment_account_deleted`, `order_edited`, `first_owner_created`, `owner_recovered`.
 
@@ -238,7 +238,7 @@ def test_attacked_owner_can_sign_in_from_a_known_address(self):
     self.assertEqual(self.sign_in("sara", PASSWORD, address="6.6.6.6").status, 429)
 ```
 
-Also: a known address older than 30 days does not count; an attacked admin with `must_change_password` signs in from a new address; the username is matched without regard to case; `last_login_at` is set; no audit row contains the typed name of an unknown user.
+Also: the usernames `a\0b` and `"x" * 129` get the same 401 without a query (PostgreSQL refuses NUL in a text, SQLite does not, so assert that `db.query` and `db.execute` are not called); a known address older than 30 days does not count; an attacked admin with `must_change_password` signs in from a new address; the username is matched without regard to case; `last_login_at` is set; no audit row contains the typed name of an unknown user.
 
 `tests/test_first_owner.py`: created from `SUDOERS` with `TELEGRAM_ADMIN_ID` copied; an ID of 0 becomes null; a username with a space is kept; nothing created when the table has any admin, when `SUDOERS` is empty, or when the password is over 72 bytes (`assertLogs`); a second call, and a call that meets `IntegrityError`, leave one row; a changed password makes the `.env` password fail. Last, the order at startup:
 
@@ -250,7 +250,7 @@ def test_first_owner_comes_before_the_bots(self):
 
 - [ ] **Step 2: Run them.** Expected: FAIL.
 - [ ] **Step 3: Implement tokens and dependencies.** Claims: `sub` = the id as text, `ver`, `access` = `panel`, and `exp` as today. `ver` must be an `int`. Raise `session_version` in SQL (`AdminAccount.session_version + 1`), never from a value read earlier.
-- [ ] **Step 4: Implement `sign_in`.** Order: load the row by `func.lower(username)`; decide `limit_username` (false for a temporary password, or a `sign_in` row of that admin and address in the last 30 days); `throttle.begin`, and when it says `report`, record `sign_in_throttled` and commit; check the password (with `None` for no row); refuse a disabled admin with the same 401; `throttle.succeed`; set `last_login_at`; `record`; commit. The 429 text is `Too many tries. Try again in {wait} seconds.` `confirm_password` uses `limit_username=False` and answers 400 `Your current password is wrong`.
+- [ ] **Step 4: Implement `sign_in`.** Order: load the row by `func.lower(username)`, treating a name with NUL or over 128 characters as unknown; decide `limit_username` (false for a temporary password, or a `sign_in` row of that admin and address in the last 30 days); `throttle.begin`, and when it says `report`, record `sign_in_throttled` and commit; check the password (with `None` for no row); refuse a disabled admin with the same 401; `throttle.succeed`; set `last_login_at`; `record`; commit. The 429 text is `Too many tries. Try again in {wait} seconds.` `confirm_password` uses `limit_username=False` and answers 400 `Your current password is wrong`.
 - [ ] **Step 5: Implement the first owner.** In `src/__init__.py`, register `create_first_owner` right after `app = FastAPI(...)`, above the import of `src.campaign.router`: that import loads `src.telegram`, whose own startup hook starts the bot. It does not look at `CHECK_MODE`. When admins exist and `SUDO_PASSWORD` is set, log that both lines can be removed. Pass `headers=getattr(exc, "headers", None)` in both JSON answers of the exception handler.
 - [ ] **Step 6: Extend `deploy/tests/smoke.sh`:** after the `.env` check, signing in as `admin` with `p$a'ss word` answers 200.
 - [ ] **Step 7: Run all backend tests.** Expected: PASS.
@@ -320,7 +320,7 @@ def test_routes_use_the_dependency_of_their_list(self):
 
 `GET /admin/me` and `POST /admin/me/password` use `get_signed_in`, which counts as `admin`. Fill the sets from the spec's role table, not from the code. `PUBLIC` is exactly: `POST /api/admin/token`, `GET /api/sub/{uuid}`, `GET /api/version`, `GET /api/health`, `POST /api/club/profile`, `GET /static/config.json`, `GET /`. If the walk finds another route without a login, stop and report it.
 
-- [ ] **Step 2: Write the other failing tests.** Every route in `OWNER` answers 403 to an admin's token through `call()`. No `ANY_ADMIN` route has a response model that contains `HostResponse`, checked recursively. `TELEGRAM_ADMIN_ID` is refused with 400 by POST, PUT, bulk and DELETE; a bulk save that contains it saves none of its values; `GET /settings` leaves it out, because the settings tabs post back what they were given. In `test_admin_audit.py`: settings rows hold key names only; payment account create, edit and delete hold old and new `card_number` and `account_number`; an order edit holds the changed fields with old and new values; a refused edit writes no row.
+- [ ] **Step 2: Write the other failing tests.** Every route in `OWNER` answers 403 to an admin's token through `call()`. No `ANY_ADMIN` route has a response model that contains `HostResponse`, checked recursively. `TELEGRAM_ADMIN_ID` is refused with 400 by POST, PUT, bulk and DELETE; a bulk save that contains it saves none of its values; `GET /settings` leaves it out, because the settings tabs post back what they were given. In `test_admin_audit.py`: settings rows hold key names only; payment account create, edit and delete hold old and new `card_number` and `account_number`, and `payment_account_id` except on create, which has no id yet; an order edit holds `order_id` and the changed fields with old and new values, and its `target_id` is null; a refused edit writes no row.
 - [ ] **Step 3: Run.** Expected: FAIL.
 - [ ] **Step 4: Implement.** Swap the dependency on the owner-only routes: zone POST, PUT, DELETE; payment-account POST, PUT, DELETE; everything in the other listed areas. The 400 text is `The admin's Telegram account is now set in My profile`. Call `audit.record` before the service call: the services commit the same session, so the change and its row are saved together. Read old values before the change.
 - [ ] **Step 5: Run all backend tests.** Expected: PASS.
@@ -336,17 +336,7 @@ def test_routes_use_the_dependency_of_their_list(self):
 **Interfaces:**
 - Produces: `reset_owner(db, username: str) -> str` (the temporary password); `python -m src.admins.reset_owner <username>`; `elora reset-owner <username>`.
 
-- [ ] **Step 1: Write the failing tests.** An existing disabled admin becomes an enabled owner with a temporary password, no Telegram link, a higher `session_version` and no open link code. An unknown name creates an owner. With an empty table `TELEGRAM_ADMIN_ID` is copied; otherwise not. A new name must meet the username rule; an existing one need not. One `owner_recovered` row with a null actor and no password. In a subprocess with a temporary SQLite file:
-
-```python
-CODE = """
-import threading
-from src.admins import reset_owner
-from src import scheduler
-assert not scheduler.running
-assert threading.active_count() == 1, threading.enumerate()
-"""
-```
+- [ ] **Step 1: Write the failing tests.** An existing disabled admin becomes an enabled owner with a temporary password, no Telegram link, a higher `session_version` and no open link code. An unknown name creates an owner. With an empty table `TELEGRAM_ADMIN_ID` is copied; otherwise not. A new name must meet the username rule; an existing one need not. One `owner_recovered` row with a null actor and no password. The last test starts a subprocess with a temporary SQLite file and invented tokens for both bots, so that both `TeleBot` objects really exist. It replaces these with functions that write `CALLED` to stderr and raise, then runs the real command with `runpy.run_module("src.admins.reset_owner", run_name="__main__")`: `telebot.apihelper._make_request`, `TeleBot.infinity_polling`, `TeleBot.polling`, `uvicorn.run`, `BackgroundScheduler.start`. Assert exit code 0, the username and password on stdout, and no `CALLED`. Do not count threads: building a `TeleBot` starts two worker threads, which do nothing alone. The process must still end by itself, within a timeout of 60 seconds.
 
 - [ ] **Step 2: Run.** Expected: FAIL.
 - [ ] **Step 3: Implement.** Importing `src` builds the app but starts nothing: jobs and bots start only in startup hooks, and the test keeps it that way. Print only the username, the password and one line saying it must be changed at sign-in. A wrong number of arguments exits with 2.
@@ -470,7 +460,7 @@ Also: disabling takes effect in the next call.
 
 - [ ] **Step 1: Write the failing tests.** Approve twice: one `send_message` to the customer, and the second card says `Already handled`. Approve then decline: the status stays `sent`. A failed send leaves `failed`, as today.
 - [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement** a conditional update on `status = pending` and `approve` not true, made before sending.
+- [ ] **Step 3: Implement** a conditional update on `status = pending` and `approve` not true, made before sending. Approving claims straight to `sent`, and a failed send then sets `failed`. Never leave a row `pending` with `approve = true`: `notification_jobs` picks those up and would send it again.
 - [ ] **Step 4: Run all backend tests.** Expected: PASS.
 - [ ] **Step 5: Commit** `fix(bot): decide a customer notification only once`
 
@@ -616,13 +606,14 @@ test('day filters are Tehran days for everyone', () => {
 
 **Files:**
 - Create: `docs/help/{en,fa}/operators/how-to/manage-admins.md`, `my-profile.md`, `link-telegram.md`
-- Modify: `docs/help/manifest.json`, `docs/deployment/{install,backups,update-and-roll-back}.md`, `docs/development.md`, `README.md`, `.env.example`, `install.sh`, `deploy/elora`, `panel/PRODUCT.md`
+- Modify: `docs/help/{en,fa}/operators/how-to/verify-a-top-up.md`, `docs/help/manifest.json`, `docs/deployment/{install,backups,update-and-roll-back}.md`, `docs/development.md`, `README.md`, `.env.example`, `install.sh`, `deploy/elora`, `panel/PRODUCT.md`
 
 - [ ] **Step 1: Read `docs/help/CONTRIBUTING.md`.** Write the three pages in both languages from the finished screens. Say that a temporary password is shown once, that admins are disabled and never deleted, that the payment bot must be opened once, and what an owner does when nobody can sign in.
-- [ ] **Step 2: Add the pages to the manifest.** Move `src/admins/` out of `pending`; cover it and the folders `panel/src/pages/profile/` and `panel/src/pages/admins/`.
-- [ ] **Step 3: Update the other documents** as the spec's "Also to change" and "Going back" say. `backups.md`: a restore brings back the admins and passwords of that time. `install.sh` and `elora install` advise changing the first password. On update, `install.sh` no longer warns about `SUDO_PASSWORD`; it says that the line only creates the first owner. `.env.example` is a template and may be edited; `.env` may not.
-- [ ] **Step 4: Commit, then run** `python scripts/check_help.py --base origin/main` and `python -m unittest tests.test_check_help`. Expected: PASS.
-- [ ] **Step 5: Commit message** `docs: admins, profiles and recovery`
+- [ ] **Step 2: Correct `verify-a-top-up.md` in both languages.** It covers `src/topup/`, `src/telegram/topup/` and the payments page. "Only the admin account set in the panel's settings can decide in the bot" becomes: every admin who linked Telegram in **My profile**. Add that several admins can get the card, that the first decision counts, that only owners change bonus rules, and where the panel shows who decided.
+- [ ] **Step 3: Add the pages to the manifest.** Move `src/admins/` out of `pending`; cover it and the folders `panel/src/pages/profile/` and `panel/src/pages/admins/`.
+- [ ] **Step 4: Update the other documents** as the spec's "Also to change" and "Going back" say. `backups.md`: a restore brings back the admins and passwords of that time. `install.sh` and `elora install` advise changing the first password. On update, `install.sh` no longer warns about `SUDO_PASSWORD`; it says that the line only creates the first owner. `.env.example` is a template and may be edited; `.env` may not.
+- [ ] **Step 5: Commit** `docs: admins, profiles and recovery`
+- [ ] **Step 6: Run** `python scripts/check_help.py --base origin/main` (it compares commits) and `python -m unittest tests.test_check_help`. Expected: PASS.
 
 ### Task 17: Final checks
 
