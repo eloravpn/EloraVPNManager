@@ -135,6 +135,9 @@ jobs:
       - name: Start the whole stack and check it
         run: deploy/tests/smoke.sh "$IMAGE"
 
+      - name: Install, back up and restore like a server
+        run: sudo deploy/tests/server_test.sh "$IMAGE"
+
       - name: Start the development database
         run: |
           docker compose -f deploy/compose.dev.yaml up -d --wait --wait-timeout 60
