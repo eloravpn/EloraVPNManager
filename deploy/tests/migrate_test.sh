@@ -156,6 +156,15 @@ silent_about hidden
 old_sql "DELETE FROM host; DELETE FROM config_settings WHERE key = 'TELEGRAM_PROXY_URL'"
 migrate "a missing folder" 1 check "${options[@]}" --from "$work/nothing"
 says "$work/nothing"
+python3 -c 'import socket, time; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("", 443)); time.sleep(300)' &
+server=$!
+sleep 1
+migrate "UDP port 443 is busy" 1 check "${options[@]}"
+says "443/udp"
+kill "$server"
+wait "$server" 2>/dev/null || true
+migrate "stopping Docker" 1 check "${options[@]}" --stop docker
+says "--stop"
 same "files after the checks" "$(find "$ELORA_HOME" | sort)" "$files"
 
 # --- wrong order, and an installation that is not ours
@@ -220,14 +229,21 @@ says "balance"
 old_runs "failed switch"
 same "volumes after the failed switch" "$(in_project volume | grep -c postgres || true)" 0
 same "HTTPS is still prepared" "$(http "https://$domain/" --retry 0)" 502
+
+# --- the same, and Docker cannot remove the copy either
+mkdir "$work/bin"
+cat >"$work/bin/docker" <<WRAPPER
+#!/bin/sh
+[ "\$1 \$2" != "volume rm" ] || exit 1
+exec $(command -v docker) "\$@"
+WRAPPER
+chmod +x "$work/bin/docker"
+PATH="$work/bin:$PATH" migrate "failed switch that cannot clean up" 20 switch
+old_runs "failed switch that cannot clean up"
+same "the next switch has to clean up" "$(move_state) $(in_project volume | grep -c postgres || true)" "switching 1"
 sed -i "s|^image=.*|image=$image|" "$ELORA_HOME/migrate.state"
 
-# --- switch, after a switch that a reboot ended. The connection drops meanwhile.
-sed -i 's/^step=.*/step=switching/' "$ELORA_HOME/migrate.state"
-docker volume create --label "com.docker.compose.project=$COMPOSE_PROJECT_NAME" --label com.docker.compose.volume=postgres_data \
-  "${COMPOSE_PROJECT_NAME}_postgres_data" >/dev/null
-docker run --rm -v "${COMPOSE_PROJECT_NAME}_postgres_data:/data" "$caddy" touch /data/half-finished
-echo half-finished >"$ELORA_HOME/compose.env"
+# --- switch, after that unfinished one. The connection drops meanwhile.
 setsid "$elora" migrate switch >"$work/output" 2>&1 &
 caller=$!
 for _ in $(seq 240); do
@@ -265,6 +281,21 @@ systemctl restart "$service"
 same "the old version stays off" "$(systemctl is-active "$service" || true)" inactive
 "$elora" status >"$work/output" 2>&1 || fail "status after the switch"
 migrate "switch twice" 10 switch
+
+# --- going back to an old version that is gone or broken must not stop this one
+running=$(container elora)
+mv "$old/.env" "$work/old.env"
+migrate "go back without the old folder" 1 go-back
+same "Elora kept running" "$(container elora)" "$running"
+mv "$work/old.env" "$old/.env"
+mv "$old/main.py" "$work/main.py"
+migrate "go back to a broken version" 1 go-back
+says "runs again"
+same "still switched" "$(move_state)" "done"
+switched "go back to a broken version"
+same "data after the failed go-back" "$(new_sql "$users")" "$old_users"
+same "HTTPS after the failed go-back" "$(http "https://$domain/api/health")" 200
+mv "$work/main.py" "$old/main.py"
 
 # --- go back, even when the database in Docker is down
 new_sql "INSERT INTO \"user\" (username, balance) VALUES ('new', 1)"
