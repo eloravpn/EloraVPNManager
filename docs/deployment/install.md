@@ -1,6 +1,6 @@
 # Install Elora on a new server
 
-Elora, its database and the web server run in Docker. This works from version 1.28.0. A server that was installed with `install.sh` keeps using `install.sh` for now: do not follow this guide on it.
+Elora, its database and the web server run in Docker. This works from version 1.28.0. Do not follow this guide on a server that was installed with `install.sh`: it starts with an empty database. [Move that server into Docker](migrate-to-docker.md) instead.
 
 ## You need
 
