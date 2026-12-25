@@ -14,6 +14,10 @@ export const isConfirmed = (row) =>
 
 export const verifyState = (row) => {
   if (!row.verify) return { main: 'Unverified' };
+  if (row.reviewed_by && row.status !== 'PENDING') {
+    const verb = row.status === 'PAID' ? 'Approved' : 'Rejected';
+    return { main: `${verb} by ${row.reviewed_by}` };
+  }
   if (row.verified_by) return { main: row.verified_by, sub: getDayPersian(row.verified_at) };
   return isConfirmed(row) ? { main: 'Verified', sub: 'No name saved' } : { main: 'Not confirmed' };
 };

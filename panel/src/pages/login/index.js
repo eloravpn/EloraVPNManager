@@ -9,6 +9,7 @@ import HttpService from '../../components/httpService';
 import Http from '../../components/httpService/Http';
 import TextFieldWrapper from '../../components/formik/textfield';
 import { dataForm } from '../../utils';
+import { latinDigits } from 'utils/latinDigits';
 import { saveToken } from 'utils/session';
 import Button from 'components/button';
 import { passwordError } from 'utils/passwordError';
@@ -31,7 +32,11 @@ const Login = () => {
     HttpService()
       .post(
         '/admin/token',
-        dataForm({ ...values, username: values.username.trim(), grant_type: 'password' }),
+        dataForm({
+          username: values.username.trim(),
+          password: latinDigits(values.password),
+          grant_type: 'password'
+        }),
         { headers: { 'Content-Type': 'multipart/form-data' } }
       )
       .then((res) => {

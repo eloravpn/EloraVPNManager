@@ -7,6 +7,7 @@ import Dashboard from '../pages/dashboard';
 import Inbounds from '../pages/inbounds';
 import InboundConfigs from 'pages/inbounds_configs';
 import Accounts from 'pages/accounts';
+import Admins from 'pages/admins';
 import AdminGate from 'layout/AdminGate';
 import OwnerRoute from './OwnerRoute';
 import StartPage from './StartPage';
@@ -88,6 +89,7 @@ const Routerr = () => {
         <Route path="discounts/:id/edit" element={<DiscountForm />} />
         <Route path="discounts/:id/results" element={<DiscountResults />} />
         <Route element={<OwnerRoute />}>
+          <Route path="admins" element={<Admins />} />
           <Route path="hosts" element={<Hosts />} />
           <Route path="inbounds" element={<Inbounds />} />
           <Route path="inbounds/configs" element={<InboundConfigs />} />

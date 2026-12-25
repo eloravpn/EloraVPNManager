@@ -65,6 +65,7 @@ const CustomGrid = forwardRef(
       tabsName,
       tabs,
       searchChildren,
+      noSearch,
       onRowsChange
     },
     ref
@@ -230,7 +231,8 @@ const CustomGrid = forwardRef(
                 tabs,
                 filters,
                 setFilters,
-                searchChildren
+                searchChildren,
+                noSearch
               }
             }}
             sx={style}

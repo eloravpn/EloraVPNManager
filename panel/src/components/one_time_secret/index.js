@@ -19,6 +19,8 @@ const OneTimeSecret = ({ label, value, note }) => {
         onFocus={(e) => e.target.select()}
         InputProps={{
           readOnly: true,
+          // l, I and 1 look different
+          sx: { fontFamily: 'monospace' },
           endAdornment: (
             <InputAdornment position="end">
               <Tooltip title="Copy">

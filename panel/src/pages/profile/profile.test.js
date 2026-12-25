@@ -185,3 +185,18 @@ test('an unused link disappears when it expires, and the checks stop', async () 
   await act(async () => jest.advanceTimersByTime(20000));
   expect(get).toHaveBeenCalledTimes(calls);
 });
+
+test('a password with Persian digits is sent as at sign-in', async () => {
+  post.mockResolvedValue({ data: { access_token: 'new' } });
+  await show('Security');
+  await userEvent.type(screen.getByLabelText('Current password'), 'old۱۲');
+  await userEvent.type(screen.getByLabelText('New password'), 'new password ۳۴');
+  await userEvent.type(screen.getByLabelText('Repeat the new password'), 'new password ۳۴');
+  await click('Change password');
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith('admin/me/password', {
+      current_password: 'old12',
+      new_password: 'new password 34'
+    })
+  );
+});
