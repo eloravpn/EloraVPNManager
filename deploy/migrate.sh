@@ -88,7 +88,8 @@ old_env() { setting "$1" /dev/stdin <<<"$env_lines"; }
 old_setting() {
   local value
   value=$(setting "$1" /dev/stdin <<<"$saved_lines")
-  [ -n "${value// /}" ] || value=$(old_env "$1")
+  # the panel saves an empty value as None
+  case ${value// /} in '' | [Nn]one) value=$(old_env "$1") ;; esac
   echo "$value"
 }
 
@@ -132,6 +133,8 @@ print("old_database=" + (url.database or ""))
   listen=$(old_setting UVICORN_PORT)
   listen=${listen:-8000}
   [[ $listen =~ ^[0-9]+$ ]] || die "The old UVICORN_PORT is not a number."
+  # with a socket file, it has no port
+  [ -z "$(old_setting UVICORN_UDS)" ] || listen=
 }
 
 # --- the address of customers' links
@@ -219,9 +222,10 @@ problem() {
 listens() { [ -n "$(ss -Hltn "sport = :$1")" ]; }
 
 # The systemd unit that listens on a port, empty when nothing does.
-port_owner() { # port
-  local line
-  line=$(ss -Hltnp "sport = :$1")
+port_owner() { # port, udp
+  local line kind=-t
+  [ -z "$2" ] || kind=-u
+  line=$(ss -Hlnp "$kind" "sport = :$1")
   [ -n "$line" ] || return 0
   if [[ $line =~ pid=([0-9]+) ]]; then
     ps -o unit= -p "${BASH_REMATCH[1]}" | tr -d ' '
@@ -230,9 +234,10 @@ port_owner() { # port
   fi
 }
 
-check_port() { # port
+check_port() { # port, udp
   local owner unit
-  owner=$(port_owner "$1")
+  owner=$(port_owner "$1" "${2:-}")
+  set -- "$1${2:+/$2}"
   if [ -z "$owner" ]; then
     good "port $1 is free"
     return
@@ -240,7 +245,7 @@ check_port() { # port
   for unit in "$service" "${stops[@]}"; do
     if [ "$owner" = "${unit%.service}.service" ]; then
       good "port $1 is used by $owner, which the switch stops"
-      case $1 in 80 | 443) early_https= ;; esac
+      case $1 in 80 | 443*) early_https= ;; esac
       return
     fi
   done
@@ -248,7 +253,7 @@ check_port() { # port
     good "port $1 is used by prepare-https"
     return
   fi
-  problem "port $1 is used by $owner. If the old Elora does not work without it, add --stop ${owner%.service}. Otherwise stop and disable it."
+  problem "port $1 is used by $owner. If only the old Elora needs it, add --stop ${owner%.service}. If something else needs it, it must use another port."
 }
 
 check_domain() {
@@ -261,7 +266,7 @@ check_domain() {
   fi
   for address in $addresses; do
     [[ $own = *" $address "* ]] ||
-      note "$domain points to $address, which does not look like this server. HTTPS certificates need a domain that points here."
+      note "$domain points to $address, which does not look like this server. HTTPS certificates need a domain that points here. A proxy in front, such as Cloudflare, must use HTTPS to reach this server."
   done
 }
 
@@ -271,9 +276,9 @@ check_local_addresses() {
   for key in $(printf '%s\n%s\n' "$env_lines" "$saved_lines" | grep -E '^[A-Za-z0-9_]+=.*(localhost|127\.0\.0\.)' | cut -d= -f1 | sort -u); do
     case $key in
       SQLALCHEMY_DATABASE_URL | SUBSCRIPTION_BASE_URL | UVICORN_* | old_*) continue ;;
-      TELEGRAM_PROXY_URL)
+      TELEGRAM_PROXY_URL | HTTP_PROXY | HTTPS_PROXY | ALL_PROXY | http_proxy | https_proxy | all_proxy)
         [[ $(old_setting "$key") =~ localhost|127\.0\.0\. ]] || continue
-        problem "TELEGRAM_PROXY_URL is an address of this server itself, which Elora cannot reach from Docker. Change it in the old panel's settings to an address that also works from outside."
+        problem "$key is an address of this server itself, which Elora cannot reach from Docker. Change it in the old panel's settings, or in $from/.env, to an address that also works from outside."
         ;;
       *) note "The setting $key contains an address of this server itself. In Docker, that is not the server." ;;
     esac
@@ -339,10 +344,13 @@ inspect() {
       check_domain
       check_port 80
       check_port 443
+      check_port 443 udp # published too, for HTTP/3
     fi
     [ -z "$publish" ] || check_port "$publish"
-    [ "$listen" = "$port" ] ||
-      note "The old version also answers on port $listen itself. That stops: use the address above for the panel."
+    [ "${listen:-$port}" = "$port" ] ||
+      note "The old version also answers on port $listen itself. That stops. Customers' links with that port will not open any more, and the panel needs the address above."
+    [ "$scheme" != https ] ||
+      note "Links with another name than $domain will not open any more. Add other names to ELORA_SITES in $home/compose.env after the switch."
     check_base_url
   fi
   check_local_addresses
@@ -550,16 +558,19 @@ block_old() {
   for unit in "$service" "${stops[@]}"; do systemctl disable "$unit" >&2; done
 }
 
+old_answers() { is_running "$service" && { [ -z "$listen" ] || listens "$listen"; }; }
+
 start_old() {
   local unit
   rm -f "$home/old-version-off" "/etc/systemd/system/$service.service.d/moved-to-docker.conf"
   rmdir "/etc/systemd/system/$service.service.d" 2>/dev/null
   systemctl daemon-reload
+  systemctl reset-failed "$service" 2>/dev/null
   for unit in "$service" "${stops[@]}"; do
     systemctl enable "$unit" >&2
     systemctl start "$unit" >&2
   done
-  wait_for 120 listens "$listen" && is_running "$service"
+  wait_for "$wait_seconds" old_answers
 }
 
 in_docker() { # service of compose.yaml
@@ -591,8 +602,7 @@ need_no_installation() {
 undo_switch() {
   if [ -z "$offline" ]; then
     code=10
-    remove_new
-    save_move "$step_before"
+    forget_switch
     say "Nothing was changed. The old version keeps running. Details: $home/last-run.log"
     return
   fi
@@ -607,8 +617,22 @@ undo_switch() {
     code=30
     say "The old version did not start. Its data is unchanged. See: systemctl status $service"
   fi
-  remove_new
-  save_move "$step_before"
+  forget_switch
+}
+
+# Without the cleaning up, the next switch must not take the rest for an installation.
+# In `switching` it cleans up first.
+forget_switch() {
+  if remove_new; then
+    save_move "$step_before"
+  else
+    say "Docker did not remove the copy. The next switch does it."
+  fi
+}
+
+old_stays_off() {
+  code=30
+  say "Elora is offline. After solving the problem, run again: elora migrate switch"
 }
 
 switch_opened() {
@@ -658,8 +682,10 @@ migrate_switch() {
   [ "$step" != rehearsed ] || need_no_installation
   if [ "$step" = switching ]; then
     say "The last switch was interrupted. First the old version comes back..."
+    undo=old_stays_off
     in_docker elora | xargs -r docker rm --force >&2
     start_old || die "The old version does not start. See: systemctl status $service"
+    undo=refuse_update
   fi
   need_no_problems
 
@@ -690,10 +716,34 @@ migrate_switch() {
 
 # --- go back
 
+# Elora in Docker works: do not stop it for an old version that cannot start.
+need_old_version() {
+  local image=$image current
+  current=$(setting ELORA_IMAGE)
+  image=${current:-$image} # the one that is certainly still here
+  systemctl cat "$service" >/dev/null 2>&1 || die "The service $service does not exist any more. Nothing was changed."
+  read_old
+}
+
+# The old version did not start after all, and nobody has used it.
+return_to_docker() {
+  local unit
+  say "The old version does not start. Starting Elora in Docker again..."
+  for unit in "$service" "${stops[@]}"; do systemctl stop "$unit" >&2; done
+  ! is_running "$service" || die "$service does not stop."
+  block_old
+  save_move open
+  start
+  save_move "done"
+  undo=
+  die "The old version did not start, so Elora in Docker runs again, with all its data. See: journalctl -u $service"
+}
+
 undo_go_back() {
   code=30
   say "Going back failed. Details: $home/last-run.log"
   say "To try again: elora migrate go-back"
+  [ "$step" != open ] || say "To start Elora in Docker again: elora migrate switch"
 }
 
 migrate_go_back() {
@@ -709,6 +759,7 @@ migrate_go_back() {
     *) die "This server was not switched." ;;
   esac
   detach
+  [ "$step" = switching ] || need_old_version
   undo=undo_go_back
   say "Going back to the old version. What was added or changed since the switch is not in it."
   for name in caddy elora; do in_docker "$name" | xargs -r docker stop >&2; done
@@ -716,22 +767,28 @@ migrate_go_back() {
     die "Elora in Docker does not stop."
   saved=
   if [ "$step" = switching ]; then
-    remove_new || true
-    step=rehearsed
+    # otherwise the next switch cleans up
+    if remove_new; then step=rehearsed; fi
   else
     # customers wait: a broken database in Docker must not keep the old version off
     if saved=$(start_postgres && make_backup >&2 && echo "$saved"); then
       say "The data from Docker is saved in $saved"
+      say "Copy that folder to another computer: after another switch it is the only copy."
     else
       saved=
       say "The data in Docker could not be backed up. It stays in the Docker volume $(database_volume)."
     fi
+    # the volume stays
     in_docker postgres | xargs -r docker stop >&2 || true
+    in_docker postgres | xargs -r docker rm >&2 || true
     step=back
   fi
   remove_early_https
   save_move "$step"
-  start_old || die "The old version does not start. See: systemctl status $service"
+  if ! start_old; then
+    [ "$step" != back ] || return_to_docker
+    die "The old version does not start. See: systemctl status $service"
+  fi
   undo=
   say "The old version runs again, with its data from before the switch."
 }
@@ -765,6 +822,7 @@ cmd_migrate() {
         shift 2
       done
       [[ "$service ${stops[*]}" =~ ^[A-Za-z0-9@._\ -]+$ ]] || die "That is not the name of a service."
+      [[ " ${stops[*]} " != *" docker "* ]] || die "--stop docker would stop the new Elora too."
       [[ $from = /* ]] || die "--from needs a whole path, such as /opt/elora-vpn"
       ;;
     prepare-https | switch | go-back)

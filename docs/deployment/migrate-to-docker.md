@@ -17,6 +17,7 @@ Plan a quiet hour. Elora is offline only during step 5, about as long as the reh
 ## You need
 
 - Debian 12 or Ubuntu 22.04 or newer, an Intel or AMD processor (`amd64`), and free disk space for three copies of the database and 3 GB.
+- PostgreSQL 17 or older on this server. `check` looks at it.
 - Root access with SSH.
 - For HTTPS: a domain that points to this server, and ports 80 and 443 reachable from the internet.
 
@@ -51,7 +52,7 @@ It changes nothing. Solve every line with `PROBLEM`, and read every line with `n
 
 | Message | What to do |
 |---|---|
-| A port is used by `nginx` or another web server | If the old Elora needs it, add `--stop nginx` to `check` and `rehearse`. The switch then stops it too. If it serves other websites, do not move this server: Elora in Docker needs these ports |
+| A port is used by `nginx` or another web server | If the old Elora needs it, add `--stop nginx` to `check` and `rehearse`. The switch then stops it too. If something else needs it, for example a website or an x-ui inbound on port 443, that has to use another port first. HTTPS also needs port 443 for UDP |
 | The Telegram proxy or an x-ui server has an address of this server itself | `localhost` means something else inside Docker. In the old panel, enter the server's public address |
 | `SUBSCRIPTION_BASE_URL` is wrong | Correct it in the old panel's settings. It is the start of your customers' links |
 | `/opt/elora-vpn/.env` is missing, or the service has another name | Add `--from <folder>` or `--service <name>` |
@@ -113,9 +114,24 @@ If something is wrong and you cannot solve it:
 sudo /opt/elora/elora migrate go-back
 ```
 
-**The old version comes back with its data from the moment of the switch. Orders, payments, customers and changes since then are not in it.** So decide soon, before customers use the new version. The data in Docker is saved first, in `/opt/elora/backups`.
+**The old version comes back with its data from the moment of the switch. Orders, payments, customers and changes since then are not in it.** So decide soon, before customers use the new version. The data in Docker is saved first, in `/opt/elora/backups`. Copy that backup to another computer.
+
+If the old version does not start, Elora in Docker starts again by itself. If the server restarts meanwhile, run the same command again.
 
 To try the move again later, start with step 3.
+
+### If Docker itself does not work
+
+Only when `go-back` cannot run. Docker must stay off, or two Eloras would answer your customers.
+
+```bash
+sudo systemctl disable --now docker.socket docker.service
+sudo rm /opt/elora/old-version-off /etc/systemd/system/elora-vpn.service.d/moved-to-docker.conf
+sudo systemctl daemon-reload
+sudo systemctl enable --now elora-vpn
+```
+
+Before you start Docker again, ask for help.
 
 ## 7. Clean up, after two weeks or more
 
@@ -126,6 +142,7 @@ sudo rm -r /etc/systemd/system/elora-vpn.service /etc/systemd/system/elora-vpn.s
 sudo systemctl daemon-reload
 sudo runuser -u postgres -- dropdb elora_db
 sudo rm -r /opt/elora-vpn
+sudo rm /opt/elora/migrate.state
 ```
 
 If only Elora used certbot on this server, stop its renewals too. Caddy renews the certificate now.
