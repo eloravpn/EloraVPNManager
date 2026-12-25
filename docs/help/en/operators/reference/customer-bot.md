@@ -52,7 +52,7 @@ The service is delivered within about a minute. There is no online payment. Cust
 - The free test can be taken again after 3 days by default. It is delivered like any other order.
 - An amount the customer starts to enter is forgotten after 15 minutes. The bot waits 24 hours for the receipt. «انصراف» (cancel) leaves the step.
 - A receipt is a picture or a PDF of at most 10 MB.
-- `/game` opens a web game only if `WEB_APP_URL` is set in the `.env` file. It is empty by default, and then the command does not answer.
+- `/game` opens a web game only if `WEB_APP_URL` is set in the `/opt/elora/.env` file. It is empty by default, and then the command does not answer.
 
 ## Related pages
 

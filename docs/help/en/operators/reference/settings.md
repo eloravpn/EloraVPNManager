@@ -4,7 +4,7 @@ The **Settings** page holds the setup of the panel, the bots, the bank accounts 
 
 After a change in **Basic** or **Telegram Bot**, press **Save** and then **Restart server**. The change works only after the restart. **Commerce** and **Invite Friends** work at once.
 
-If you change both tabs, reload the page in the browser after each **Save**. Otherwise saving **Telegram Bot** can put the old values of **Basic** back.
+Reload the page in the browser after each **Save** in these two tabs. Until you reload, a tab that you open again shows the old values, and **Save** puts them back.
 
 ## Basic
 
@@ -15,7 +15,9 @@ If you change both tabs, reload the page in the browser after each **Save**. Oth
 
 The domain and the port of the panel are not set here. You choose them when you install Elora. The page shows "Port and address are managed by Docker." instead.
 
-If you change the domain or the port in **Subscription Base URL**, links that customers already have still point to the old address. Keep the old address working, or ask customers to take the link again from the bot.
+**Subscription Base URL** must use a domain and port that Elora already answers on. They are the ones from the installation, in the line `ELORA_SITES` of the file `/opt/elora/compose.env`. With any other address, customer links do not open.
+
+If the address changes, links that customers already have still point to the old address. Keep the old address working, or ask customers to take the link again from the bot.
 
 ## Commerce
 

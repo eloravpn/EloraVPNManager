@@ -5,7 +5,7 @@ From a fresh install to your first sale. Do the steps in this order, because eac
 ## Steps
 
 1. Make two bots with `@BotFather` in Telegram: one for customers and one for you to check payments. Keep both tokens secret.
-2. In the panel open **Settings** and choose the **Telegram Bot** tab. Enter the two tokens, your numeric Telegram ID, your user name and the user name of the customer bot. If you have a channel, make the customer bot an admin of it and enter the channel too. Press **Save**.
+2. In the panel open **Settings** and choose the **Telegram Bot** tab. Enter the two tokens, your numeric Telegram ID, your user name and the user name of the customer bot. If you have a channel, make the customer bot an admin of it and enter the channel too. Press **Save**, and then reload the page in the browser. Without the reload, the tab can show the old values again later, and saving them puts them back.
 3. Choose the **Basic** tab and look at **Subscription Base URL**. The installation has already filled it with your domain. It must be an address customers can reach, and must end with `/api/sub`. Press **Save** only if you changed it.
 4. Press **Restart server** and wait a minute. Then open both bots in Telegram and press Start, so that they can send you messages.
 5. Create a zone, add your first server to it, and add its inbounds and inbound configs. The page on adding a server shows each step.
