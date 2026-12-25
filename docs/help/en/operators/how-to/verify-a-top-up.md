@@ -44,6 +44,7 @@ If you correct the amount, the bonus is calculated again on the corrected amount
 
 - If you decided in the payment bot, the card changes to «✅ تأیید شد» (approved), «✅ با اصلاح مبلغ تأیید شد» (approved with a corrected amount) or «❌ رد شد» (rejected), and its buttons disappear. If you decided in the panel, the card in the bot stays as it was. Its buttons no longer do anything.
 - In **Payments**, the status is **Paid** or **Canceled**.
+- **Activity Log** has an entry with the decision, who made it and the amounts.
 - After an approval, **Transactions** has a row for the payment and, if there is one, a second row for the bonus.
 - The customer gets a message with the tracking number. For an approval it gives the amount and what was added to the balance. For a rejection it gives your reason, if you chose one.
 
@@ -57,4 +58,5 @@ If you correct the amount, the bonus is calculated again on the corrected amount
 
 ## Related pages
 
+- [Activity Log](../reference/activity-log.md): who decided what, and when.
 - [Top up your balance](../../customers/top-up.md): the same process, as the customer sees it.

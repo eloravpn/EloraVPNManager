@@ -188,7 +188,6 @@ def _send_one(
             level=0,
             status=NotificationStatus.pending,
             approve=True,
-            send_to_admin=False,
             message=render(setting, match, first_name, code.code),
             keyboard=keyboard_for(match, code.code),
         )

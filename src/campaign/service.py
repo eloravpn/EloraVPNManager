@@ -206,7 +206,6 @@ def create_campaign(
                     level=0,
                     status=NotificationStatus.pending,
                     approve=True,
-                    send_to_admin=False,
                     message=message,
                     keyboard=user_keyboard,
                     photo_url=data.photo_url,

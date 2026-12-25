@@ -105,7 +105,8 @@ class TestNotificationSending(unittest.TestCase):
         notification_jobs.process_pending_notifications()
 
         self.assertEqual(self._status(n), NotificationStatus.sent)
-        self.send_admin.assert_called_once()
+        # not even for a notice stored before the copies ended
+        self.send_admin.assert_not_called()
 
     def test_rate_limit_leaves_pending_and_stops(self):
         self.send_text.return_value = SEND_RETRY

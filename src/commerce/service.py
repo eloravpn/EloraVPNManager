@@ -191,7 +191,6 @@ def create_transaction(
                 amount=transaction.amount_readable, description=transaction.description
             )
             + messages.USER_BALANCE.format(balance=db_user.balance_readable),
-            send_to_admin=True,
         )
     elif notify and amount < 0:
         _send_notification(
@@ -202,7 +201,6 @@ def create_transaction(
                 amount=transaction.amount_readable, description=transaction.description
             )
             + messages.USER_BALANCE.format(balance=db_user.balance_readable),
-            send_to_admin=True,
         )
 
     return db_transaction
@@ -844,7 +842,6 @@ def complete_order(
             db_user=db_user,
             type_=NotificationType.order,
             message=message,
-            send_to_admin=True,
             keyboard=keyboard,
         )
     return db_order
@@ -995,7 +992,6 @@ def cancel_order(
                 ),
                 balance=db_user.balance_readable,
             ),
-            send_to_admin=True,
         )
 
     return db_order
@@ -1151,7 +1147,6 @@ def refund_order(db: Session, db_order: Order, data: OrderRefund, admin: str) ->
             reason=html.escape(data.reason),
             balance=db_user.balance_readable,
         ),
-        send_to_admin=True,
     )
     return db_order
 
@@ -1338,7 +1333,6 @@ def _process_order(
                 amount=f"{sub_total:,}",
                 balance=db_user.balance_readable,
             ),
-            send_to_admin=True,
         )
 
 
@@ -1671,7 +1665,6 @@ def _book_payment_and_order(
                     amount=f"{credit:,}", description=payment_text
                 )
                 + messages.USER_BALANCE.format(balance=db_user.balance_readable),
-                send_to_admin=True,
             )
         if debit > 0:
             _send_notification(
@@ -1688,7 +1681,6 @@ def _book_payment_and_order(
                     amount=f"{debit:,}",
                     balance=db_user.balance_readable,
                 ),
-                send_to_admin=True,
             )
 
     return notify
@@ -1920,7 +1912,6 @@ def reverse_payment(
                 reason=html.escape(reason),
                 balance=db_user.balance_readable,
             ),
-            send_to_admin=True,
         )
 
     return db_payment
@@ -2163,7 +2154,6 @@ def _send_notification(
     message: str,
     type_: NotificationType,
     level: int = 0,
-    send_to_admin: bool = False,
     keyboard=None,
 ):
     try:
@@ -2173,7 +2163,6 @@ def _send_notification(
             notification=NotificationCreate(
                 user_id=db_user.id,
                 approve=True,
-                send_to_admin=send_to_admin,
                 # NotificationCreate takes the JSON text; create_notification decodes it
                 keyboard=json.dumps(keyboard) if keyboard else None,
                 message=message,

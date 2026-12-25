@@ -85,6 +85,7 @@ class FreeServiceTest(unittest.TestCase):
                 send_message_to_admin=MagicMock(),
             ),
         ):
+            self.admin = utils.send_message_to_admin
             handlers.get_test_service(message)
         bot.reply_to.assert_called_once()
         return bot.reply_to.call_args.args[1]
@@ -96,6 +97,12 @@ class FreeServiceTest(unittest.TestCase):
             self.press(3, error=RuntimeError("x")), messages.GET_TEST_SERVICE_FAILED
         )
         self.assertIn("سرویس رایگان گرفته‌اید", self.press(3, allowed=False))
+
+    def test_the_admin_hears_only_of_a_failed_one(self):
+        self.press(3)
+        self.admin.assert_not_called()
+        self.press(3, error=RuntimeError("x"))
+        self.admin.assert_called_once()
 
 
 class NothingForSaleTest(unittest.TestCase):

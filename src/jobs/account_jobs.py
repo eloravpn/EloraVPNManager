@@ -652,7 +652,6 @@ def _review_account(db, account: Account, now: float, banned_users: Dict[int, Us
             db_user=account.user,
             message=_expired_message(db, account, captions.EXPIRE_TIME),
             type_=NotificationType.account,
-            send_to_admin=True,
             keyboard=_expired_keyboard(db, account),
         )
 
@@ -678,7 +677,6 @@ def _review_account(db, account: Account, now: float, banned_users: Dict[int, Us
             db_user=account.user,
             message=_expired_message(db, account, captions.EXCEEDED_DATA_LIMIT),
             type_=NotificationType.account,
-            send_to_admin=True,
             keyboard=_expired_keyboard(db, account),
         )
 
@@ -913,7 +911,6 @@ def _send_notification(
     message: str,
     type_: NotificationType,
     level: int = 0,
-    send_to_admin: bool = False,
     keyboard=None,
 ):
     create_notification(
@@ -925,7 +922,6 @@ def _send_notification(
             message=message,
             level=level,
             type=type_,
-            send_to_admin=send_to_admin,
             keyboard=keyboard,
         ),
     )
