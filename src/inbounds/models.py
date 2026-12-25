@@ -1,5 +1,6 @@
 import json
 from datetime import datetime
+from typing import Optional
 
 from sqlalchemy import (
     Column,
@@ -22,6 +23,8 @@ from src.inbounds.schemas import (
     InboundFlow,
     InboundNetwork,
 )
+
+PREVIEW_UUID = "00000000-0000-4000-8000-000000000000"
 
 
 class Inbound(Base):
@@ -72,6 +75,24 @@ class Inbound(Base):
 
     created_at = Column(DateTime, default=datetime.utcnow)
     modified_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    @property
+    def protocol(self) -> str:
+        return self.settings["protocol"] if self.settings else self.type.value
+
+    @property
+    def paused(self) -> bool:
+        return bool(self.missing_since or self.other_protocol)
+
+    @property
+    def x_ui_state(self) -> str:
+        if self.missing_since:
+            return "missing"
+        if self.other_protocol:
+            return "other_type"
+        if not self.settings:
+            return "not_read"
+        return "ok" if self.settings["enable"] else "off"
 
 
 class InboundLink(Base):
@@ -138,6 +159,16 @@ class InboundLink(Base):
         else:
             self.alpn = None  # Set to None if no value is provided
 
+    @property
+    def preview(self) -> Optional[str]:
+        """The link as a customer gets it, or None if it cannot be written."""
+        from src.inbounds.links import write_link  # that module imports this one
+
+        try:
+            return write_link(self, PREVIEW_UUID, self.address, self.remark)
+        except (AttributeError, TypeError, ValueError):
+            return None
+
 
 class InboundConfig(Base):
     __tablename__ = "inbound_config"
@@ -185,5 +216,3 @@ class InboundConfig(Base):
 
     created_at = Column(DateTime, default=datetime.utcnow)
     modified_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-
-    alpns = InboundLink.alpns

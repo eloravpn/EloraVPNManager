@@ -137,19 +137,12 @@ def copy_host(db: Session, db_host: Host):
     db.refresh(new_db_host)
 
     for db_inbound in db_host.inbounds:
-        new_inbound = InboundCreate(
+        # not checked: an old row may have a blank name
+        new_inbound = InboundCreate.construct(
             remark=db_inbound.remark,
             host_id=new_db_host.id,
-            port=db_inbound.port,
-            domain=db_inbound.domain,
-            request_host=db_inbound.request_host,
-            sni=db_inbound.sni,
-            address=db_inbound.address,
-            path=db_inbound.path,
             key=db_inbound.key,
-            enable=db_inbound.enable,
-            develop=db_inbound.develop,
-            security=db_inbound.security,
+            enable=bool(db_inbound.enable),
             flow=db_inbound.flow,
             type=db_inbound.type,
         )

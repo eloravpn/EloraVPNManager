@@ -90,6 +90,8 @@ class HostResponse(Host):
     id: int
     has_password: bool
     host_zone: HostZoneResponse
+    last_contact_at: Optional[datetime]
+    last_error: Optional[str]
     created_at: datetime
     modified_at: datetime
 

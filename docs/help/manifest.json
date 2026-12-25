@@ -192,10 +192,6 @@
       "page": "operators/reference/inbounds"
     },
     {
-      "path": "src/inbound_configs/",
-      "page": "operators/reference/inbound-configs"
-    },
-    {
       "path": "panel/src/pages/inbounds_configs/",
       "page": "operators/reference/inbound-configs"
     },

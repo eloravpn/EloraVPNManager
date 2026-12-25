@@ -1,5 +1,6 @@
 import runpy
 import unittest
+from datetime import datetime
 from unittest.mock import patch
 
 from fastapi import HTTPException
@@ -22,13 +23,15 @@ from src.hosts.service import (
     host_search,
     update_host,
 )
-from src.inbounds.models import Inbound
+from src.inbounds.models import Inbound, InboundLink
+from src.inbounds.schemas import InboundFlow, InboundType
 
 
 class HostPasswordTest(unittest.TestCase):
     def setUp(self):
         engine = create_engine("sqlite:///:memory:")
-        tables = [HostZone.__table__, Host.__table__, Inbound.__table__]
+        models = (HostZone, Host, Inbound, InboundLink)
+        tables = [model.__table__ for model in models]
         Base.metadata.create_all(engine, tables=tables)
         self.db = Session(engine)
         self.addCleanup(self.db.close)
@@ -99,6 +102,36 @@ class HostPasswordTest(unittest.TestCase):
         self.assertEqual((copy.password, copy.username), ("", "admin"))
         self.assertFalse(HostResponse.from_orm(copy).has_password)
         self.assertEqual(self.host.password, "s3cret")
+
+    def test_a_copy_gets_the_inbounds_without_their_links(self):
+        self.host.inbounds = [
+            Inbound(
+                key=7,
+                remark="  ",  # an old name that a new inbound may not have
+                enable=False,
+                type=InboundType.Trojan,
+                flow=InboundFlow.xtls_rprx_vision,
+                settings={"protocol": "trojan"},
+                links=[InboundLink(remark="link")],
+            )
+        ]
+        self.db.commit()
+        copy = copy_host(self.db, self.host)
+        (inbound,) = copy.inbounds
+        self.assertEqual(
+            (inbound.key, inbound.remark, inbound.enable, inbound.type, inbound.flow),
+            (7, "  ", False, InboundType.Trojan, InboundFlow.xtls_rprx_vision),
+        )
+        self.assertEqual((inbound.settings, inbound.links), (None, []))
+
+    def test_the_response_shows_the_last_contact(self):
+        body = HostResponse.from_orm(self.host)
+        self.assertEqual((body.last_contact_at, body.last_error), (None, None))
+        self.host.last_contact_at = datetime(2026, 1, 1)
+        self.host.last_error = "x-ui did not answer."
+        body = HostResponse.from_orm(self.host)
+        self.assertEqual(body.last_contact_at, datetime(2026, 1, 1))
+        self.assertEqual(body.last_error, "x-ui did not answer.")
 
     def test_a_host_without_a_password_can_be_renamed_and_turned_off(self):
         self.host.password = ""

@@ -43,6 +43,16 @@ def is_shown(link: InboundLink, develop: bool = False) -> bool:
     )
 
 
+def link_search(q: str):
+    return or_(
+        InboundLink.remark.ilike(f"%{q}%"),
+        InboundLink.domain.ilike(f"%{q}%"),
+        InboundLink.address.ilike(f"%{q}%"),
+        InboundLink.host.ilike(f"%{q}%"),
+        InboundLink.sni.ilike(f"%{q}%"),
+    )
+
+
 def get_links_of_zone(
     db: Session, host_zone_id: int, q: Optional[str] = None
 ) -> List[InboundLink]:
@@ -51,15 +61,7 @@ def get_links_of_zone(
     )
 
     if q:
-        query = query.filter(
-            or_(
-                InboundLink.remark.ilike(f"%{q}%"),
-                InboundLink.domain.ilike(f"%{q}%"),
-                InboundLink.address.ilike(f"%{q}%"),
-                InboundLink.host.ilike(f"%{q}%"),
-                InboundLink.sni.ilike(f"%{q}%"),
-            )
-        )
+        query = query.filter(link_search(q))
 
     if host_zone_id > 0:
         query = query.join(Inbound, Inbound.id == InboundLink.inbound_id)

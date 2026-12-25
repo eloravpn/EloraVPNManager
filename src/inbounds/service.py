@@ -2,11 +2,18 @@ from enum import Enum
 from typing import List, Tuple, Optional
 
 from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from src.hosts.models import Host
-from src.inbounds.models import Inbound
-from src.inbounds.schemas import InboundCreate, InboundModify
+from src.inbounds.links import link_search
+from src.inbounds.models import Inbound, InboundLink
+from src.inbounds.schemas import (
+    InboundCreate,
+    InboundLinkCreate,
+    InboundLinkModify,
+    InboundModify,
+    InboundSecurity,
+)
 
 InboundSortingOptions = Enum(
     "InboundSortingOptions",
@@ -17,12 +24,6 @@ InboundSortingOptions = Enum(
         "-modified": Inbound.modified_at.desc(),
         "remark": Inbound.remark.asc(),
         "-remark": Inbound.remark.desc(),
-        "address": Inbound.address.asc(),
-        "-address": Inbound.address.desc(),
-        "sni": Inbound.sni.asc(),
-        "-sni": Inbound.sni.desc(),
-        "request_host": Inbound.request_host.asc(),
-        "-request_host": Inbound.request_host.desc(),
     },
 )
 
@@ -31,18 +32,19 @@ def create_inbound(db: Session, db_host: Host, inbound: InboundCreate):
     db_inbound = Inbound(
         remark=inbound.remark,
         host_id=db_host.id,
-        port=inbound.port,
-        domain=inbound.domain,
-        request_host=inbound.request_host,
-        sni=inbound.sni,
-        address=inbound.address,
-        path=inbound.path,
         key=inbound.key,
         enable=inbound.enable,
-        develop=inbound.develop,
-        security=inbound.security,
         flow=inbound.flow,
         type=inbound.type,
+        # unused, but the previous version cannot show a row without them
+        port=0,
+        domain="",
+        request_host="",
+        sni="",
+        address="",
+        path="",
+        develop=False,
+        security=InboundSecurity.tls,
     )
 
     db.add(db_inbound)
@@ -52,17 +54,16 @@ def create_inbound(db: Session, db_host: Host, inbound: InboundCreate):
 
 
 def update_inbound(db: Session, db_inbound: Inbound, modify: InboundModify):
+    if (db_inbound.host_id, db_inbound.key) != (modify.host_id, modify.key):
+        # these describe another x-ui inbound
+        db_inbound.settings = None
+        db_inbound.missing_since = None
+        db_inbound.other_protocol = None
+
     db_inbound.host_id = modify.host_id
     db_inbound.remark = modify.remark
     db_inbound.key = modify.key
-    db_inbound.port = modify.port
-    db_inbound.request_host = modify.request_host
-    db_inbound.sni = modify.sni
-    db_inbound.address = modify.address
-    db_inbound.path = modify.path
     db_inbound.enable = modify.enable
-    db_inbound.develop = modify.develop
-    db_inbound.security = modify.security
     db_inbound.flow = modify.flow
     db_inbound.type = modify.type
 
@@ -82,7 +83,10 @@ def get_inbounds(
     host_id: int = 0,
     return_with_count: bool = True,
 ) -> Tuple[List[Inbound], int]:
-    query = db.query(Inbound)
+    query = db.query(Inbound).options(
+        joinedload(Inbound.host).joinedload(Host.host_zone),
+        selectinload(Inbound.links),
+    )
 
     if enable >= 0:
         query = query.filter(Inbound.enable == (True if enable > 0 else False))
@@ -94,10 +98,8 @@ def get_inbounds(
         query = query.filter(
             or_(
                 Inbound.remark.ilike(f"%{q}%"),
-                Inbound.domain.ilike(f"%{q}%"),
-                Inbound.address.ilike(f"%{q}%"),
-                Inbound.sni.ilike(f"%{q}%"),
-                Inbound.request_host.ilike(f"%{q}%"),
+                Inbound.host.has(Host.name.ilike(f"%{q}%")),
+                Inbound.links.any(link_search(q)),
             )
         )
 
@@ -125,3 +127,41 @@ def remove_inbound(db: Session, db_inbound: Inbound):
 
 def get_inbound(db: Session, inbound_id: int):
     return db.query(Inbound).filter(Inbound.id == inbound_id).first()
+
+
+def create_link(db: Session, link: InboundLinkCreate):
+    db_link = InboundLink(**link.dict())
+    db.add(db_link)
+    db.commit()
+    db.refresh(db_link)
+    return db_link
+
+
+def update_link(db: Session, db_link: InboundLink, modify: InboundLinkModify):
+    for name, value in modify.dict(exclude={"id"}).items():
+        setattr(db_link, name, value)
+
+    db.commit()
+    db.refresh(db_link)
+    return db_link
+
+
+def copy_link(db: Session, db_link: InboundLink):
+    """Raises ValueError when the link holds a value that no link may have."""
+    values = {name: getattr(db_link, name) for name in InboundLinkCreate.__fields__}
+    # rows from before the links table may hold NULL
+    for name in ("domain", "host", "sni", "address", "path"):
+        values[name] = values[name] or ""
+    values["remark"] = (db_link.remark or "") + " Clone"
+    values["enable"] = bool(db_link.enable)
+    values["develop"] = True
+    return create_link(db, InboundLinkCreate(**values))
+
+
+def remove_link(db: Session, db_link: InboundLink):
+    db.delete(db_link)
+    db.commit()
+
+
+def get_link(db: Session, link_id: int):
+    return db.query(InboundLink).filter(InboundLink.id == link_id).first()

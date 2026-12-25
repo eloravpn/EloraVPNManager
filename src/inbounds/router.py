@@ -8,6 +8,9 @@ from src.admins.schemas import Admin
 from src.database import get_db
 from src.inbounds.schemas import (
     InboundCreate,
+    InboundLinkCreate,
+    InboundLinkModify,
+    InboundLinkResponse,
     InboundsResponse,
     InboundModify,
     InboundResponse,
@@ -29,6 +32,7 @@ def add_inbound(
     try:
         db_inbound = service.create_inbound(db=db, db_host=db_host, inbound=inbound)
     except IntegrityError:
+        db.rollback()
         raise HTTPException(status_code=409, detail="Inbound already exists")
 
     return db_inbound
@@ -45,7 +49,14 @@ def modify_inbound(
     if not db_inbound:
         raise HTTPException(status_code=404, detail="Inbound not found")
 
-    return service.update_inbound(db=db, db_inbound=db_inbound, modify=inbound)
+    if not host_service.get_host(db, inbound.host_id):
+        raise HTTPException(status_code=404, detail="Host not found")
+
+    try:
+        return service.update_inbound(db=db, db_inbound=db_inbound, modify=inbound)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Inbound already exists")
 
 
 @router.get("/inbounds/{inbound_id}", tags=["Inbound"], response_model=InboundResponse)
@@ -108,3 +119,63 @@ def get_inbounds(
     )
 
     return {"inbounds": inbounds, "total": count}
+
+
+@router.post("/inbound-links/", response_model=InboundLinkResponse)
+def add_link(
+    link: InboundLinkCreate,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    if not service.get_inbound(db, link.inbound_id):
+        raise HTTPException(status_code=404, detail="Inbound not found")
+
+    return service.create_link(db, link)
+
+
+@router.put("/inbound-links/{link_id}", response_model=InboundLinkResponse)
+def modify_link(
+    link_id: int,
+    link: InboundLinkModify,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    db_link = service.get_link(db, link_id)
+    if not db_link:
+        raise HTTPException(status_code=404, detail="Link not found")
+    if not service.get_inbound(db, link.inbound_id):
+        raise HTTPException(status_code=404, detail="Inbound not found")
+
+    return service.update_link(db, db_link, link)
+
+
+@router.post("/inbound-links/{link_id}/copy", response_model=InboundLinkResponse)
+def copy_link(
+    link_id: int,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    db_link = service.get_link(db, link_id)
+    if not db_link:
+        raise HTTPException(status_code=404, detail="Link not found")
+
+    try:
+        return service.copy_link(db, db_link)
+    except ValueError:
+        raise HTTPException(
+            status_code=400, detail="This link has a wrong setting. Edit it first."
+        )
+
+
+@router.delete("/inbound-links/{link_id}")
+def delete_link(
+    link_id: int,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    db_link = service.get_link(db, link_id)
+    if not db_link:
+        raise HTTPException(status_code=404, detail="Link not found")
+
+    service.remove_link(db, db_link)
+    return {}
