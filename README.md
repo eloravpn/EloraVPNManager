@@ -264,8 +264,6 @@ curl -fsSL https://raw.githubusercontent.com/eloravpn/EloraVPNManager/main/insta
 
 Elora stops for a short time while the database is updated: during it the panel, the bot and subscription links do not answer.
 
-- Restart the service
-
 
 ### Domain/IP Configuration
 - If no domain is specified, the installer will automatically detect and use your server's public IP

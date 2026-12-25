@@ -153,7 +153,7 @@ Rules of `apply_reply`:
 |---|---|---|---|
 | host off | Host is off | default | |
 | `missing` | Missing in x-ui | error | Not found since (time). Accounts are not changed. |
-| `other_type` | Other type in x-ui | error | x-ui now has (type) under this id. Accounts are not changed. To use it, remove this inbound and add it again. |
+| `other_type` | Other type in x-ui | error | x-ui now has (type) under this id. Accounts are not changed. If the inbound has another ID in x-ui now, edit the ID here. Removing it also deletes its links. |
 | host `last_error` | Not reached | warning | since (last contact), and the error |
 | `not_read` | Not read yet | default | |
 | `off` | Off in x-ui | warning | |

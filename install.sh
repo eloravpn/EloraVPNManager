@@ -687,7 +687,7 @@ main() {
 
     # A job's open transaction can block the migration, and then every /sub request waits too
     if [ "$IS_UPDATE" = true ] && systemctl cat "$SERVICE_NAME" &> /dev/null; then
-        log "Stopping ${SERVICE_NAME} for the database migration..."
+        log "Stopping ${SERVICE_NAME} for the database migration. If this update fails from here on, it stays stopped."
         systemctl stop "$SERVICE_NAME" || error "Failed to stop ${SERVICE_NAME}"
     fi
 
@@ -701,7 +701,7 @@ main() {
     create_service
     log "Enabling and starting service..."
     systemctl enable "$SERVICE_NAME" || error "Failed to enable service"
-    # restart, not start: on an update the old version is still running
+    # restart, not start: an update without a stop above still runs the old version
     systemctl restart "$SERVICE_NAME" || warning "Failed to start service"
 
     # Final status check
