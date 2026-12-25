@@ -40,3 +40,8 @@ If you came from buying a service, the message can have a «🛍 ادامه خر
 - **The bot does not accept the receipt.** Send a picture or a PDF, not a text or a link. If the file is larger than 10 MB, send a picture instead.
 - **The bot says you have no top-up waiting for a receipt.** The 24 hours are over, or the top-up was not started. If you have already paid, send the receipt to support.
 - **There is no bank account to choose.** Message support from the link the bot gives you.
+
+## Related pages
+
+- [Buy a service](buy.md)
+- [Fix problems](fix-problems.md)
