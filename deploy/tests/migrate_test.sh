@@ -371,6 +371,7 @@ cat >"$work/cdn.Caddyfile" <<CADDY
 $cdn_domain {
 	tls internal
 	reverse_proxy https://origin:$port {
+		header_up Host {host}
 		transport http {
 			tls_insecure_skip_verify
 		}
@@ -386,11 +387,13 @@ for _ in $(seq 30); do
 done
 cat "$work/cdn.crt" >>"$work/ca.crt"
 through_cdn() { http "https://$cdn_domain/api/admin/token" -d username=admin --data-urlencode "password=$password"; }
+panel_api() { curl -s "https://$cdn_domain/static/config.json" | python3 -c 'import json, sys; print(json.load(sys.stdin)["BASE_URL"])'; }
 served_certificate() { # options of openssl s_client...
   openssl s_client -connect "127.0.0.1:$port" "$@" </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256
 }
 fingerprint=$(openssl x509 -in "$old/cert.pem" -noout -fingerprint -sha256)
 same "the old version through the CDN" "$(through_cdn)" 200
+same "the old panel's API address" "$(panel_api)" "https://$cdn_domain/api/"
 
 migrate "check behind a CDN" 0 check "${options[@]}"
 says "port $port stays"
@@ -402,7 +405,7 @@ migrate "switch behind a CDN" 0 switch
 silent_about "does not open from this server"
 switched "switch behind a CDN"
 same "through the CDN" "$(through_cdn)" 200
-same "the panel's API address" "$(curl -s "https://$cdn_domain/static/config.json" | python3 -c 'import json, sys; print(json.load(sys.stdin)["BASE_URL"])')" "https://$cdn_domain/api/"
+same "the panel's API address" "$(panel_api)" "https://$cdn_domain/api/"
 same "certificate for the domain" "$(served_certificate -servername "$cdn_domain")" "$fingerprint"
 same "certificate for another name" "$(served_certificate -servername other.name)" "$fingerprint"
 same "certificate without a name" "$(served_certificate -noservername)" "$fingerprint"
