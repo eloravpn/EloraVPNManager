@@ -69,7 +69,7 @@ Branch, pull request to `main`, required checks, merge, version tag, tested imag
 ## Rules
 
 - Never publish Elora's port (8000) or the database's in the Compose files. Elora trusts forwarded headers from anyone, so only Caddy may reach it.
-- Never run bots or scheduled jobs against copied live data: they would message real customers and change real x-ui servers. Use `ELORA_CHECK_MODE=1`: in `.env` for `python main.py`, in `compose.env` for the Docker stack, where `.env` cannot turn it on. `elora restore` replaces `compose.env`, so a restored server starts its bots and jobs.
+- Never run bots or scheduled jobs against copied live data: they would message real customers and change real x-ui servers. Use `ELORA_CHECK_MODE=1`: in `.env` for `python main.py`, in `compose.env` for the Docker stack, where `.env` cannot turn it on. A change in `compose.env` needs new containers, not a restart (`docs/deployment/install.md`). `elora restore` replaces `compose.env` and starts bots and jobs at once: to restore real data for a test, first add the line to `files/compose.env` in a copy of the backup.
 - Help is part of the feature. When you change what an operator or customer sees or does, update its page in `docs/help/en` **and** `docs/help/fa` in the same pull request. New feature: add a page and a manifest entry. Read `docs/help/CONTRIBUTING.md` first.
 - Run `python scripts/check_help.py --base origin/main` before pushing. Only when nothing visible changes, add the commit trailer `Help-Not-Needed: <reason>`. Never add to `pending` or `excluded` to make the check pass.
 - Never edit `.env` or `compose.env` files or already-committed Alembic revisions; add a new revision instead.
