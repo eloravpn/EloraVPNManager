@@ -105,8 +105,8 @@ def get_inbounds(
             )
         )
 
-    if sort:
-        query = query.order_by(*(opt.value for opt in sort))
+    # the id last: equal values in another order would break the pages
+    query = query.order_by(*(opt.value for opt in sort or ()), Inbound.id)
 
     count = query.count()
 
@@ -154,7 +154,9 @@ def copy_link(db: Session, db_link: InboundLink):
     # rows from before the links table may hold NULL
     for name in ("domain", "host", "sni", "address", "path"):
         values[name] = values[name] or ""
-    values["remark"] = (db_link.remark or "") + " Clone"
+    ending = " Clone"
+    longest = InboundLink.remark.type.length - len(ending)
+    values["remark"] = (db_link.remark or "")[:longest] + ending
     values["enable"] = bool(db_link.enable)
     values["develop"] = True
     return create_link(db, InboundLinkCreate(**values))

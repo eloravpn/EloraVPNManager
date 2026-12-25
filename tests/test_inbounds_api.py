@@ -50,6 +50,13 @@ SAVED = {
     "settings": {"method": "2022-blake3-aes-128-gcm", "password": "s3cret"},
 }
 
+CONTROL = ("\x00", "\t", "\n", "\x1f", "\x7f", "\ud800", "\udfff")
+NAMES = ("آلمان 🇩🇪 #1", "می\u200cخواهم", "👨\u200d👩\u200d👧", "a b", "\x80é")
+SIZES = {
+    name: getattr(InboundLink, name).type.length
+    for name in "remark domain host sni address path pbk sid spx".split()
+}
+
 
 class InboundsApiCase(unittest.TestCase):
     def setUp(self):
@@ -223,6 +230,32 @@ class InboundTest(InboundsApiCase):
                 with self.subTest(remark), self.assertRaises(ValidationError):
                     schema(id=1, remark=remark, host_id=1, key=1)
 
+    def test_input_that_no_column_can_hold(self):
+        for bad in (
+            *(dict(remark=f"a{char}") for char in CONTROL),
+            dict(remark="n" * 129),
+            dict(key=-1),
+            dict(key=2147483648),
+        ):
+            for schema in (InboundCreate, InboundModify):
+                with (
+                    self.subTest(bad, schema=schema.__name__),
+                    self.assertRaises(ValidationError) as raised,
+                ):
+                    schema(**{"id": 1, "remark": "x", "host_id": 1, "key": 1, **bad})
+                raised.exception.json().encode()
+                self.assertNotIn("\ud800", str(raised.exception))
+        for good in (
+            *(dict(remark=name) for name in (*NAMES, "ی" * 128)),
+            dict(key=0),
+            dict(key=2147483647),
+        ):
+            values = {"id": 1, "remark": "x", "host_id": 1, "key": 1, **good}
+            inbound = InboundModify(**values)
+            self.assertEqual(
+                (inbound.remark, inbound.key), (values["remark"], values["key"])
+            )
+
     def test_state(self):
         now = datetime(2026, 1, 1)
         off = {**SAVED, "enable": False}
@@ -303,6 +336,21 @@ class InboundTest(InboundsApiCase):
                     self.assertEqual("".join(got), expected)
         for sort in ("address", "sni", "request_host", "settings"):
             self.fails(400, router.get_inbounds, sort=sort)
+
+    def test_equal_names_are_paged_in_a_fixed_order(self):
+        for key in (5, 3, 4, 1, 2):
+            self.add_inbound(key, remark="same", created_at=datetime(2026, 1, 1))
+        for sort in (None, "remark", "-remark", "created", "-created"):
+            with self.subTest(sort):
+                pages = [
+                    self.listed(
+                        sort=sort, offset=n, limit=2, host_id=self.host.id
+                    ).inbounds
+                    for n in (0, 2, 4)
+                ]
+                self.assertEqual(
+                    [i.id for page in pages for i in page], [1, 2, 3, 4, 5]
+                )
 
     def test_the_number_of_queries_does_not_grow(self):
         statements = []
@@ -451,12 +499,20 @@ class LinkApiTest(InboundsApiCase):
             [(" Clone", "", "", "", "", "", 0)],
         )
 
+    def test_the_name_of_a_copy_fits_its_column(self):
+        for name in ("ی" * 128, "n" * 123, "n" * 122):
+            copy = self.copy(self.add_link(self.inbound, remark=name))
+            self.assertEqual(copy.remark, name[:122] + " Clone")
+            self.assertEqual(len(copy.remark), 128)
+
     def test_a_broken_link_is_not_copied(self):
         for bad in (
             dict(network=None),
             dict(security=""),
             dict(finger_print="x"),
             dict(alpn="{h2}"),
+            dict(alpn="5"),
+            dict(path="/\n"),
         ):
             with self.subTest(bad):
                 link = self.add_link(self.inbound, **bad)
@@ -474,10 +530,75 @@ class LinkApiTest(InboundsApiCase):
             ),
             dict(remark=""),
             dict(alpns="h2"),
+            dict(alpns=["h2", "http/1.0"]),
+            dict(alpns=[None]),
+            dict(alpns=["http/1.1"] * 34),
+            *(dict(port=port) for port in (-1, 65536)),
+            *(dict([(name, "x" * (size + 1))]) for name, size in SIZES.items()),
+            *(dict([(name, f"a{char}")]) for name in SIZES for char in CONTROL),
         ):
             for schema in (InboundLinkCreate, InboundLinkModify):
                 with self.subTest(bad), self.assertRaises(ValidationError):
                     schema(id=1, **self.values(**bad))
+
+    def test_the_longest_and_unusual_values_are_kept(self):
+        for good in (
+            {name: "ی" * size for name, size in SIZES.items()},
+            *(dict.fromkeys(SIZES, name) for name in NAMES),
+            dict(pbk=None, sid=None, spx=None, alpns=None),
+            dict(port=0, alpns=[]),
+            dict(port=65535, alpns=["h2", "h3", "http/1.1"]),
+        ):
+            link = self.create(**good)
+            for name, value in good.items():
+                self.assertEqual(getattr(link, name), value, name)
+        link = self.create(alpns=["http/1.1"] * 33)
+        self.assertLessEqual(len(link.alpn), InboundLink.alpn.type.length)
+
+    def test_an_old_row_can_be_sent_back_as_the_panel_does(self):
+        texts = ("remark", "path", "address", "domain", "host", "sni")
+        old = self.add_link(self.inbound, port=0, alpn="[]", enable=None, develop=None)
+        for change in ({}, dict.fromkeys(texts[1:]), dict(alpn="{h2}"), dict(alpn="")):
+            for name, value in change.items():
+                setattr(old, name, value)
+            self.db.commit()
+            shown = (
+                self.listed()
+                .inbounds[0]
+                .links[0]
+                .dict(include=set(InboundLinkModify.__fields__))
+            )
+            sent = {
+                name: ("" if name in texts else False) if value is None else value
+                for name, value in shown.items()
+                if value is not None or name in (*texts, "enable", "develop")
+            }
+            edited = router.modify_link(
+                old.id, InboundLinkModify(**sent), db=self.db, admin=None
+            )
+            self.assertEqual(edited.port, 0)
+            old = edited
+
+    def test_old_rows_outside_the_limits_are_still_listed(self):
+        self.inbound.key, self.inbound.remark = -5, "a\tb"
+        long = {name: "x" * (size + 1) for name, size in SIZES.items()}
+        self.add_link(self.inbound, **{**long, "port": 70000, "path": "/\n"})
+        inbound = self.listed().inbounds[0]
+        self.assertEqual((inbound.key, inbound.remark), (-5, "a\tb"))
+        self.assertEqual(inbound.links[0].port, 70000)
+
+    def test_an_alpn_that_cannot_be_read_is_shown_as_none(self):
+        for alpn in ("{h2}", "5", '"h2"', '{"h2": 1}', "[null]", '["\\ud800"]'):
+            with self.subTest(alpn):
+                self.db.query(InboundLink).delete()
+                link = self.add_link(self.inbound, alpn=alpn)
+                body = self.listed()
+                body.json(ensure_ascii=False).encode()
+                self.assertIsNone(body.inbounds[0].links[0].alpns)
+                self.assertEqual(self.stored(link.id)[4], alpn)
+        self.db.query(InboundLink).delete()
+        self.add_link(self.inbound, alpn='["h3", "other"]')
+        self.assertEqual(self.listed().inbounds[0].links[0].alpns, ["h3", "other"])
 
     def test_delete(self):
         link, other = self.create(), self.create()
