@@ -7,6 +7,7 @@ import HttpService from 'components/httpService';
 import api from 'components/httpService/api';
 import Http from 'components/httpService/Http';
 import Button from 'components/button';
+import { formValues } from 'utils';
 
 const validationSchema = yup.object({
   TELEGRAM_API_TOKEN: yup.string().nullable(),
@@ -24,6 +25,7 @@ const validationSchema = yup.object({
   TEST_SERVICE_ID: yup.number().nullable()
 });
 
+// Every field of this tab: only these keys are loaded and saved.
 const initialForm = {
   TELEGRAM_API_TOKEN: '',
   TELEGRAM_PAYMENT_API_TOKEN: '',
@@ -41,7 +43,7 @@ const initialForm = {
 };
 
 const TelgramSettings = (props) => {
-  const { initial } = props;
+  const { initial, onSaved } = props;
   const [postDataLoading, setPostDataLoading] = useState(false);
 
   const handleUpdate = (values) => {
@@ -52,6 +54,7 @@ const TelgramSettings = (props) => {
       })
       .then((res) => {
         Http.success(res);
+        onSaved(values);
       })
       .catch((err) => Http.error(err))
       .finally(() => {
@@ -62,7 +65,7 @@ const TelgramSettings = (props) => {
   return (
     <Formik
       enableReinitialize
-      initialValues={initial || initialForm}
+      initialValues={formValues(initialForm, initial)}
       validationSchema={validationSchema}
       onSubmit={(values) => {
         handleUpdate(values);

@@ -7,6 +7,7 @@ import HttpService from 'components/httpService';
 import api from 'components/httpService/api';
 import Http from 'components/httpService/Http';
 import Button from 'components/button';
+import { formValues } from 'utils';
 
 const isValidIP = (value) => {
   // IPv4
@@ -39,13 +40,16 @@ const validationSchema = yup.object({
     .matches(/\/api\/sub$/, 'URL must end with /api/sub')
 });
 
+// Every field of this tab: only these keys are loaded and saved.
 const initialForm = {
   UVICORN_HOST: '0.0.0.0',
-  UVICORN_PORT: 8080
+  UVICORN_PORT: 8080,
+  CUSTOM_BASE_URL: '',
+  SUBSCRIPTION_BASE_URL: ''
 };
 
 const Basic = (props) => {
-  const { initial } = props;
+  const { initial, onSaved } = props;
   const [postDataLoading, setPostDataLoading] = useState(false);
 
   const handleUpdate = (values) => {
@@ -56,6 +60,7 @@ const Basic = (props) => {
       })
       .then((res) => {
         Http.success(res);
+        onSaved(values);
       })
       .catch((err) => Http.error(err))
       .finally(() => {
@@ -66,7 +71,7 @@ const Basic = (props) => {
   return (
     <Formik
       enableReinitialize
-      initialValues={initial || initialForm}
+      initialValues={formValues(initialForm, initial)}
       validationSchema={validationSchema}
       onSubmit={(values) => {
         handleUpdate(values);

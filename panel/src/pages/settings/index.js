@@ -67,6 +67,9 @@ const Settings = () => {
     fetchSettings();
   }, []);
 
+  // Tabs remount on every switch, so keep the loaded settings in step with what was saved.
+  const handleSaved = useCallback((values) => setSettings((prev) => ({ ...prev, ...values })), []);
+
   const RestartButton = () => {
     const [countdown, setCountdown] = useState(0);
     const intervalRef = useRef(null);
@@ -166,7 +169,12 @@ const Settings = () => {
             sx={{ mt: 1, p: 2 }}
           >
             {activeTab === 'telegram' && (
-              <TelgramSettings initial={settings} pageName={pageName} refrence={createRef} />
+              <TelgramSettings
+                initial={settings}
+                onSaved={handleSaved}
+                pageName={pageName}
+                refrence={createRef}
+              />
             )}
             {inviteOpened && (
               <div hidden={activeTab !== 'invite'}>
@@ -174,10 +182,20 @@ const Settings = () => {
               </div>
             )}
             {activeTab === 'ssl' && (
-              <SSL initial={settings} pageName={pageName} refrence={createRef} />
+              <SSL
+                initial={settings}
+                onSaved={handleSaved}
+                pageName={pageName}
+                refrence={createRef}
+              />
             )}
             {activeTab === 'basic' && (
-              <Basic initial={settings} pageName={pageName} refrence={createRef} />
+              <Basic
+                initial={settings}
+                onSaved={handleSaved}
+                pageName={pageName}
+                refrence={createRef}
+              />
             )}
             {activeTab === 'commerce' && (
               <Commerce initial={settings} pageName={pageName} refrence={createRef} />

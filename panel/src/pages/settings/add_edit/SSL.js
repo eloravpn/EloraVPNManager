@@ -7,19 +7,21 @@ import HttpService from 'components/httpService';
 import api from 'components/httpService/api';
 import Http from 'components/httpService/Http';
 import Button from 'components/button';
+import { formValues } from 'utils';
 
 const validationSchema = yup.object({
   UVICORN_SSL_CERTFILE: yup.string().nullable(),
   UVICORN_SSL_KEYFILE: yup.string().nullable()
 });
 
+// Every field of this tab: only these keys are loaded and saved.
 const initialForm = {
   UVICORN_SSL_CERTFILE: '',
   UVICORN_SSL_KEYFILE: ''
 };
 
 const SSL = (props) => {
-  const { initial } = props;
+  const { initial, onSaved } = props;
   const [postDataLoading, setPostDataLoading] = useState(false);
 
   const handleUpdate = (values) => {
@@ -30,6 +32,7 @@ const SSL = (props) => {
       })
       .then((res) => {
         Http.success(res);
+        onSaved(values);
       })
       .catch((err) => Http.error(err))
       .finally(() => {
@@ -40,7 +43,7 @@ const SSL = (props) => {
   return (
     <Formik
       enableReinitialize
-      initialValues={initial || initialForm}
+      initialValues={formValues(initialForm, initial)}
       validationSchema={validationSchema}
       onSubmit={(values) => {
         handleUpdate(values);
