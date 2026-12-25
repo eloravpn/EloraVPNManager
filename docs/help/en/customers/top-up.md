@@ -22,7 +22,7 @@ Add money to your balance in the bot, so you can buy or renew a service. The bot
 
 After the check, the bot sends you a message that starts with «✅» and says how much was added to your balance. If the amount that arrived was different from the amount you entered, the message shows both.
 
-There is no fixed time for the check. After you have sent the receipt, you can see your open request: press «💰 افزایش موجودی» again.
+There is no fixed time for the check. After you have sent the receipt, press «💰 افزایش موجودی» again to see your open request.
 
 If you came from buying a service, the message can have a «🛍 ادامه خرید» (continue the purchase) button. Press it to finish buying.
 
