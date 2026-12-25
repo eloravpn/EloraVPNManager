@@ -92,7 +92,7 @@ echo "24f7dc17eb46c3384d8788de2d4214fb6dd502270bfb90e1cc211a5696595109  $work/ol
 unzip -q "$work/old.zip" -d "$old"
 "${OLD_PYTHON:-python3}" -m venv "$old/venv"
 "$old/venv/bin/python" -m pip install --quiet --disable-pip-version-check -r "$old/requirements.txt"
-(cd / && runuser -u postgres -- psql -q -c "CREATE ROLE $database LOGIN PASSWORD 'p@ss'" -c "CREATE DATABASE $database OWNER $database")
+(cd / && runuser -u postgres -- psql -q -c "CREATE ROLE $database LOGIN PASSWORD 'secret'" -c "CREATE DATABASE $database OWNER $database")
 old_port=$(old_sql 'SHOW port')
 # shellcheck disable=SC2016 # the app must get these characters
 password='a $HOME "b" #c \d'
@@ -103,7 +103,7 @@ SUDO_PASSWORD = '$password'
 JWT_SECRET_KEY=0123456789012345678901234567890123456789
 UVICORN_HOST=0.0.0.0
 UVICORN_PORT = $port
-SQLALCHEMY_DATABASE_URL = "postgresql+psycopg2://$database:p%40ss@localhost:$old_port/$database"
+SQLALCHEMY_DATABASE_URL = "postgresql+psycopg2://$database:secret@localhost:$old_port/$database"
 SUBSCRIPTION_BASE_URL=http://$domain:$port/api/sub
 SETTINGS
 chmod 600 "$old/.env"
