@@ -16,7 +16,7 @@ updates:
         versions: ['>=0.126']
       - dependency-name: starlette
         versions: ['>=0.51']
-      # passlib 1.7.4 does not work with newer versions, and it checks every password.
+      # With passlib 1.7.4, bcrypt 4.1 logs an error and bcrypt 5 breaks every login.
       - dependency-name: bcrypt
         versions: ['>=4.1']
 

@@ -23,6 +23,8 @@ You need Docker Desktop, Python 3.13, Node.js 18 and yarn 1.
    pip install -r requirements.txt
    ```
 
+   Use Python 3.13 for this: `python --version` shows yours. If your `.venv` is from an older Python, delete it and create it again.
+
    On Linux and macOS, `psycopg2` is compiled during the installation. It needs a C compiler and the PostgreSQL client headers (`libpq-dev` on Debian and Ubuntu).
 
 3. Copy `.env.example` to `.env`, then set these lines in it:
