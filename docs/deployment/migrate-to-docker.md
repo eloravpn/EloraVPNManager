@@ -19,7 +19,18 @@ Plan a quiet hour. Elora is offline only during step 5, about as long as the reh
 - Debian 12 or Ubuntu 22.04 or newer, an Intel or AMD processor (`amd64`), and free disk space for three copies of the database and 3 GB.
 - PostgreSQL 17 or older on this server. `check` looks at it.
 - Root access with SSH.
-- For HTTPS: a domain that points to this server, and ports 80 and 443 reachable from the internet.
+- For HTTPS: a domain that points to this server, and ports 80 and 443 reachable from the internet. Not with a CDN in front: see below.
+
+### With a CDN in front, such as ArvanCloud or Cloudflare
+
+When customers' links have no port (`https://sub.example.com/api/sub`), and the old Elora answers over HTTPS on another port, for example 8443, something in front connects the two. `check` recognizes this and says that the port stays. Then:
+
+- Elora in Docker answers on the same port with a copy of the same certificate. **Change nothing in the CDN's panel,** neither the port nor the protocol.
+- This server needs no new certificate, and the domain does not have to point to it.
+- If the certificate has expired or is for another name, the CDN accepts that today. Keep it that way: do not turn on a check of the origin's certificate, such as "Full (strict)" at Cloudflare.
+- Elora does not renew this certificate. Step 7 shows how to replace it.
+
+If the CDN connects over HTTP, or customers' links contain the old port, this does not apply, and Elora needs a certificate of its own. If `prepare-https` then fails, do not switch, and ask for help.
 
 ## 1. Make a backup and copy it to another computer
 
@@ -75,7 +86,7 @@ The old version keeps running on its own port. A problem with the domain or a fi
 
 **If the old version itself uses port 80 or 443, this step refuses.** Then the certificate is requested during the switch, which is a risk: until it arrives, links with `https://` do not open. Before the switch, make sure that the domain points to this server and that your provider's firewall allows ports 80 and 443.
 
-If your links have no domain, there is nothing to prepare.
+If your links have no domain, or a CDN is in front, there is nothing to prepare.
 
 ## 5. Switch
 
@@ -87,7 +98,7 @@ It stops the old version, copies the data once more, compares it, checks the new
 
 | Exit code | Meaning | What to do |
 |---|---|---|
-| 0 | Elora runs in Docker | Go on with step 6 |
+| 0 | Elora runs in Docker | Go on with step 6. If it says that the address does not open from this server, open a customer's link on your phone at once, and go back if that fails too |
 | 10 | Refused. The old version kept running | Read the message, solve it, try again |
 | 20 | Failed. The old version runs again, with the same data | Read `/opt/elora/last-run.log` and report the problem |
 | 30 | You have to decide | Read the message: it has the commands to finish or to go back |
@@ -131,7 +142,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now elora-vpn
 ```
 
-Before you start Docker again, ask for help.
+If you used `--stop`, start those services in the same way, for example `sudo systemctl enable --now nginx`. Before you start Docker again, ask for help.
 
 ## 7. Clean up, after two weeks or more
 
@@ -145,7 +156,7 @@ sudo rm -r /opt/elora-vpn
 sudo rm /opt/elora/migrate.state
 ```
 
-If only Elora used certbot on this server, stop its renewals too. Caddy renews the certificate now.
+If only Elora used certbot on this server, stop its renewals too. Caddy renews the certificate now. **Not with a CDN in front:** there, nothing renews the copy in `/opt/elora/certificate`. If the CDN checks certificates, replace `cert.pem` and `key.pem` in that folder before they expire, and run `sudo docker restart elora-caddy-1`.
 
 ```bash
 sudo systemctl disable --now certbot.timer
