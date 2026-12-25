@@ -93,12 +93,12 @@ customer / admin ── 80, 443, old port ──► caddy ──► elora ──
 
 | File | Read by | Holds |
 |---|---|---|
-| `compose.env` | Docker Compose | Version, domain, old port, database password |
+| `compose.env` | Docker Compose | Version, domain, old port, time zone, database password |
 | `.env` | Elora | Everything it holds today |
 
 `install` creates both files before the first migration, because some migrations copy values from `.env` into the database settings.
 
-They are separate because Compose treats `$` in values as a variable, so an existing password could be changed silently. Elora's `.env` is mounted as a file and read exactly as today. Compose passes only the database address, which wins over the one in `.env`. Both files are readable by the service's administrator only.
+They are separate because Compose treats `$` in values as a variable, so an existing password could be changed silently. Elora's `.env` is mounted as a file and read exactly as today. Compose passes only the database address, which wins over the one in `.env`. `compose.env` is readable by the server's administrator only. `.env` is readable by the container's user (`10001`) only, because Elora reads it itself.
 
 ## 6. From change to production
 

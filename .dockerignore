@@ -16,5 +16,6 @@ panel/node_modules/
 panel/public/help-content/
 **/.env
 **/.env.*
+**/compose.env
 **/__pycache__/
 **/*.sqlite3

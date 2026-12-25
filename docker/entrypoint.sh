@@ -5,7 +5,7 @@ set -e
 case "${1:-serve}" in
   serve)
     python docker/wait_for_db.py
-    # exec: the panel's restart button and `docker stop` signal process 1
+    # exec: `docker stop` must reach Elora, not this shell
     exec python main.py
     ;;
   migrate)

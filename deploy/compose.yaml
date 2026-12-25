@@ -30,6 +30,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # a stop also works while Elora still waits for the database
+    init: true
+    # time for running sync jobs to finish, as much as systemd gave them
+    stop_grace_period: 90s
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment:

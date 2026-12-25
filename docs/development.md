@@ -29,11 +29,12 @@ You need Docker Desktop, Python 3.9, Node.js 18 and yarn 1.
 
    ```
    SUDO_PASSWORD = "choose-one"
+   JWT_SECRET_KEY = "development-only-0123456789-0123456789"
    DEBUG = True
    SQLALCHEMY_DATABASE_URL="postgresql://elora:elora@localhost:5433/elora_dev"
    ```
 
-   An empty password, or `admin`, turns the admin login off.
+   An empty password, or `admin`, turns the admin login off. Without a `JWT_SECRET_KEY`, every reload logs you out.
 
 4. Create the tables.
 
