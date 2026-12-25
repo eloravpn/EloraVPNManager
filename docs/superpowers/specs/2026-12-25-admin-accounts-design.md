@@ -1,8 +1,8 @@
 # Admin accounts, roles and preferences
 
-Status: waiting for approval. Base: `main`.
+Status: approved on 2026-12-25. Base: `main`.
 
-Items marked **[call]** were chosen by the designer, not asked for. They can be changed before approval.
+Items marked **[call]** were chosen by the designer, not asked for. They were approved with the design.
 
 ## Why
 
