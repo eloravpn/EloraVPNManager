@@ -87,7 +87,7 @@ old_runs() { # name: the old version answers, with its data, and Docker's does n
 # --- the old way: the released zip, a virtual environment, PostgreSQL and systemd
 systemctl start postgresql
 curl -fsSL --retry 5 -o "$work/old.zip" \
-  https://github.com/eloravpn/EloraVPNManager/releases/download/v1.27.3/elora-vpn-backend.zip
+  https://github.com/NaderJafari/EloraVPNManager/releases/download/v1.27.3/elora-vpn-backend.zip
 echo "24f7dc17eb46c3384d8788de2d4214fb6dd502270bfb90e1cc211a5696595109  $work/old.zip" | sha256sum --check --quiet
 unzip -q "$work/old.zip" -d "$old"
 "${OLD_PYTHON:-python3}" -m venv "$old/venv"

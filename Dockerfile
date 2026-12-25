@@ -39,7 +39,7 @@ COPY --from=panel /build/panel/build/ static/
 # last, because they change with every release
 ARG VERSION=dev
 ARG BUILD_DATE=Unknown
-LABEL org.opencontainers.image.source="https://github.com/eloravpn/EloraVPNManager" \
+LABEL org.opencontainers.image.source="https://github.com/NaderJafari/EloraVPNManager" \
   org.opencontainers.image.version="$VERSION"
 RUN printf '__version__ = "%s"\n__build_date__ = "%s"\n' "$VERSION" "$BUILD_DATE" > version.py
 

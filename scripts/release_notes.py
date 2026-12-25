@@ -19,7 +19,7 @@ GROUPS = (
     ("📚 Documentation", r"docs?"),
 )
 OTHER = "🔄 Other Changes"
-SCRIPT = "https://raw.githubusercontent.com/eloravpn/EloraVPNManager/main/install.sh"
+SCRIPT = "https://raw.githubusercontent.com/NaderJafari/EloraVPNManager/main/install.sh"
 TRY = """### Try this version
 
 Not for a server with customers. In Docker:
