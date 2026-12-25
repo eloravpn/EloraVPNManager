@@ -352,7 +352,12 @@ def topup_amount(message):
         )
     with GetDB() as db:
         flow.set_step(
-            db, message.chat.id, "customer", "UPLOAD_RECEIPT", {"amount": amount}
+            db,
+            message.chat.id,
+            "customer",
+            "UPLOAD_RECEIPT",
+            # both: another update may have cleared the row since it was read
+            {"account_id": account_id, "amount": amount},
         )
     messenger.send_html(message.chat.id, messages.account_details(account))
     messenger.send_text(

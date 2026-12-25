@@ -208,6 +208,20 @@ class WaitingReceiptTest(Base):
                     (payment.payment_account_id, payment.submitted_amount), (5, 600_000)
                 )
 
+    def test_a_step_cleared_while_the_amount_is_read_still_knows_its_account(self):
+        account = self.account()
+
+        def offered(user_id):  # another update clears the step at this moment
+            flow.clear(self.db, CHAT, "customer")
+            return [account]
+
+        self.start_step("ENTER_AMOUNT", {"account_id": 5})
+        with patch.object(utils, "get_available_payment_accounts", offered):
+            self.send("600000")
+        self.send_photo()
+        (payment,) = self.payments()
+        self.assertEqual(payment.payment_account_id, 5)
+
     def test_cancel_then_the_menu_starts_again(self):
         self.start_step("UPLOAD_RECEIPT")
         self.send(captions.PAYMENT)
