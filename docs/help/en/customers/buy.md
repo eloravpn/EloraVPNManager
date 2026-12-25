@@ -27,16 +27,15 @@ The page then has no confirm button. It shows how much is missing.
 
 ## Check that it worked
 
-The bot first says that your order is registered. When the service is ready, usually in a few moments, a second message brings the subscription link, the end date and a button for the QR code. You also find the service in «💎 سرویس‌های من» (my services).
+The bot first says that your order is registered. When the service is ready, usually in a few moments, another message brings the subscription link, the end date and a button for the QR code. You also find the service in «💎 سرویس‌های من» (my services).
 
 Next: [Connect to the service](connect.md).
 
 ## If something goes wrong
 
 - **The bot says the servers are full.** Your order is paid and waits in a queue. The service is made by itself as soon as there is room. Do not pay again.
-- **The bot says the result of the purchase is not known.** The order may be registered. Look in «💎 سرویس‌های من» and at your balance in «👤 پروفایل من» (my profile) before you try again.
+- **The bot says the result of the purchase is not known.** The order may be registered. Before you try again, press «👤 پروفایل من» (my profile), look at your balance, then press «📜 سوابق حساب» (account history) and «🧾 سفارش‌ها» (orders). If the order is there, do not buy again.
 - **The amount changed.** The price or your discount changed in the meantime. Check the new amount and confirm again.
-- **The bot says you have an open order.** Message support to have the old order closed.
 - **The package is no longer sold.** Start again and choose another one.
 
 ## Related pages

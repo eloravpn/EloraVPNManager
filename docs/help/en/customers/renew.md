@@ -1,6 +1,6 @@
 # Renew or reserve
 
-Buy the next package for a service you already have. The link stays the same, so you change nothing on your devices.
+Buy the next package for a service you already have. The link stays the same, so you do not add it again. If it does not connect after the new package starts, update the subscription in the app.
 
 ## What happens after you buy
 
@@ -17,7 +17,7 @@ An example with invented numbers: you have 5 days left but no data. The reserve 
 
 1. Press «🛍 خرید سرویس» (buy a service), then «🔂 تمدید یا رزرو سرویس‌های فعلی» (renew or reserve current services).
 2. Choose the service, then the package.
-3. Check the page. It must say «🔄 تمدید یا رزرو برای» (renew or reserve for) and the name of your service.
+3. Check the page. It must say «🔄 تمدید یا رزرو برای» (renew or reserve for) and the details of your service.
 4. Press «✅ تأیید خرید» (confirm the purchase). If your balance is too low, top up first, as described in [Buy a service](buy.md).
 
 You can also press «🛍 تمدید یا رزرو بسته» (renew or reserve a package) in the page of the service.
@@ -37,9 +37,9 @@ Open the service in «💎 سرویس‌های من». A reserve is shown next t
 ## If something goes wrong
 
 - **The service is not in the list.** It already has a reserve, or it is a free service. Each service can have one reserve. A free service cannot be renewed.
-- **The time ended, but the reserve has not started.** Wait a few minutes and open the service again. If it is still off, message support.
-- **The reserve cannot be canceled.** It is starting or has already started.
-- **The service is gone from your list.** A service that stays off for a long time can be deleted for good. Buy a new one. Renew in time, even if the bot sent no reminder.
+- **The time ended, but the reserve has not started.** Do not buy again. Wait a few minutes and open the service again. Full servers can delay the start. If it is still off after an hour, message support.
+- **The reserve cannot be canceled.** It is starting or has already started. If the service is still on, wait 2 minutes and try again.
+- **The service is gone from your list.** A service that stays off can be deleted for good, sometimes after only a few days. The bot normally sends a warning first, but not for a free service. Buy a new one. Next time, renew as soon as the service ends, even if you got no message.
 
 ## Related pages
 

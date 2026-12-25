@@ -31,5 +31,5 @@
 - [x] Write the seven new pages in both languages and add them to the manifest.
 - [x] Add related pages to `top-up`, and link the help from `README.md`.
 - [x] Check captions, numbers and headings by script; run `python scripts/check_help.py --base origin/main`.
-- [ ] Fresh reviewer checks every claim against the code; fix what is confirmed.
-- [ ] Help tests, `CI=true yarn build`, then open `/guide` at phone width in both languages.
+- [x] Fresh reviewer checks every claim against the code; fix what is confirmed.
+- [x] Help tests, `CI=true yarn build`, then open `/guide` at phone width in both languages.

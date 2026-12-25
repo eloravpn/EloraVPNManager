@@ -17,7 +17,7 @@ Press «💎 سرویس‌های من» (my services) and choose the service. Th
 | «تعداد دستگاه هم‌زمان» (devices at the same time) | How many devices can be connected together |
 | «🔗 لینک اشتراک» (subscription link) | Tap it to copy it |
 
-The numbers are updated every few minutes. Press «🔄 به‌روزرسانی مصرف» (refresh the usage) to see the newest ones.
+The numbers are updated every few minutes. Press «🔄 به‌روزرسانی مصرف» (refresh the usage) to show the last saved numbers.
 
 ## Give a service a name
 

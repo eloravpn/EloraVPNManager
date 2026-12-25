@@ -20,7 +20,7 @@ Open the bot, try the service if a free test is offered, and learn what each but
 3. After a few minutes, press «💎 سرویس‌های من» (my services) and choose the service.
 4. Follow [Connect to the service](connect.md).
 
-The free service is not always offered. You cannot take it again right away: the bot tells you when you have already had one. It cannot be renewed. To continue, buy a new service.
+The free service is not always offered. You cannot take it again right away: the bot tells you when you have already had one. It cannot be renewed, and it can be deleted without a warning after it ends. To continue, buy a new service.
 
 ## The menu
 
@@ -40,7 +40,7 @@ You pay for services from your balance. All prices are in Toman.
 ## If something goes wrong
 
 - **The menu is not there.** Send `/start` to the bot.
-- **The bot still asks you to join the channel.** Check that you joined with the same Telegram account, then press «✅ عضو شدم» again.
+- **The bot still asks you to join the channel.** Check that you joined with the same Telegram account, then press «✅ عضو شدم» again. If the bot says it cannot check your membership now, wait a little and press it again.
 - **There is no free service now, or it was not made.** Read the bot's message. You can try again later, buy a service or message support.
 
 ## Related pages
