@@ -16,10 +16,19 @@ import { formValues } from 'utils';
 import { types } from '../add_edit/AddEdit';
 
 const PORT = 'Port must be a whole number';
+const text = (label, max) => yup.string().max(max).label(label);
 const choice = (label) => yup.string().nullable().required().label(label);
 
 const validationSchema = yup.object({
-  remark: yup.string().required().label('Name'),
+  remark: text('Name', 128).required(),
+  address: text('Address', 128),
+  host: text('Request Host', 128),
+  sni: text('SNI', 128),
+  domain: text('Search label', 128),
+  path: text('Path', 400),
+  pbk: text('PBK', 400),
+  sid: text('SID', 400),
+  spx: text('SPX', 400),
   inbound_id: yup.number().required(),
   port: yup.number().typeError(PORT).integer(PORT).required('Port is required'),
   security: choice('Security'),
@@ -105,8 +114,11 @@ const AddEdit = ({ initial, inboundId, onCancel, onSaved }) => {
         Http.success(res);
         onSaved(res.data);
       })
-      .catch((err) => Http.error(err))
-      .finally(() => setIsSaving(false));
+      // after a success it stays busy: a click while the dialog closes would save again
+      .catch((err) => {
+        Http.error(err);
+        setIsSaving(false);
+      });
   };
 
   return (
@@ -126,7 +138,7 @@ const AddEdit = ({ initial, inboundId, onCancel, onSaved }) => {
               label="Inbound"
               options={inbounds.map(({ id, remark, host }) => ({
                 id,
-                name: `${host.name}: ${remark}`
+                name: `${host.name}: ${remark || 'No Name'}`
               }))}
               isLoading={isLoading}
             />
@@ -150,7 +162,7 @@ const AddEdit = ({ initial, inboundId, onCancel, onSaved }) => {
             <TextField
               name="domain"
               label="Search label"
-              helperText="Only for finding the link here"
+              helperText="Never in the link itself. The search here and ?q= in subscription addresses use it."
             />
           </Grid>
           <Grid item xs={12} md={4}>

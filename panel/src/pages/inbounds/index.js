@@ -126,7 +126,7 @@ const Inbounds = () => {
         createRow={createRow}
         editRow={editRow}
       />
-      <Links ref={linksRef} onChange={(row) => gridRef.current.editRow(row)} />
+      <Links ref={linksRef} onChange={(row) => gridRef.current?.editRow(row)} />
       <Box>
         <PageHeader title={pageName}>
           <Button

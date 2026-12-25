@@ -14,7 +14,7 @@ import { linkState } from '../state';
 import AddEdit from './AddEdit';
 
 // old rows may hold null
-const nameOf = (link) => link?.remark || 'No Name';
+const nameOf = (row) => row?.remark || 'No Name';
 
 const copyPreview = async ({ preview }) => {
   try {
@@ -52,7 +52,10 @@ const LinkItem = ({ link, inbound, onEdit, onCopy, onDelete }) => {
             {link.preview}
           </Typography>
           <Tooltip title="Copy sample link">
-            <IconButton aria-label="Copy sample link" onClick={() => copyPreview(link)}>
+            <IconButton
+              aria-label={`Copy sample link of ${nameOf(link)}`}
+              onClick={() => copyPreview(link)}
+            >
               <ContentCopy />
             </IconButton>
           </Tooltip>
@@ -63,13 +66,29 @@ const LinkItem = ({ link, inbound, onEdit, onCopy, onDelete }) => {
         </Typography>
       )}
       <Stack direction="row" gap={1}>
-        <Button size="small" variant="text" onClick={() => onEdit(link)}>
+        <Button
+          size="small"
+          variant="text"
+          aria-label={`Edit ${nameOf(link)}`}
+          onClick={() => onEdit(link)}
+        >
           Edit
         </Button>
-        <Button size="small" variant="text" onClick={() => onCopy(link)}>
-          Copy
+        <Button
+          size="small"
+          variant="text"
+          aria-label={`Duplicate ${nameOf(link)}`}
+          onClick={() => onCopy(link)}
+        >
+          Duplicate
         </Button>
-        <Button size="small" variant="text" color="error" onClick={() => onDelete(link)}>
+        <Button
+          size="small"
+          variant="text"
+          color="error"
+          aria-label={`Delete ${nameOf(link)}`}
+          onClick={() => onDelete(link)}
+        >
           Delete
         </Button>
       </Stack>
@@ -85,6 +104,7 @@ const Links = forwardRef(({ onChange }, ref) => {
   const deleteRef = useRef();
   const [inbound, setInbound] = useState(null);
   const [link, setLink] = useState(null);
+  const [opened, setOpened] = useState(0);
   const [isWorking, setIsWorking] = useState(false);
 
   useImperativeHandle(ref, () => ({
@@ -96,25 +116,32 @@ const Links = forwardRef(({ onChange }, ref) => {
 
   const openFor = (dialogRef) => (target) => {
     setLink(target);
+    setOpened((count) => count + 1);
     dialogRef.current.open();
   };
 
-  const reload = (...ids) =>
-    Promise.all([...new Set(ids)].map((id) => HttpService().get(`${api.inbounds}/${id}`)))
-      .then((answers) =>
-        answers.forEach(({ data }) => {
-          onChange(data);
-          // another inbound may be open by now
-          setInbound((prev) => (prev.id === data.id ? data : prev));
-        })
+  const reload = async (...ids) => {
+    const answers = await Promise.allSettled(
+      [...new Set(ids)].map((id) =>
+        HttpService()
+          .get(`${api.inbounds}/${id}`)
+          .then(({ data }) => {
+            onChange(data);
+            // another inbound may be open by now
+            setInbound((prev) => (prev.id === data.id ? data : prev));
+          })
       )
-      .catch((err) => Http.error(err));
+    );
+    if (answers.some(({ status }) => status === 'rejected'))
+      Notification.danger('Saved, but the list could not be refreshed. Refresh the page.');
+  };
 
   const run = (request, dialogRef) => {
     setIsWorking(true);
     request
       .then(() => {
-        dialogRef.current.close();
+        // null when the admin left the page meanwhile
+        dialogRef.current?.close();
         return reload(link.inbound_id);
       })
       .catch((err) => Http.error(err))
@@ -128,7 +155,7 @@ const Links = forwardRef(({ onChange }, ref) => {
         icon="link"
         title={
           <Box component="span" sx={{ overflowWrap: 'anywhere' }}>
-            Links: <bdi>{inbound?.host.name}</bdi> / <bdi>{inbound?.remark}</bdi>
+            Links: <bdi>{inbound?.host.name}</bdi> / <bdi>{nameOf(inbound)}</bdi>
           </Box>
         }
         dialogActions={
@@ -168,11 +195,13 @@ const Links = forwardRef(({ onChange }, ref) => {
         title={`${link ? 'Edit' : 'New'} link`}
       >
         <AddEdit
+          // a new form each time, also while the last one is still closing
+          key={opened}
           initial={link}
           inboundId={inbound?.id}
           onCancel={() => formRef.current.close()}
           onSaved={(saved) => {
-            formRef.current.close();
+            formRef.current?.close();
             reload(inbound.id, saved.inbound_id);
           }}
         />
@@ -181,7 +210,7 @@ const Links = forwardRef(({ onChange }, ref) => {
         refrence={copyRef}
         onSubmit={() => run(HttpService().post(`${api.inboundLinks}/${link.id}/copy`), copyRef)}
         isLoadingSubmit={isWorking}
-        title={`Make a copy of "${nameOf(link)}"?`}
+        title={`Make a duplicate of "${nameOf(link)}"?`}
       />
       <Danger
         refrence={deleteRef}

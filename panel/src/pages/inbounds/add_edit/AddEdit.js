@@ -15,7 +15,7 @@ import { formValues } from 'utils';
 const KEY = 'x-ui id must be a whole number';
 
 const validationSchema = yup.object({
-  remark: yup.string().trim().required().label('Name'),
+  remark: yup.string().trim().max(128).required().label('Name'),
   host_id: yup.number().required().label('Host'),
   key: yup.number().typeError(KEY).integer(KEY).required('x-ui id is required'),
   type: yup.string().required()

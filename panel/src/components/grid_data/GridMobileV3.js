@@ -51,17 +51,19 @@ const GridMobile = forwardRef((props, ref) => {
     mergeFilters(partial) {
       setFilters((prev) => ({ ...(prev || {}), ...partial }));
     },
-    refresh() {
-      if (!pageNum) return refresh();
-      // further down only the last part would be loaded again: start from the top
-      setData([]);
-      setPageNum(0);
-    }
+    refresh: refreshAll
   }));
   const [pageNum, setPageNum] = useState(0);
 
   const { isLoading, failed, data, total, editRow, deleteRow, createRow, refresh, retry, setData } =
     useFetch(url, search, pageNum, paginateServ, name, filters);
+
+  const refreshAll = () => {
+    if (!pageNum) return refresh();
+    // further down only the last part would be loaded again: start from the top
+    setData([]);
+    setPageNum(0);
+  };
 
   // Lets a page react to loaded rows (e.g. auto-refresh while something is sending).
   useEffect(() => {
@@ -168,7 +170,7 @@ const GridMobile = forwardRef((props, ref) => {
           showFilter={showFilter}
           search={search}
           sortItem={sortItem}
-          refresh={refresh}
+          refresh={refreshAll}
           tabsName={tabsName}
           tabs={tabs}
           setFilters={setFilters}

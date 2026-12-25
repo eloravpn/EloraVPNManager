@@ -103,3 +103,35 @@ test('the menu hides what a row cannot do and keeps destructive actions last', (
     'Delete'
   ]);
 });
+
+test('Refresh after scrolling on a phone loads the list from the start', async () => {
+  let seen;
+  window.IntersectionObserver = class {
+    constructor(callback) {
+      seen = () => callback([{ isIntersecting: true }]);
+    }
+    observe() {}
+    disconnect() {}
+  };
+  const all = Array.from({ length: 31 }, (_, i) => ({ id: i + 1, note: `Note ${i + 1}` }));
+  const get = jest.fn(async (url, { params: { offset, limit } }) => ({
+    data: { payments: all.slice(offset, offset + limit), total: all.length }
+  }));
+  HttpService.mockReturnValue({ get });
+  render(
+    <Phone
+      url="payments"
+      name="payments"
+      columns={[{ field: 'note', headerName: 'Note' }]}
+      paginateServ
+      defaultSort={{ value: 'created', ASC: false }}
+    />
+  );
+  await screen.findByText('Note 30');
+  act(() => seen());
+  await screen.findByText('Note 31');
+
+  await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  expect(await screen.findByText('Note 1')).toBeInTheDocument();
+  expect(get.mock.calls.pop()[1].params.offset).toBe(0);
+});

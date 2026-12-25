@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import dayjs from 'dayjs';
 import { MemoryRouter } from 'react-router-dom';
@@ -100,12 +100,15 @@ const serve = (inbounds, hosts = [host]) => {
   const lists = {
     hosts: () => ({ hosts, total: hosts.length }),
     'host-zones': () => ({ host_zones: [], total: 0 }),
-    inbounds: () => ({ inbounds: server.inbounds, total: server.inbounds.length })
+    inbounds: ({ offset = 0, limit } = {}) => ({
+      inbounds: server.inbounds.slice(offset, limit && offset + limit),
+      total: server.inbounds.length
+    })
   };
-  server.get = jest.fn((url) => {
+  server.get = jest.fn((url, { params } = {}) => {
     const one = url.match(/^inbounds\/(\d+)$/);
     return Promise.resolve({
-      data: one ? server.inbounds.find((i) => i.id === +one[1]) : lists[url]()
+      data: one ? server.inbounds.find((i) => i.id === +one[1]) : lists[url](params)
     });
   });
   ['post', 'put', 'delete'].forEach((method) => {
@@ -117,13 +120,13 @@ const serve = (inbounds, hosts = [host]) => {
 
 const openPage = async (inbounds) => {
   const server = serve(inbounds);
-  render(
+  const { unmount } = render(
     <MemoryRouter>
       <Inbounds />
     </MemoryRouter>
   );
   await screen.findByText(inbounds[0].remark);
-  return server;
+  return Object.assign(server, { unmount });
 };
 
 const click = (name, box = screen) => userEvent.click(box.getByRole('button', { name }));
@@ -141,6 +144,9 @@ const choose = async (name, option) => {
   await userEvent.click(field(name).parentElement.querySelector('[role]'));
   await userEvent.click(await screen.findByRole('option', { name: option }));
 };
+// a dialog is hidden from roles until the one above it has closed
+const reachable = (name, dialog) =>
+  within(dialog).findByRole('button', { name }, { timeout: 5000 });
 const openLinks = async (id = 3) => {
   await action(id, 'Links');
   return screen.findByRole('dialog');
@@ -433,7 +439,7 @@ test('a link moves to another inbound with all its fields, and both rows follow'
     return { data: moved };
   });
   const dialog = await openLinks();
-  await click('Edit', within(dialog));
+  await click('Edit Fast', within(dialog));
   await waitFor(() => expect(field('inbound_id')).toHaveValue('3'));
   expect(screen.getByLabelText('Search label')).toHaveValue('label');
   await choose('inbound_id', 'Germany: Second');
@@ -452,7 +458,7 @@ test('an old link with empty values can be saved', async () => {
   ]);
   put.mockResolvedValue({ data: link });
   const dialog = await openLinks();
-  await click('Edit', within(dialog));
+  await click('Edit Fast', within(dialog));
   await waitFor(() => expect(field('inbound_id')).toHaveValue('3'));
   await click('Save');
 
@@ -466,7 +472,7 @@ test('an old link with empty values can be saved', async () => {
   });
 });
 
-test('copying and deleting a link', async () => {
+test('duplicating and deleting a link', async () => {
   const server = await openPage([inbound]);
   const clone = { ...link, id: 12, remark: 'Fast Clone', develop: true };
   server.post.mockImplementation(async () => {
@@ -478,14 +484,14 @@ test('copying and deleting a link', async () => {
     return { data: {} };
   });
   const dialog = await openLinks();
-  await click('Copy', within(dialog));
-  await screen.findByText('Make a copy of "Fast"?');
+  await click('Duplicate Fast', within(dialog));
+  await screen.findByText('Make a duplicate of "Fast"?');
   await click('Confirm');
   expect(await within(dialog).findByText('Fast Clone')).toBeInTheDocument();
   expect(server.post).toHaveBeenCalledWith('inbound-links/11/copy');
   expect(screen.getByText('1 of 2 shown')).toBeInTheDocument();
 
-  await click('Delete', within((await within(dialog).findAllByRole('listitem'))[0]));
+  await userEvent.click(await reachable('Delete Fast', dialog));
   await screen.findByText('Delete "Fast"? This can\'t be undone.');
   await click('Delete', within(screen.getAllByRole('dialog').pop()));
   await waitFor(() => expect(within(dialog).queryByText('Fast')).not.toBeInTheDocument());
@@ -498,7 +504,7 @@ test('a link that could not be deleted stays, with the reason', async () => {
   const error = new Error('down');
   remove.mockRejectedValue(error);
   const dialog = await openLinks();
-  await click('Delete', within(dialog));
+  await click('Delete Fast', within(dialog));
   await screen.findByText('Delete "Fast"? This can\'t be undone.');
   await click('Delete', within(screen.getAllByRole('dialog').pop()));
 
@@ -509,7 +515,7 @@ test('a link that could not be deleted stays, with the reason', async () => {
 test('copying the sample link says whether it worked', async () => {
   await openPage([inbound]);
   const dialog = await openLinks();
-  const copy = () => click('Copy sample link', within(dialog));
+  const copy = () => click('Copy sample link of Fast', within(dialog));
   const setClipboard = (value) =>
     Object.defineProperty(window.navigator, 'clipboard', { value, configurable: true });
 
@@ -594,4 +600,137 @@ test('the old address of the configs opens the one Inbounds page', async () => {
   );
   expect(await screen.findByText('Main')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Inbounds' })).toBeInTheDocument();
+});
+
+test('the next page and the filters are sent to the server', async () => {
+  window.matchMedia = () => ({ matches: true, addListener() {}, removeListener() {} });
+  const many = Array.from({ length: 11 }, (_, i) => ({
+    ...inbound,
+    id: i + 1,
+    remark: `Inbound ${i + 1}`
+  }));
+  const { get } = await openPage(many);
+  const lastParams = () =>
+    get.mock.calls.filter(([url, config]) => url === 'inbounds' && config).pop()[1].params;
+  await waitFor(() => expect(lastParams()).toMatchObject({ offset: 0, limit: 10 }));
+  await screen.findByText('Inbound 10');
+
+  await click('Go to next page');
+  expect(await screen.findByText('Inbound 11')).toBeInTheDocument();
+  expect(screen.queryByText('Inbound 10')).not.toBeInTheDocument();
+  expect(lastParams()).toMatchObject({ offset: 10, limit: 10 });
+
+  await choose('host_id', 'Germany');
+  await waitFor(() => expect(lastParams()).toMatchObject({ offset: 0, host_id: 1 }));
+
+  await click('Filters');
+  await userEvent.click(await screen.findByRole('radio', { name: 'Disable' }));
+  await click('Apply filters');
+  await waitFor(() => expect(lastParams()).toMatchObject({ host_id: 1, enable: 0 }));
+});
+
+test('a refused link stays in the form', async () => {
+  const { put } = await openPage([inbound]);
+  const error = { response: { status: 422 } };
+  put.mockRejectedValue(error);
+  const dialog = await openLinks();
+  await click('Edit Fast', within(dialog));
+  await waitFor(() => expect(field('inbound_id')).toHaveValue('3'));
+  await fill('remark', 'Typed');
+  await click('Save');
+
+  await waitFor(() => expect(Http.error).toHaveBeenCalledWith(error));
+  // a closing form leaves the page only after its transition
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(field('remark')).toHaveValue('Typed');
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+});
+
+test('a saved link cannot be saved again while its form closes', async () => {
+  const { post } = await openPage([inbound]);
+  post.mockResolvedValue({ data: link });
+  const dialog = await openLinks();
+  await click('New link', within(dialog));
+  await waitFor(() => expect(field('inbound_id')).toHaveValue('3'));
+  await fill('remark', 'New');
+  await fill('port', '443');
+  const button = screen.getByRole('button', { name: 'Save' });
+  await userEvent.click(button);
+  await waitFor(() => expect(Http.success).toHaveBeenCalled());
+  expect(button).toBeDisabled();
+
+  // opened again, it is a new form
+  await userEvent.click(await reachable('New link', dialog));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+  expect(field('remark')).toHaveValue('');
+});
+
+test('texts longer than their columns are refused', async () => {
+  const { put } = await openPage([
+    { ...inbound, links: [{ ...link, address: 'a'.repeat(129), path: 'p'.repeat(401) }] }
+  ]);
+  const dialog = await openLinks();
+  await click('Edit Fast', within(dialog));
+  await waitFor(() => expect(field('inbound_id')).toHaveValue('3'));
+  await click('Save');
+
+  expect(await screen.findByText('Address must be at most 128 characters')).toBeInTheDocument();
+  expect(screen.getByText('Path must be at most 400 characters')).toBeInTheDocument();
+  expect(put).not.toHaveBeenCalled();
+});
+
+test('an inbound without a name says so', async () => {
+  await openPage([second, { ...inbound, remark: null }]);
+  const dialog = await openLinks();
+  expect(within(dialog).getByRole('heading', { name: /Links: Germany \/ No Name/ })).toBeVisible();
+  await click('New link', within(dialog));
+  expect(await screen.findByText('Germany: No Name')).toBeInTheDocument();
+});
+
+const UNREAD = 'Saved, but the list could not be refreshed. Refresh the page.';
+
+test('one inbound that cannot be read again does not hold back the other', async () => {
+  const server = await openPage([inbound, second]);
+  server.put.mockResolvedValue({ data: { ...link, inbound_id: 4 } });
+  const dialog = await openLinks();
+  await click('Edit Fast', within(dialog));
+  await waitFor(() => expect(field('inbound_id')).toHaveValue('3'));
+  server.get.mockImplementation((url) =>
+    url === 'inbounds/3'
+      ? Promise.reject(new Error('down'))
+      : Promise.resolve({ data: { ...second, links: [link, { ...link, id: 12, develop: true }] } })
+  );
+  await click('Save');
+
+  expect(await screen.findByText('1 of 2 shown')).toBeInTheDocument();
+  expect(Notification.danger.mock.calls).toEqual([[UNREAD]]);
+  expect(Http.error).not.toHaveBeenCalled();
+});
+
+test('leaving the page before an answer is not an error', async () => {
+  let finish;
+  const wait = () => new Promise((resolve) => (finish = resolve));
+  const { post } = serve([], [host]);
+  const hostsPage = render(<Hosts />);
+  await screen.findByText('Germany');
+  post.mockImplementation(wait);
+  await action(1, 'Refresh');
+  hostsPage.unmount();
+  await act(async () => finish({ data: host }));
+  expect(Notification.success).toHaveBeenCalledWith('Germany was refreshed');
+
+  // while a link is deleted, and while its inbound is read again
+  for (const step of ['delete', 'get']) {
+    const server = await openPage([inbound]);
+    const dialog = await openLinks();
+    await click('Delete Fast', within(dialog));
+    await screen.findByText('Delete "Fast"? This can\'t be undone.');
+    server[step].mockImplementation(wait);
+    await click('Delete', within(screen.getAllByRole('dialog').pop()));
+    await waitFor(() => expect(server[step]).toHaveBeenCalled());
+    server.unmount();
+    await act(async () => finish({ data: inbound }));
+  }
+  expect(Http.error).not.toHaveBeenCalled();
+  expect(Notification.danger).not.toHaveBeenCalled();
 });

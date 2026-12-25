@@ -106,7 +106,8 @@ const Hosts = () => {
       .post(`${api.middleware}/hosts/${row.id}/refresh`)
       .then(({ data }) => {
         // not this page's editRow: that would empty a form opened meanwhile
-        gridRef.current.editRow(data);
+        // no grid any more when the admin left the page meanwhile
+        gridRef.current?.editRow(data);
         if (data.last_error) Notification.danger(data.last_error);
         else Notification.success(`${row.name} was refreshed`);
       })
