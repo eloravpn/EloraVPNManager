@@ -28,3 +28,12 @@ def record(
             ip=ip,
         )
     )
+
+
+def differences(old: dict, new: dict) -> dict:
+    """{name: {"old": ..., "new": ...}} for the values that are not the same."""
+    return {
+        name: {"old": old.get(name), "new": value}
+        for name, value in new.items()
+        if old.get(name) != value
+    }

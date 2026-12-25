@@ -1,13 +1,19 @@
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import Callable, List, Optional, Tuple
 
 from fastapi import HTTPException, status
-from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, aliased
 
 from src.admins import audit
-from src.admins.models import AdminAccount, AdminAuditLog
-from src.admins.passwords import check_password
+from src.admins.models import AdminAccount, AdminAuditLog, AdminLinkCode, AdminRole
+from src.admins.passwords import (
+    check_password,
+    hash_password,
+    password_problem,
+    temporary_password,
+)
 from src.admins.throttle import throttle
 from src.utils.jwt import create_admin_token
 
@@ -104,3 +110,215 @@ def confirm_password(
         )
     throttle.succeed(row.username, address, limit_username=False)
     return row
+
+
+def cancel_codes(db: Session, admin_id: int) -> None:
+    """Without a commit. An unused code must not outlive the login that made it."""
+    db.query(AdminLinkCode).filter(
+        AdminLinkCode.admin_id == admin_id, AdminLinkCode.used_at.is_(None)
+    ).update({"used_at": datetime.utcnow()}, synchronize_session=False)
+
+
+def _end_sessions(row: AdminAccount) -> None:
+    # counted by the database, so that two changes at once both count
+    row.session_version = AdminAccount.session_version + 1
+
+
+def _conflict(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+
+
+def _write(db: Session, write: Callable[[], None]) -> None:
+    """A value another admin already has becomes a 409."""
+    try:
+        write()
+    except IntegrityError as error:
+        db.rollback()
+        text = str(error.orig)
+        for index, what in (
+            ("ux_admin_username_lower", "username"),
+            ("ux_admin_email_lower", "email"),
+            ("ux_admin_telegram_id", "Telegram account"),
+        ):
+            if index in text:
+                raise _conflict(f"Another admin already has this {what}")
+        raise
+
+
+def get_admin(db: Session, admin_id: int) -> AdminAccount:
+    row = db.get(AdminAccount, admin_id)
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Admin not found"
+        )
+    return row
+
+
+def list_admins(db: Session) -> List[AdminAccount]:
+    return db.query(AdminAccount).order_by(AdminAccount.id).all()
+
+
+def _edit(db: Session, row: AdminAccount, fields: dict, actor_id: int, ip: str) -> None:
+    changes = audit.differences({name: getattr(row, name) for name in fields}, fields)
+    if not changes:
+        return
+    for name in changes:
+        setattr(row, name, fields[name])
+    audit.record(
+        db,
+        "admin_edited",
+        actor_id=actor_id,
+        target_id=row.id,
+        details=changes,
+        ip=ip,
+    )
+
+
+def update_profile(
+    db: Session, admin_id: int, fields: dict, *, ip: str
+) -> AdminAccount:
+    row = get_admin(db, admin_id)
+    _edit(db, row, fields, actor_id=admin_id, ip=ip)
+    _write(db, db.commit)
+    return row
+
+
+def change_password(
+    db: Session, admin_id: int, current: str, new: str, *, ip: str
+) -> str:
+    """Ends all sessions and returns the token of a new one."""
+    row = confirm_password(db, admin_id, current, ip)
+    problem = password_problem(new, row.username)
+    if problem is None and new == current:
+        problem = "The new password must differ from the current one"
+    if problem:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=problem)
+    row.hashed_password = hash_password(new)
+    row.must_change_password = False
+    _end_sessions(row)
+    cancel_codes(db, row.id)
+    audit.record(db, "password_changed", actor_id=row.id, target_id=row.id, ip=ip)
+    db.commit()
+    return create_admin_token(row.id, row.session_version)
+
+
+def sign_out_everywhere(db: Session, admin_id: int, *, ip: str) -> None:
+    row = get_admin(db, admin_id)
+    _end_sessions(row)
+    audit.record(db, "signed_out_everywhere", actor_id=row.id, target_id=row.id, ip=ip)
+    db.commit()
+
+
+def create_admin(
+    db: Session, fields: dict, *, actor_id: int, ip: str
+) -> Tuple[AdminAccount, str]:
+    """Returns the admin and the temporary password, which is kept nowhere."""
+    password = temporary_password()
+    row = AdminAccount(
+        **fields, hashed_password=hash_password(password), must_change_password=True
+    )
+    db.add(row)
+    _write(db, db.flush)  # gives the id for the log
+    audit.record(
+        db, "admin_created", actor_id=actor_id, target_id=row.id, details=fields, ip=ip
+    )
+    _write(db, db.commit)
+    return row, password
+
+
+def _keep_an_owner(db: Session, target_id: int) -> None:
+    """Locks the owners: two who demote each other at once must not both succeed."""
+    owners = (
+        db.query(AdminAccount)
+        .filter(
+            AdminAccount.role == AdminRole.owner.value, AdminAccount.enable.is_(True)
+        )
+        .order_by(AdminAccount.id)
+        .with_for_update()
+        .populate_existing()
+        .all()
+    )
+    ids = [owner.id for owner in owners]
+    if target_id in ids and len(ids) == 1:
+        db.rollback()  # releases the lock
+        raise _conflict("At least one enabled owner is needed")
+
+
+def change_admin(
+    db: Session, admin_id: int, fields: dict, *, actor_id: int, ip: str
+) -> AdminAccount:
+    """fields: only what was sent. A changed role must have been confirmed."""
+    fields = dict(fields)
+    get_admin(db, admin_id)
+    if fields.get("role") == AdminRole.admin.value or fields.get("enable") is False:
+        _keep_an_owner(db, admin_id)
+    row = get_admin(db, admin_id)
+    role = fields.pop("role", row.role)
+    enable = fields.pop("enable", row.enable)
+    if admin_id == actor_id and (role, enable) != (row.role, row.enable):
+        db.rollback()
+        raise _conflict("You cannot disable yourself or change your own role")
+
+    log = {"actor_id": actor_id, "target_id": admin_id, "ip": ip}
+    _edit(db, row, fields, actor_id=actor_id, ip=ip)
+    if role != row.role:
+        audit.record(db, "role_changed", details={"old": row.role, "new": role}, **log)
+        row.role = role
+    if enable != row.enable:
+        row.enable = enable
+        audit.record(db, "admin_enabled" if enable else "admin_disabled", **log)
+        if not enable:
+            _end_sessions(row)
+            cancel_codes(db, admin_id)
+    _write(db, db.commit)
+    return row
+
+
+def reset_password(
+    db: Session, admin_id: int, *, actor_id: int, ip: str
+) -> Tuple[AdminAccount, str]:
+    if admin_id == actor_id:
+        raise _conflict("Change your own password in your profile")
+    row = get_admin(db, admin_id)
+    password = temporary_password()
+    row.hashed_password = hash_password(password)
+    row.must_change_password = True
+    _end_sessions(row)
+    cancel_codes(db, admin_id)
+    audit.record(db, "password_reset", actor_id=actor_id, target_id=admin_id, ip=ip)
+    db.commit()
+    return row, password
+
+
+def list_activity(
+    db: Session, *, offset: int, limit: int, admin_id: Optional[int] = None
+) -> Tuple[List[dict], int]:
+    actor, target = aliased(AdminAccount), aliased(AdminAccount)
+    query = db.query(AdminAuditLog)
+    if admin_id is not None:
+        query = query.filter(
+            or_(AdminAuditLog.actor_id == admin_id, AdminAuditLog.target_id == admin_id)
+        )
+    total = query.count()
+    rows = (
+        query.outerjoin(actor, actor.id == AdminAuditLog.actor_id)
+        .outerjoin(target, target.id == AdminAuditLog.target_id)
+        .with_entities(AdminAuditLog, actor.username, target.username)
+        .order_by(AdminAuditLog.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+    activity = [
+        {
+            "id": row.id,
+            "created_at": row.created_at,
+            "actor": actor_name,
+            "target": target_name,
+            "action": row.action,
+            "details": row.details,
+            "ip": row.ip,
+        }
+        for row, actor_name, target_name in rows
+    ]
+    return activity, total
