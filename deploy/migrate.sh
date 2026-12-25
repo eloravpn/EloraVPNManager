@@ -523,6 +523,9 @@ migrate_prepare_https() {
   home="$real_home/https"
   # the domain only: the old version still has its own port
   place_files "$domain" ""
+  # Compose creates the volumes of every service. An empty database volume would look
+  # like an installation, so this file has none.
+  sed -i 's|- postgres_data:/|- /|; /^  postgres_data:$/d' "$home/compose.yaml"
   compose up -d --no-deps caddy >&2
   wait_for 180 has_certificate || die "There is no valid certificate for $domain after three minutes."
   home=$real_home

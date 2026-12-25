@@ -203,6 +203,7 @@ kill "$server"
 wait "$server" 2>/dev/null || true
 migrate "prepare HTTPS" 0 prepare-https
 same "Caddy answers with a certificate" "$(http "https://$domain/" --retry 0)" 502
+same "no database volume yet" "$(in_project volume | grep -c postgres || true)" 0
 old_runs "HTTPS prepared"
 code=0
 "$elora" update >"$work/output" 2>&1 || code=$?
