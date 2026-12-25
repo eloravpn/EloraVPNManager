@@ -22,7 +22,7 @@ from src.commerce.router import (
     transaction_router,
     payment_account_router,
 )
-from src.config import DOCS, DEBUG, UVICORN_HOST, UVICORN_PORT
+from src.config import CHECK_MODE, DOCS, DEBUG, UVICORN_HOST, UVICORN_PORT
 from src.logger import logger
 from src.database import Base, engine
 from src.hosts.router import host_router as host_router
@@ -187,13 +187,17 @@ async def restart_server(admin: Admin = Depends(Admin.get_current)):
 
 @app.on_event("startup")
 def on_startup():
+    if CHECK_MODE:
+        logger.warning("Check mode: scheduled jobs and bots are off")
+        return
     scheduler.start()
     logger.info("Application started successfully!")
 
 
 @app.on_event("shutdown")
 def on_shutdown():
-    scheduler.shutdown()
+    if scheduler.running:
+        scheduler.shutdown()
 
 
 # Root path handler

@@ -1,0 +1,76 @@
+# Elora on one server. Only Caddy publishes ports, in compose.https.yaml or
+# compose.port.yaml. Values come from compose.env, never from Elora's own .env:
+#   docker compose --env-file compose.env -f compose.yaml -f compose.https.yaml up -d
+name: elora
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+services:
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      - elora
+    environment:
+      ELORA_SITES: ${ELORA_SITES:?set it in compose.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  elora:
+    image: ${ELORA_IMAGE:?set it in compose.env}
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # a stop also works while Elora still waits for the database
+    init: true
+    # time for running sync jobs to finish, as much as systemd gave them
+    stop_grace_period: 90s
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      # these win over the same names in .env
+      SQLALCHEMY_DATABASE_URL: postgresql://elora:${POSTGRES_PASSWORD:?set it in compose.env}@postgres:5432/elora_db
+      # expiry dates are stored in local time
+      TZ: ${ELORA_TZ:-UTC}
+    volumes:
+      # mounted, not passed as variables: Compose would change `$` in passwords
+      - type: bind
+        source: ./.env
+        target: /app/.env
+        read_only: true
+        bind:
+          create_host_path: false
+
+  postgres:
+    # Debian stays fixed: another release sorts text differently and breaks indexes
+    image: postgres:17-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    restart: unless-stopped
+    logging: *logging
+    shm_size: 128mb
+    environment:
+      POSTGRES_USER: elora
+      POSTGRES_DB: elora_db
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in compose.env}
+      TZ: ${ELORA_TZ:-UTC}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # over TCP: the first start also runs a temporary server on the socket only
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, elora, -d, elora_db]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

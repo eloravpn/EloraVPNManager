@@ -114,6 +114,52 @@ jobs:
         env:
           CI: true
 
+  image:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: elora:ci
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Check scripts
+        run: shellcheck docker/*.sh deploy/tests/*.sh
+
+      - name: Build
+        run: |
+          # smoke.sh checks that a server's private settings stay out of the image
+          touch deploy/.env deploy/compose.env
+          docker build --tag "$IMAGE" \
+            --build-arg VERSION="ci-$GITHUB_RUN_NUMBER" \
+            --build-arg BUILD_DATE="$(date -u '+%Y-%m-%d %H:%M:%S UTC')" .
+
+      - name: Start the whole stack and check it
+        run: deploy/tests/smoke.sh "$IMAGE"
+
+      - name: Start the development database
+        run: |
+          docker compose -f deploy/compose.dev.yaml up -d --wait --wait-timeout 60
+          psql postgresql://elora:elora@localhost:5433/elora_dev -c 'SELECT 1'
+          docker compose -f deploy/compose.dev.yaml down --volumes
+
+      # A report, not a gate, like the audit job. The scanner gets a file, not Docker.
+      - name: Report known vulnerabilities
+        run: |
+          docker save "$IMAGE" --output "$RUNNER_TEMP/image.tar"
+          report=$(docker run --rm --volume "$RUNNER_TEMP/image.tar:/image.tar:ro" \
+            anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77 \
+            docker-archive:/image.tar --only-fixed --output table) || true
+          echo "$report"
+          {
+            echo '## Image: serious vulnerabilities that have a fix'
+            echo '```'
+            if [ -n "$report" ]; then
+              grep -E '^NAME|High|Critical' <<<"$report" || echo 'None.'
+            else
+              echo 'The tool failed: see the log of this step.'
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # A report, not a gate: many known advisories need Python 3.10+ or have no fix.
   audit:
     runs-on: ubuntu-22.04
