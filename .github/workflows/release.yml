@@ -1,129 +1,128 @@
-name: Release Python Backend
+# A tag vX.Y.Z on main becomes a release, after the owner approves it.
+# How to use it: docs/development.md. The steps: scripts/release.sh
+name: Release
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ['v*.*.*']
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash # with pipefail, unlike the default
+
+env:
+  # Never write these into a command with ${{ }}: a tag can contain shell code.
+  TAG: ${{ github.ref_name }}
 
 jobs:
-  build-and-release:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # the reviewers of the environment
+    outputs:
+      previous: ${{ steps.verify.outputs.previous }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - id: verify
+        run: scripts/release.sh verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  checks:
+    needs: verify
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  image:
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - &login
+        name: Log in to the registry
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - id: push
+        run: scripts/release.sh push-image
+
+  test-image:
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    env:
+      DIGEST: ${{ needs.image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - *login
+      - run: scripts/release.sh test-image
+
+  draft:
+    needs: [verify, image, test-image]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    
+      packages: read
+    env:
+      DIGEST: ${{ needs.image.outputs.digest }}
+      PREVIOUS: ${{ needs.verify.outputs.previous }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # Full history and tags, so the changelog can find the previous tag.
-          fetch-depth: 0
-
-      - name: Generate changelog
-        id: changelog
-        run: |
-          PREVIOUS_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
-          echo "Previous tag: $PREVIOUS_TAG"
-          
-          if [ -z "$PREVIOUS_TAG" ]; then
-            CHANGELOG=$(git log --pretty=format:"* %s (%h)" --no-merges)
-          else
-            CHANGELOG=$(git log --pretty=format:"* %s (%h)" ${PREVIOUS_TAG}..HEAD --no-merges)
-          fi
-          
-          # Save changelog to file
-          echo "### What's Changed" > changelog.md
-          echo "" >> changelog.md
-          
-          # Features
-          echo "#### ✨ Features" >> changelog.md
-          echo "$CHANGELOG" | grep -i "^* \(feat\|add\|new\)" >> changelog.md || true
-          echo "" >> changelog.md
-          
-          # Bug Fixes
-          echo "#### 🐛 Bug Fixes" >> changelog.md
-          echo "$CHANGELOG" | grep -i "^* \(fix\|bug\|patch\)" >> changelog.md || true
-          echo "" >> changelog.md
-          
-          # Improvements
-          echo "#### 📈 Improvements" >> changelog.md
-          echo "$CHANGELOG" | grep -i "^* \(improve\|update\|enhance\|refactor\)" >> changelog.md || true
-          echo "" >> changelog.md
-          
-          # Documentation
-          echo "#### 📚 Documentation" >> changelog.md
-          echo "$CHANGELOG" | grep -i "^* \(doc\|docs\)" >> changelog.md || true
-          echo "" >> changelog.md
-          
-          # Other Changes
-          echo "#### 🔄 Other Changes" >> changelog.md
-          echo "$CHANGELOG" | grep -v -i "^* \(feat\|add\|new\|fix\|bug\|patch\|improve\|update\|enhance\|refactor\|doc\|docs\)" >> changelog.md || true
-          
-          # Escape special characters for GitHub Actions
-          CHANGELOG_CONTENT=$(cat changelog.md)
-          echo "changelog<<EOF" >> $GITHUB_ENV
-          echo "$CHANGELOG_CONTENT" >> $GITHUB_ENV
-          echo "EOF" >> $GITHUB_ENV
-      # Build the panel from this same commit, so every release ships a matching UI.
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: '18'
-          cache: 'yarn'
-          cache-dependency-path: panel/yarn.lock
-
-      - name: Build panel
-        working-directory: panel
-        run: |
-          yarn install --frozen-lockfile
-          yarn build
+          fetch-depth: 0 # the notes list the commits since the last release
+      - *login
+      - run: scripts/release.sh zip
+      - run: scripts/release.sh draft
         env:
-          CI: true
+          GH_TOKEN: ${{ github.token }}
 
-      - name: Copy panel build to static/
-        run: |
-          mkdir -p static
-          cp -r panel/build/. static/
-
-      # Create archive
-      - name: Create archive
-        run: |
-          zip -r elora-vpn-backend.zip \
-            static/ \
-            pyqrcode/ \
-            main.py \
-            .env.example \
-            alembic.ini \
-            requirements.txt \
-            src/
-
-      - name: Attach build to release
-        run: |
-          gh release upload ${{ github.event.release.tag_name }} elora-vpn-backend.zip --clobber
+  # Waits for the owner. Conditions belong in the step: a skipped job needs no approval.
+  production:
+    needs: [image, draft]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: production
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    env:
+      DIGEST: ${{ needs.image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: scripts/release.sh deploy
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOY_ENABLED: ${{ vars.DEPLOY_ENABLED }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
 
-      - name: Update release notes
-        run: |
-          gh release edit ${{ github.event.release.tag_name }} --notes "$(cat << 'EOT'
-          Release ${{ github.event.release.tag_name }} of Elora VPN Manager Backend
-          
-          ${{ env.changelog }}
-
-          ### Quick Installation
-          
-          ```bash
-          curl -fsSL https://raw.githubusercontent.com/eloravpn/EloraVPNManager/main/install.sh | sudo bash
-          ```
-
-          ### Custom Installation
-          ```bash
-          # With specific domain and port
-          curl -fsSL https://raw.githubusercontent.com/eloravpn/EloraVPNManager/main/install.sh | sudo bash -s -- \
-            --domain your-domain.com \
-            --port 8080
-          ```
-
-          For more installation options and documentation, please visit our GitHub repository.
-          EOT
-          )"
+  publish:
+    needs: [image, production]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      DIGEST: ${{ needs.image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - *login
+      - run: scripts/release.sh publish
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}

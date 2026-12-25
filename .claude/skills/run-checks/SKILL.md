@@ -21,7 +21,11 @@ Migrations (only on a throwaway PostgreSQL server that you started for this; if 
 Image (Linux, macOS or WSL, with Docker running; otherwise report it as not run):
 - `docker build -t elora:check .`, then `deploy/tests/smoke.sh elora:check`
 - After a change to `deploy/`: `sudo deploy/tests/server_test.sh elora:check`, `sudo deploy/tests/update_test.sh elora:check` and `sudo deploy/tests/deploy_key_test.sh`, on a throwaway Linux machine with systemd. The first uses ports 80 and 443. The last creates a user.
-- `shellcheck docker/*.sh deploy/elora deploy/elora-deploy deploy/tests/*.sh`
+- After a change to the installation guide: `deploy/tests/install_guide_test.sh elora:check`
+- `scripts/tests/release_image_test.sh`
+- `shellcheck docker/*.sh deploy/elora deploy/elora-deploy deploy/tests/*.sh scripts/*.sh scripts/tests/*.sh`
+
+Release steps (Bash; needs no Docker): `scripts/tests/release_test.sh`. After a change to `.github/workflows`: `actionlint`.
 
 Panel (inside `panel/`; run `yarn install --frozen-lockfile` first if `node_modules` is missing):
 - `yarn test --watchAll=false` with `CI=true`

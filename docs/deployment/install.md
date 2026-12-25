@@ -1,0 +1,77 @@
+# Install Elora on a new server
+
+Elora, its database and the web server run in Docker. This works from version 1.28.0. A server that was installed with `install.sh` keeps using `install.sh` for now: do not follow this guide on it.
+
+## You need
+
+- A server with Debian 12 or Ubuntu 22.04 or newer, an Intel or AMD processor (`amd64`), 2 GB of memory and 10 GB of free disk space.
+- A domain whose address (its DNS A record) is this server.
+- Ports 80 and 443 free and reachable from the internet. HTTPS certificates are requested through them and renew by themselves.
+
+## 1. Install Docker
+
+If `docker compose version` prints a version, skip this step. Otherwise use [Docker's own instructions](https://docs.docker.com/engine/install/), or their script:
+
+```bash
+curl -fsSL https://get.docker.com | sudo sh
+```
+
+## 2. Install Elora
+
+Get the server files. They come out of the Elora image.
+
+```bash
+sudo docker run --rm --user 0 -v /opt/elora:/out ghcr.io/eloravpn/eloravpnmanager:latest server-files
+```
+
+Install, with your own domain:
+
+```bash
+sudo /opt/elora/elora install --domain panel.example.com
+```
+
+At the end it prints the panel's address, the user `admin` and a password. **The password is shown only once.** It is also in `/opt/elora/.env`.
+
+The first certificate can take a minute. If the panel does not open:
+
+```bash
+sudo elora logs caddy
+```
+
+<!-- deploy/tests/install_guide_test.sh runs the commands above on a clean Debian -->
+
+### Other ways to install
+
+| You want | Add to `elora install` |
+|---|---|
+| Another port besides 443, also used in subscription links | `--port 8080` |
+| No domain and no HTTPS. Passwords then travel unprotected: only for a test | `--http --port 8080`, with the server's IP address as `--domain` |
+
+## 3. Protect the server
+
+- **Never publish Elora's own port, 8000.** Only the web server (Caddy) may reach it. Do not add `ports:` to `elora` or `postgres` in the Compose files.
+- Docker opens its published ports by itself, past the rules of `ufw`. Use your provider's firewall to limit access.
+- Copy backups to another computer: see [Backups](backups.md).
+
+## The server's files
+
+Everything is in `/opt/elora`.
+
+| File | What it is |
+|---|---|
+| `.env` | Elora's settings. Settings saved in the panel win over these. After a change: `sudo docker restart elora-elora-1` |
+| `compose.env` | Version, domain, port, time zone and database password. `compose.env.example` explains each line. Do not change the time zone later: expiry dates are stored in local time |
+| `backups/` | See [Backups](backups.md) |
+| `last-run.log` | Details of the last updates and restores |
+| the rest | Belongs to Elora. Every update replaces it |
+
+## Useful commands
+
+| To | Run |
+|---|---|
+| See version and health | `sudo elora status` |
+| Read the last messages | `sudo elora logs` |
+| Follow Elora's messages | `sudo elora logs --follow elora` |
+| See all commands | `elora help` |
+
+Next: [Update and roll back](update-and-roll-back.md).
