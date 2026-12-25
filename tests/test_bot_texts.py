@@ -154,6 +154,7 @@ class NoticeTitleTest(unittest.TestCase):
             used_traffic_percent=85,
             expired_at=datetime(2020, 1, 1),
             disabled_by_ban=False,
+            user_id=1,
             user=SimpleNamespace(id=1, full_name="x", banned=False),
         )
 
@@ -192,6 +193,7 @@ class NoticeTitleTest(unittest.TestCase):
             )
         with patch.multiple(
             account_jobs,
+            record=MagicMock(),
             GetDB=self.db_returning(account),
             update_account_status=MagicMock(),
             get_reserved_order=MagicMock(return_value=None),
