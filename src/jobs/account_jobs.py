@@ -94,9 +94,7 @@ def delete_client_in_all_inbounds(db, db_account: Account) -> None:
                 inbound.key, db_account.email
             )
 
-            logger.info(
-                f"Account unique Email for this inbound is {account_unique_email} and uuid is {db_account.uuid}"
-            )
+            logger.info(f"Account id {db_account.id}, inbound key {inbound.key}")
 
             client_stat = xui.api.get_client_stat(email=account_unique_email)
 

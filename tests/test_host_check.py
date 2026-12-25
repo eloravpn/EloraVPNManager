@@ -753,7 +753,12 @@ class RealClientTest(CheckCase):
     def test_a_status_answer_that_redirects_is_reported(self):
         # the login itself is answered directly
         status_path = "/p/panel/api/server/status"
-        for code, expected in ((302, "fail"), (307, "warn")):
+        for code, moved_to, expected in (
+            (302, status_path, "fail"),
+            (307, status_path, "warn"),
+            (302, "/nothing-here", "fail"),
+            (307, "/nothing-here", "fail"),
+        ):
 
             def do_GET(panel):
                 if panel.path == status_path:
@@ -763,10 +768,10 @@ class RealClientTest(CheckCase):
                     panel.end_headers()
                     return
                 if panel.path == "/moved":
-                    panel.path = status_path
+                    panel.path = moved_to
                 FakePanel.do_GET(panel)
 
-            with self.subTest(code):
+            with self.subTest(code=code, moved_to=moved_to):
                 port = self.panel(do_GET=do_GET)
                 self.assert_sign_in(check_host(self.conn(port=port)), expected)
 
