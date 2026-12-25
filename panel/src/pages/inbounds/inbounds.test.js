@@ -162,12 +162,14 @@ test('the next page and the filters are sent to the server', async () => {
     remark: `Inbound ${i + 1}`
   }));
   const { get } = await openPage(many);
+  // only this part of the page: searches by role are slow in a full list
+  const part = (selector) => within(document.querySelector(selector));
   const lastParams = () =>
     get.mock.calls.filter(([url, config]) => url === 'inbounds' && config).pop()[1].params;
   await waitFor(() => expect(lastParams()).toMatchObject({ offset: 0, limit: 10 }));
   await screen.findByText('Inbound 10');
 
-  await click('Go to next page');
+  await click('Go to next page', part('.MuiTablePagination-root'));
   expect(await screen.findByText('Inbound 11')).toBeInTheDocument();
   expect(screen.queryByText('Inbound 10')).not.toBeInTheDocument();
   expect(lastParams()).toMatchObject({ offset: 10, limit: 10 });
@@ -176,7 +178,9 @@ test('the next page and the filters are sent to the server', async () => {
   await waitFor(() => expect(lastParams()).toMatchObject({ offset: 0, host_id: 1 }));
 
   await click('Filters');
-  await userEvent.click(await screen.findByRole('radio', { name: 'Disable' }));
-  await click('Apply filters');
+  await screen.findByText('Apply filters');
+  const drawer = part('.MuiDrawer-paper');
+  await userEvent.click(drawer.getByRole('radio', { name: 'Disable' }));
+  await click('Apply filters', drawer);
   await waitFor(() => expect(lastParams()).toMatchObject({ host_id: 1, enable: 0 }));
 });
