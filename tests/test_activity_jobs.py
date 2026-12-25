@@ -1,7 +1,9 @@
+import unittest
 from datetime import datetime, timedelta
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from sqlalchemy import text, update
+from telebot.apihelper import ApiTelegramException
 
 import tests.topup_db  # noqa: F401  the log stays away from the .env database
 import src.activity.service as activity
@@ -11,6 +13,7 @@ from src.commerce.models import Order
 from src.commerce.schemas import OrderStatus
 from src.hosts.models import HostZone
 from src.jobs import account_jobs, ledger_jobs, order_jobs
+from src.telegram import utils
 from src.users.models import User
 from tests.test_phase1_jobs_capacity import _Db
 from tests.test_phase3_jobs import _Case
@@ -48,6 +51,21 @@ class JobsCase(_Case):
         self.db.commit()
 
 
+class AlertTest(unittest.TestCase):
+    def test_says_whether_it_was_sent(self):
+        refused = ApiTelegramException(
+            "sendMessage", None, {"error_code": 429, "description": "Too Many"}
+        )
+        with patch.object(utils, "TELEGRAM_ADMIN_ID", 1):
+            for bot, sent in (
+                (MagicMock(), True),
+                (MagicMock(**{"send_message.side_effect": refused}), False),
+                (None, False),
+            ):
+                with patch.object(utils, "bot", bot):
+                    self.assertIs(utils.send_message_to_admin("x"), sent)
+
+
 class OrdersTest(JobsCase):
     def test_a_new_purchase(self):
         order = self.paid_order()
@@ -82,6 +100,7 @@ class OrdersTest(JobsCase):
         self.run_failing(runs=5)
         (row,) = self.rows("orders", "order.failed")
         self.assertEqual(self.alert.call_count, 1)
+        self.assertEqual(row.details.pop("alerted"), True)
         self.assertIn(str(order.id), str(self.alert.call_args))
         self.assertEqual(
             (row.order_id, row.user_id, row.result, row.details),
@@ -108,6 +127,17 @@ class OrdersTest(JobsCase):
         self.alert.side_effect = None
         self.run_failing()
         self.rows("orders", "order.failed")
+
+    def test_an_alert_that_telegram_refused_is_logged_once_and_tried_again(self):
+        self.paid_order()
+        self.alert.return_value = False
+        self.run_failing(runs=3)
+        self.rows("orders", "order.failed")
+        self.assertEqual(self.alert.call_count, 3)
+        self.alert.return_value = True
+        self.run_failing(runs=3)
+        self.rows("orders", "order.failed", "order.failed")
+        self.assertEqual(self.alert.call_count, 4)
 
     def test_the_alert_is_sent_without_a_working_log(self):
         order = self.paid_order()

@@ -115,22 +115,24 @@ def _report_failed_order(db: Session, order_id: int, user_id: int, error: Except
     alert may come twice, but is never lost."""
     try:
         reported = (
-            db.query(ActivityLog.id)
+            db.query(ActivityLog.details)
             .filter(
                 ActivityLog.action == "order.failed",
                 ActivityLog.order_id == order_id,
                 ActivityLog.created_at > datetime.utcnow() - timedelta(days=1),
             )
-            .first()
+            .all()
         )
     except Exception as log_error:
         db.rollback()
         logger.error(f"activity log not read: {type(log_error).__name__}")
-        reported = None
-    if reported:
+        reported = []
+    if any((details or {}).get("alerted") for (details,) in reported):
         return
 
-    utils.send_message_to_admin(message=f"Error in process order {order_id}")
+    alerted = utils.send_message_to_admin(message=f"Error in process order {order_id}")
+    if reported and not alerted:
+        return  # already in the log; the alert is tried again on the next run
     record_now(
         "order.failed",
         db=db,
@@ -138,7 +140,7 @@ def _report_failed_order(db: Session, order_id: int, user_id: int, error: Except
         order_id=order_id,
         result="failed",
         summary=f"Order {order_id} not delivered",
-        details={"error": type(error).__name__},
+        details={"error": type(error).__name__, "alerted": bool(alerted)},
     )
 
 

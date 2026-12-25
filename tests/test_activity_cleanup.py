@@ -62,6 +62,12 @@ class RetentionSettingsTest(SettingsCase):
     def test_defaults(self):
         self.assertEqual(self.get(), {"bot_days": 90, "event_days": 730})
 
+    def test_a_period_that_is_not_sent_stays(self):
+        self.put(0, 0)
+        url = "/api/activity/settings"
+        self.assertEqual(request(self.app, "PUT", url, body={"bot_days": 30})[0], 200)
+        self.assertEqual(self.get(), {"bot_days": 30, "event_days": 0})
+
     def test_allowed_and_refused_values(self):
         for value in (0, 7, 3650):
             self.assertEqual(self.put(value), 200)

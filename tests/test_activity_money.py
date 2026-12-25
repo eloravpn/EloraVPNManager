@@ -389,6 +389,16 @@ class ShopEntriesTest(MoneyCase):
         self.assertEqual(rows[0].details, {"service_id": service.id})
         self.assertEqual(rows[1].details["changed"], {"price": [5, 6]})
 
+    def test_a_new_owner_of_a_payment_account(self):
+        account = commerce.create_payment_account(
+            self.db, PaymentAccountCreate(user_id=1, **CARD), self.user
+        )
+        commerce.update_payment_account(
+            self.db, account, PaymentAccountModify(**CARD, user_id=2)
+        )
+        row = self.entries()[-1]
+        self.assertEqual(row.details["changed"], {"user_id": [1, 2]})
+
     def test_no_card_number_in_any_row(self):
         account = commerce.create_payment_account(
             self.db, PaymentAccountCreate(user_id=1, **CARD), self.user

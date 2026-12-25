@@ -395,7 +395,7 @@ class NotificationsTest(PanelCase):
         self.assertIsNone(row.user_id)
         self.assertEqual(row.details, {"count": 2})
 
-    def press(self, name, send=None):
+    def press(self, name, send=None, edit=None):
         """The admin's button under a message that waits for approval."""
         # its decorators need a bot
         bot = MagicMock()
@@ -408,6 +408,7 @@ class NotificationsTest(PanelCase):
             handlers = importlib.import_module("src.telegram.admin.admin_handlers")
         self.addCleanup(sys.modules.pop, handlers.__name__, None)
         bot.send_message.side_effect = send
+        bot.edit_message_text.side_effect = edit
         row = Notification(
             user_id=self.user().id,
             level=0,
@@ -444,6 +445,12 @@ class NotificationsTest(PanelCase):
         self.assertEqual(row.result, "failed")
         self.assertEqual(row.details["error"], "RuntimeError")
         self.assertNotIn("private", self.text())
+
+    def test_approve_when_only_the_admin_s_own_message_fails(self):
+        notification = self.press("approve_notification", edit=RuntimeError("x"))
+        (row,) = self.rows("notification.approved")
+        self.assertEqual(row.result, "ok")
+        self.assertEqual(notification.status, NotificationStatus.sent)
 
     def test_decline(self):
         notification = self.press("decline_notification")

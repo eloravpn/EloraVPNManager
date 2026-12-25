@@ -61,7 +61,8 @@ def safe_error_text(error: Exception) -> str:
 
 def send_message_to_admin(
     message: str, parse_mode="html", keyboard=None, disable_notification: bot = False
-):
+) -> bool:
+    """True when Telegram took the message."""
     if bot and TELEGRAM_ADMIN_ID:
         try:
             bot.send_message(
@@ -71,8 +72,10 @@ def send_message_to_admin(
                 reply_markup=keyboard,
                 disable_notification=disable_notification,
             )
+            return True
         except ApiTelegramException as e:
             logger.error(e)
+    return False
 
 
 def service_detail(account):

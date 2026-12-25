@@ -93,13 +93,6 @@ def approve_notification(call: types.CallbackQuery):
                 status=NotificationStatus.sent,
                 approve=True,
             )
-
-            bot.edit_message_text(
-                text=f"Notification with id <code>{db_notification.id}</code> Approved and Sent to {utils._html_name(db_user)}!",
-                chat_id=call.message.chat.id,
-                message_id=call.message.message_id,
-                parse_mode="html",
-            )
         except Exception as error:
             logging.error(error)
             record(
@@ -119,6 +112,18 @@ def approve_notification(call: types.CallbackQuery):
                 status=NotificationStatus.failed,
                 approve=True,
             )
+            return
+
+        # apart: the customer has the message, whatever happens to this one
+        try:
+            bot.edit_message_text(
+                text=f"Notification with id <code>{db_notification.id}</code> Approved and Sent to {utils._html_name(db_user)}!",
+                chat_id=call.message.chat.id,
+                message_id=call.message.message_id,
+                parse_mode="html",
+            )
+        except Exception as error:
+            logging.error(type(error).__name__)
 
 
 @bot.callback_query_handler(

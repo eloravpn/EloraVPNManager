@@ -25,7 +25,7 @@ FIELDS: Dict[str, Tuple[str, str]] = {  # subject: (shown, named only)
         "",
     ),
     "payment_account": (
-        "bank_name enable min_payment_for_bot max_daily_transactions "
+        "user_id bank_name enable min_payment_for_bot max_daily_transactions "
         "min_payment_amount max_daily_amount bonus_threshold bonus_percent",
         "card_number account_number shaba owner_name owner_family payment_notice",
     ),

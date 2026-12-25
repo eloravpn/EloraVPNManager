@@ -40,5 +40,6 @@ def load_settings(db: Session) -> ActivitySettings:
 
 
 def save_settings(db: Session, settings: ActivitySettings) -> None:
-    for field, key in SETTING_KEYS.items():
+    for field in settings.__fields_set__:  # a period that was not sent stays
+        key = SETTING_KEYS[field]
         config_setting_service.set_setting(db, key, getattr(settings, field))
