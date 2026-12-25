@@ -20,6 +20,17 @@ NO_ANSWER = "x-ui did not answer."
 
 def apply_reply(db: Session, db_inbound: Inbound, obj: Dict[str, Any]) -> bool:
     """True when the jobs may change accounts on this inbound."""
+    # not `protocol`: before the first read that is the type typed by hand
+    saved, protocol = db_inbound.settings, obj.get("protocol")
+    if (
+        saved
+        and isinstance(protocol, str)
+        and protocol
+        and protocol != saved["protocol"]
+    ):
+        _save(db, db_inbound, other_protocol=protocol, missing_since=None)
+        return False
+
     try:
         params = read_inbound(obj).params
     except Exception as error:
@@ -28,11 +39,6 @@ def apply_reply(db: Session, db_inbound: Inbound, obj: Dict[str, Any]) -> bool:
         )
         return not db_inbound.paused
 
-    # not `protocol`: before the first read that is the type typed by hand
-    saved = db_inbound.settings
-    if saved and saved["protocol"] != params["protocol"]:
-        _save(db, db_inbound, other_protocol=params["protocol"])
-        return False
     return _save(
         db, db_inbound, settings=params, missing_since=None, other_protocol=None
     )

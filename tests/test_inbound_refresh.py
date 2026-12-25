@@ -260,15 +260,35 @@ class ApplyReplyTest(RefreshCase):
         self.assertEqual((self.saved().paused, self.saved().x_ui_state), (False, "off"))
 
     def test_an_unreadable_reply_changes_nothing(self):
-        for key, missing in ((1, None), (2, OLD)):
+        for key, missing, changes in (
+            (1, None, {"settings": "{pl4nted"}),
+            (2, OLD, {"settings": "{pl4nted"}),
+            (3, None, {"protocol": ""}),
+            (4, OLD, {"protocol": ["pl4nted"]}),
+        ):
             inbound = self.add_inbound(key, protocol="trojan", missing_since=missing)
+            obj = reply(key, **{"protocol": "trojan", **changes})
             with self.assertLogs("uvicorn.default", "WARNING") as logs:
-                allowed = apply_reply(self.db, inbound, reply(key, settings="{pl4nted"))
+                allowed = apply_reply(self.db, inbound, obj)
             self.assertEqual(allowed, missing is None)
             self.assertIn(f"{key}000", logs.output[0])
             self.assertIn("UnreadableInbound", logs.output[0])
             self.assertNotIn("pl4nted", logs.output[0])
         self.assertEqual(self.writes, [])
+
+    def test_another_protocol_pauses_also_when_the_rest_is_unreadable(self):
+        inbound = self.add_inbound(protocol="trojan")
+        copy = dict(inbound.settings)
+        obj = reply(protocol="vmess", port=None, streamSettings="{pl4nted")
+        self.assertFalse(apply_reply(self.db, inbound, obj))
+        saved = self.saved()
+        self.assertEqual((saved.settings, saved.other_protocol), (copy, "vmess"))
+
+    def test_a_missing_id_that_is_back_with_another_protocol_is_not_missing(self):
+        inbound = self.add_inbound(protocol="trojan", missing_since=OLD)
+        self.assertFalse(apply_reply(self.db, inbound, reply(protocol="vmess")))
+        for row in (inbound, self.saved()):
+            self.assertEqual((row.x_ui_state, row.missing_since), ("other_type", None))
 
     def test_a_failed_save_keeps_the_decision_and_the_session(self):
         self.fail_for = 1000
@@ -380,6 +400,14 @@ class SyncNewAccountsTest(RefreshCase):
         self.assert_no_account_changed()
         self.assertEqual(self.saved().other_protocol, "vmess")
         self.assertIsNotNone(self.saved_host().last_contact_at)
+
+    def test_nothing_is_added_when_another_protocol_is_all_that_can_be_read(self):
+        self.add_inbound(protocol="trojan")
+        self.add_account()
+        self.replies[1] = reply(protocol="vmess", port=None)  # its clients are readable
+        self.sync()
+        self.assert_no_account_changed()
+        self.assertEqual(self.saved().other_protocol, "vmess")
 
     def test_only_a_list_without_the_id_marks_an_inbound_missing(self):
         self.add_account()
