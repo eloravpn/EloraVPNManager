@@ -17,3 +17,37 @@ class MoveGuideTest(unittest.TestCase):
         )
         self.assertGreater(len(english), 5)
         self.assertEqual(english, persian)
+
+
+class ImageAddressTest(unittest.TestCase):
+    def test_the_release_publishes_where_servers_look(self):
+        root = DOCS.parent.parent
+        addresses = {
+            name: set(
+                re.findall(
+                    r"ghcr\.io/[a-z0-9-]+/eloravpnmanager",
+                    (root / name).read_text(encoding="utf-8"),
+                )
+            )
+            for name in (
+                "scripts/release.sh",
+                "deploy/elora",
+                "deploy/compose.env.example",
+                "deploy/tests/install_guide_test.sh",
+                "docs/deployment/install.md",
+                "docs/deployment/migrate-to-docker.md",
+                "docs/deployment/migrate-to-docker.fa.md",
+            )
+        }
+        # GitHub lets the release publish only under the owner of the repository
+        source = re.search(
+            r"image\.source=\"https://github\.com/([^/]+)/",
+            (root / "Dockerfile").read_text(encoding="utf-8"),
+        )
+        expected = {f"ghcr.io/{source.group(1).lower()}/eloravpnmanager"}
+        self.assertEqual(addresses, {name: expected for name in addresses})
+
+    def test_install_script_follows_a_moved_repository(self):
+        script = (DOCS.parent.parent / "install.sh").read_text(encoding="utf-8")
+        calls = re.findall(r"curl (\S+) \"?https://api\.github\.com", script)
+        self.assertEqual(calls, ["-sL", "-sL"])

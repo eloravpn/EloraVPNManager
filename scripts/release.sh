@@ -7,7 +7,7 @@
 set -euo pipefail
 shopt -s inherit_errexit # a failure inside $(...) counts too
 
-image=${IMAGE:-ghcr.io/eloravpn/eloravpnmanager}
+image=${IMAGE:-ghcr.io/naderjafari/eloravpnmanager}
 zip_name=elora-vpn-backend.zip
 
 fail() {

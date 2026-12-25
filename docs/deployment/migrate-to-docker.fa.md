@@ -39,7 +39,7 @@ sudo ls -l /root/elora-before-docker.dump
 
 ```bash
 curl -fsSL https://get.docker.com | sudo sh
-sudo docker run --rm --user 0 -v /opt/elora:/out ghcr.io/eloravpn/eloravpnmanager:latest server-files
+sudo docker run --rm --user 0 -v /opt/elora:/out ghcr.io/naderjafari/eloravpnmanager:latest server-files
 ```
 
 این کار چیزی را اجرا نمی‌کند و به نسخهٔ قدیمی دست نمی‌زند.
@@ -157,6 +157,6 @@ sudo systemctl disable --now certbot.timer
 
 ## اسکریپت قدیمی `install.sh`
 
-برای مواقع اضطراری روی سروری که منتقل نشده است، آخرین نسخهٔ مناسب آن [install.sh نسخهٔ v1.27.3](https://github.com/eloravpn/EloraVPNManager/blob/v1.27.3/install.sh) است.
+برای مواقع اضطراری روی سروری که منتقل نشده است، [install.sh](https://github.com/NaderJafari/EloraVPNManager/blob/main/install.sh) را با `--version v1.27.3` اجرا کنید. نسخه‌ای که داخل v1.27.3 است، مخزن را زیر نام مالک قبلی جست‌وجو می‌کند و متوقف می‌شود.
 
 </div>

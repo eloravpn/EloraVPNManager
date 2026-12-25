@@ -6,7 +6,7 @@ set -euo pipefail
 
 home=${ELORA_HOME:-/opt/elora}
 project=${COMPOSE_PROJECT_NAME:-elora} # `name` in compose.yaml
-default_image=ghcr.io/eloravpn/eloravpnmanager:latest
+default_image=ghcr.io/naderjafari/eloravpnmanager:latest
 app_user=10001 # the user in the image
 backups_kept=10
 wait_seconds=${ELORA_WAIT_SECONDS:-240} # for a healthy start

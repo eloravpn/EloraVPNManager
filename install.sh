@@ -108,12 +108,12 @@ download_latest_release() {
     # Download latest release information
     log "Fetching release information..."
     if [ -n "$VERSION_TAG" ]; then
-        LATEST_RELEASE=$(curl -s "https://api.github.com/repos/eloravpn/EloraVPNManager/releases/tags/${VERSION_TAG}")
+        LATEST_RELEASE=$(curl -sL "https://api.github.com/repos/NaderJafari/EloraVPNManager/releases/tags/${VERSION_TAG}")
         if [ "$(echo $LATEST_RELEASE | jq -r '.message')" = "Not Found" ]; then
             error "Version ${VERSION_TAG} not found"
         fi
     else
-        LATEST_RELEASE=$(curl -s https://api.github.com/repos/eloravpn/EloraVPNManager/releases/latest)
+        LATEST_RELEASE=$(curl -sL https://api.github.com/repos/NaderJafari/EloraVPNManager/releases/latest)
     fi
 
      # Extract version and download URL

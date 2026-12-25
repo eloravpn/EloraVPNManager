@@ -37,7 +37,7 @@ If `docker compose version` prints a version, skip the first command. It is Dock
 
 ```bash
 curl -fsSL https://get.docker.com | sudo sh
-sudo docker run --rm --user 0 -v /opt/elora:/out ghcr.io/eloravpn/eloravpnmanager:latest server-files
+sudo docker run --rm --user 0 -v /opt/elora:/out ghcr.io/naderjafari/eloravpnmanager:latest server-files
 ```
 
 This does not start anything and does not touch the old version.
@@ -155,4 +155,4 @@ Delete the files of step 1 from the server: `/root/elora-before-docker.dump` and
 
 ## The old `install.sh`
 
-For an emergency on a server that was not moved, the last version that belongs to it is [install.sh of v1.27.3](https://github.com/eloravpn/EloraVPNManager/blob/v1.27.3/install.sh).
+For an emergency on a server that was not moved, run [install.sh](https://github.com/NaderJafari/EloraVPNManager/blob/main/install.sh) with `--version v1.27.3`. The copy inside v1.27.3 looks for the repository under its old owner and stops.
