@@ -395,6 +395,20 @@ fingerprint=$(openssl x509 -in "$old/cert.pem" -noout -fingerprint -sha256)
 same "the old version through the CDN" "$(through_cdn)" 200
 same "the old panel's API address" "$(panel_api)" "https://$cdn_domain/api/"
 
+# Docker would open the port on every address
+listen_on() { # address
+  sed -i "s/^UVICORN_HOST=.*/UVICORN_HOST=$1/" "$old/.env"
+  old_sql "UPDATE config_settings SET value = '$1' WHERE key = 'UVICORN_HOST'"
+  systemctl restart "$service"
+}
+one_address=$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' bridge)
+listen_on "$one_address"
+same "the old version on one address" "$(http -k "https://$one_address:$port/api/admin/token" -d username=admin --data-urlencode "password=$password")" 200
+migrate "check with one address" 1 check "${options[@]}"
+says "only on $one_address"
+listen_on 0.0.0.0
+old_runs "on every address again"
+
 migrate "check behind a CDN" 0 check "${options[@]}"
 says "port $port stays"
 says "expired"
