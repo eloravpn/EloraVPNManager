@@ -117,6 +117,15 @@ def _not_null(value):
     return value
 
 
+def checked_username(value: str) -> str:
+    """For new admins only: names from before this rule stay as they are."""
+    if not re.fullmatch(r"[A-Za-z0-9._-]{3,64}", value):
+        raise ValueError(
+            "must have 3 to 64 characters: English letters, digits, '.', '_', '-'"
+        )
+    return value
+
+
 class _Request(BaseModel):
     class Config:
         extra = "forbid"  # a profile must never carry a role
@@ -208,13 +217,7 @@ class AdminCreate(_Contact):
     role: AdminRole
     current_password: str
 
-    @validator("username")
-    def username_is_simple(cls, value):
-        if not re.fullmatch(r"[A-Za-z0-9._-]{3,64}", value):
-            raise ValueError(
-                "must have 3 to 64 characters: English letters, digits, '.', '_', '-'"
-            )
-        return value
+    _username = validator("username", allow_reuse=True)(checked_username)
 
 
 class AdminUpdate(_Contact):

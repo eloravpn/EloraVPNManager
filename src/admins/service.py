@@ -119,9 +119,14 @@ def cancel_codes(db: Session, admin_id: int) -> None:
     ).update({"used_at": datetime.utcnow()}, synchronize_session=False)
 
 
-def _end_sessions(row: AdminAccount) -> None:
+def end_sessions(row: AdminAccount) -> None:
     # counted by the database, so that two changes at once both count
     row.session_version = AdminAccount.session_version + 1
+
+
+def first_telegram_id(setting: Optional[int]) -> Optional[int]:
+    """TELEGRAM_ADMIN_ID of before admins had accounts, for the first owner."""
+    return setting if setting and setting > 0 else None
 
 
 def _conflict(detail: str) -> HTTPException:
@@ -195,7 +200,7 @@ def change_password(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=problem)
     row.hashed_password = hash_password(new)
     row.must_change_password = False
-    _end_sessions(row)
+    end_sessions(row)
     cancel_codes(db, row.id)
     audit.record(db, "password_changed", actor_id=row.id, target_id=row.id, ip=ip)
     db.commit()
@@ -204,7 +209,7 @@ def change_password(
 
 def sign_out_everywhere(db: Session, admin_id: int, *, ip: str) -> None:
     row = get_admin(db, admin_id)
-    _end_sessions(row)
+    end_sessions(row)
     audit.record(db, "signed_out_everywhere", actor_id=row.id, target_id=row.id, ip=ip)
     db.commit()
 
@@ -268,7 +273,7 @@ def change_admin(
         row.enable = enable
         audit.record(db, "admin_enabled" if enable else "admin_disabled", **log)
         if not enable:
-            _end_sessions(row)
+            end_sessions(row)
             cancel_codes(db, admin_id)
     _write(db, db.commit)
     return row
@@ -283,7 +288,7 @@ def reset_password(
     password = temporary_password()
     row.hashed_password = hash_password(password)
     row.must_change_password = True
-    _end_sessions(row)
+    end_sessions(row)
     cancel_codes(db, admin_id)
     audit.record(db, "password_reset", actor_id=actor_id, target_id=admin_id, ip=ip)
     db.commit()

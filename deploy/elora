@@ -31,6 +31,9 @@ elora update [<version> [<digest>]]
     meanwhile. If the new version does not work, the old one comes back by itself.
     Exit codes: 0 updated, 10 refused and nothing changed, 20 failed and the old
     version is back, 30 failed and you have to decide.
+elora reset-owner <username>
+    Print a new temporary password for this admin, make them an enabled owner, sign
+    them out everywhere and unlink their Telegram. Creates the admin if there is none.
 elora install-deploy-key <public key file>
     Let this SSH key start updates, and nothing else, as the user elora-deploy.
     It replaces the key before.
@@ -674,6 +677,15 @@ cmd_install_deploy_key() {
   say "The key can start updates as $user, and nothing else."
 }
 
+# --- a lost password
+
+cmd_reset_owner() {
+  [ $# -eq 1 ] || die "Which username? See: elora help"
+  need_installation
+  lock
+  compose run --rm -T elora python -m src.admins.reset_owner "$1" </dev/null
+}
+
 # --- look
 
 cmd_status() {
@@ -699,7 +711,7 @@ main() {
   command=${1:-help} # not local: on_exit runs after main is gone
   shift || true
   case $command in
-    install | backup | restore | update | install-deploy-key | status | logs) ;;
+    install | backup | restore | update | reset-owner | install-deploy-key | status | logs) ;;
     help | -h | --help)
       usage
       exit
@@ -718,6 +730,7 @@ main() {
     backup) cmd_backup "$@" ;;
     restore) cmd_restore "$@" ;;
     update) cmd_update "$@" ;;
+    reset-owner) cmd_reset_owner "$@" ;;
     install-deploy-key) cmd_install_deploy_key "$@" ;;
     status) cmd_status ;;
     logs) cmd_logs "$@" ;;

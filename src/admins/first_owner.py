@@ -2,7 +2,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src import config
-from src.admins import audit
+from src.admins import audit, service
 from src.admins.models import AdminAccount, AdminRole
 from src.admins.passwords import MAX_BYTES, hash_password
 from src.logger import logger
@@ -34,12 +34,11 @@ def ensure(db: Session) -> None:
             "bytes. Set a shorter one in .env and restart."
         )
         return
-    telegram_id = config.TELEGRAM_ADMIN_ID
     owner = AdminAccount(
         username=username,
         role=AdminRole.owner.value,
         hashed_password=hash_password(password),
-        telegram_id=telegram_id if telegram_id and telegram_id > 0 else None,
+        telegram_id=service.first_telegram_id(config.TELEGRAM_ADMIN_ID),
     )
     try:
         db.add(owner)
