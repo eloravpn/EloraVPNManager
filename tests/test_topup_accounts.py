@@ -9,6 +9,7 @@ from src.topup import flow
 from src.topup import messages as topup_messages
 from src.topup.audit import BonusAuditLog
 from src.users.models import User
+from tests.admin_db import fixed_access
 from tests.topup_db import make_engine
 from tests.test_topup_handlers import FakeMessenger
 
@@ -43,7 +44,7 @@ class TestAccountAdmin(unittest.TestCase):
         self.db.commit()
         self.msg = FakeMessenger()
         self.accounts = accounts.AccountAdmin(
-            lambda: contextlib.nullcontext(self.db), [999], self.msg
+            lambda: contextlib.nullcontext(self.db), fixed_access([999]), self.msg
         )
 
     def tearDown(self):
@@ -172,7 +173,7 @@ class TestAccountAdmin(unittest.TestCase):
 
     def test_non_admin_cannot_start_edit(self):
         self.accounts.start_edit(777, 777, 5, "thr")
-        self.assertEqual(self.last_text(), topup_messages.NOT_ADMIN)
+        self.assertEqual(self.last_text(), topup_messages.NOT_OWNER)
         self.assertIsNone(flow.get_step(self.db, 777, "admin"))
 
     def test_cancel_clears_edit_step(self):

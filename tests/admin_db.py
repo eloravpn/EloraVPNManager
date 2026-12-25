@@ -113,3 +113,27 @@ def call(
         headers={k.decode().lower(): v.decode() for k, v in sent[0]["headers"]},
         text=b"".join(m.get("body", b"") for m in sent[1:]).decode(),
     )
+
+
+def fixed_access(admins, owners=None, names=None):
+    """Who is an admin in the bot, without a database. Owners default to the admins.
+
+    The lists are read on every call, so a test can change them in between.
+    recorded holds (telegram_id, action, details).
+    """
+    from src.topup.access import AdminAccess
+
+    owners = admins if owners is None else owners
+    recorded = []
+
+    def record(db, telegram_id, action, details):
+        recorded.append((telegram_id, action, details))
+
+    record.recorded = recorded
+    return AdminAccess(
+        is_admin=lambda telegram_id: telegram_id in admins,
+        is_owner=lambda telegram_id: telegram_id in owners,
+        username_of=lambda telegram_id: (names or {}).get(telegram_id),
+        receipt_recipients=lambda: list(admins),
+        record=record,
+    )

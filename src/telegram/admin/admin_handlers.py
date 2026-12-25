@@ -5,8 +5,8 @@ import pytz
 from telebot import types, custom_filters, util
 from telebot.apihelper import ApiTelegramException
 
-from src import config
 from src.accounts.service import get_account
+from src.admins import directory
 from src.commerce.schemas import OrderStatus, TransactionType
 from src.database import GetDB
 from src.notification.schemas import NotificationStatus
@@ -19,17 +19,12 @@ from src.users.service import get_user
 
 
 class IsAdminUser(custom_filters.SimpleCustomFilter):
-    # Class will check whether the user is admin or creator in group or not
+    # asks the database every time, so a removed admin loses access at once
     key = "is_admin"
 
     @staticmethod
     def check(message: types.Message):
-        telegram_user = message.from_user
-
-        if telegram_user.id == config.TELEGRAM_ADMIN_ID:
-            return True
-        else:
-            return False
+        return directory.is_admin(message.from_user.id)
 
 
 bot.add_custom_filter(IsAdminUser())

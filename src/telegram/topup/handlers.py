@@ -6,6 +6,8 @@ from datetime import timezone
 from telebot import types
 
 from src import config
+from src.admins import directory
+from src.admins.directory import AlertKind
 from src.logger import logger
 from src.database import GetDB
 from src.telegram import bot, payment_bot, utils
@@ -16,6 +18,7 @@ from src.telegram.user.keyboard import BotUserKeyboard
 from src.topup import accounts as topup_accounts
 from src.topup import admin as topup_admin
 from src.topup import flow, messages, resume, service
+from src.topup.access import AdminAccess
 from src.topup.bonus import parse_toman_amount
 from src.topup.messenger import Button
 from src.topup.receipt import (
@@ -28,7 +31,13 @@ from src.topup.receipt import (
 
 messenger = TelebotMessenger(bot)
 admin_messenger = TelebotMessenger(payment_bot) if payment_bot else None
-ADMIN_IDS = {config.TELEGRAM_ADMIN_ID}
+admin_access = AdminAccess(
+    is_admin=directory.is_admin,
+    is_owner=directory.is_owner,
+    username_of=directory.username_of,
+    receipt_recipients=lambda: directory.recipients(AlertKind.receipts),
+    record=directory.record_by_telegram,
+)
 CANCEL_WORDS = {"/cancel", "انصراف"}
 REPROMPT_CONTENT_TYPES = [
     "text",
@@ -54,12 +63,12 @@ def _fmt(amount):
 
 
 admin = (
-    topup_admin.TopupAdmin(GetDB, ADMIN_IDS, messenger, admin_messenger)
+    topup_admin.TopupAdmin(GetDB, admin_access, messenger, admin_messenger)
     if admin_messenger is not None
     else None
 )
 accounts = (
-    topup_accounts.AccountAdmin(GetDB, ADMIN_IDS, admin_messenger)
+    topup_accounts.AccountAdmin(GetDB, admin_access, admin_messenger)
     if admin_messenger is not None
     else None
 )
@@ -251,7 +260,7 @@ def topup_cancel_request(call):
             return messenger.send_text(chat_id, messages.NOT_FOUND)
         amount = _fmt(payment.submitted_amount)
     messenger.send_text(chat_id, messages.CANCELLED_BY_CUSTOMER.format(id=payment_id))
-    for admin_id in ADMIN_IDS if admin_messenger else ():
+    for admin_id in admin_access.receipt_recipients() if admin_messenger else ():
         try:
             admin_messenger.send_text(
                 admin_id,
@@ -473,7 +482,7 @@ def register_payment_bot_commands():
         payment_bot.set_my_commands(
             to_commands(messages.PUBLIC_COMMANDS), scope=types.BotCommandScopeDefault()
         )
-        for admin_id in ADMIN_IDS:
+        for admin_id in directory.recipients(AlertKind.receipts):
             payment_bot.set_my_commands(
                 to_commands(messages.ADMIN_COMMANDS),
                 scope=types.BotCommandScopeChat(admin_id),

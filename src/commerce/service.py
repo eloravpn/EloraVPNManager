@@ -1607,11 +1607,12 @@ def _decide_bot_topup(
                 verify=modify.verify,
                 paid_at=modify.paid_at,
                 created_by=admin,
+                reviewed_by=admin,
             )
             text = topup_service.approved_text(payment)
         else:
             payment = topup_service.reject_topup(
-                db, payment_id=db_payment.id, admin_id=None
+                db, payment_id=db_payment.id, admin_id=None, reviewed_by=admin
             )
             text = topup_service.rejected_text(payment)
     except topup_service.AlreadyProcessed:
