@@ -261,7 +261,8 @@ switched() { # name
 }
 switched "switch"
 same "data" "$(new_sql "$users")" "$old_users"
-for name in $(new_sql "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"); do
+# the new version may add tables, but must keep every row of the old ones
+for name in $(cut -d ' ' -f 1 "$work/old-counts"); do
   echo "$name $(new_sql "SELECT count(*) FROM \"$name\"")"
 done | LC_ALL=C sort >"$work/new-counts"
 diff "$work/old-counts" "$work/new-counts" || fail "rows were lost"
