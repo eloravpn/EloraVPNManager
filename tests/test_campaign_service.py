@@ -343,14 +343,11 @@ class TestCampaignService(unittest.TestCase):
     def test_send_test_reports_network_errors(self):
         import requests
 
-        with (
-            patch.object(campaign_service.utils, "bot") as bot,
-            patch.object(campaign_service, "TELEGRAM_ADMIN_ID", 1),
-        ):
+        with patch.object(campaign_service.utils, "bot") as bot:
             bot.send_message.side_effect = requests.exceptions.ConnectionError()
-            result = send_test(self._data())
+            result = send_test(self._data(), chat_id=1)
             bot.send_message.side_effect = requests.exceptions.Timeout()
-            timeout_result = send_test(self._data())
+            timeout_result = send_test(self._data(), chat_id=1)
 
         self.assertEqual(result, "Could not reach Telegram, try again")
         self.assertEqual(timeout_result, "Could not reach Telegram, try again")
@@ -372,12 +369,9 @@ class TestCampaignService(unittest.TestCase):
             None,
             {"error_code": 400, "description": "Bad Request: can't parse entities"},
         )
-        with (
-            patch.object(campaign_service.utils, "bot") as bot,
-            patch.object(campaign_service, "TELEGRAM_ADMIN_ID", 1),
-        ):
+        with patch.object(campaign_service.utils, "bot") as bot:
             bot.send_message.side_effect = error
-            result = send_test(self._data())
+            result = send_test(self._data(), chat_id=1)
 
         self.assertEqual(result, "Bad Request: can't parse entities")
 

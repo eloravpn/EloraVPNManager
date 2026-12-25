@@ -36,7 +36,7 @@ You need Docker Desktop, Python 3.13, Node.js 18 and yarn 1.
    SQLALCHEMY_DATABASE_URL="postgresql://elora:elora@localhost:5433/elora_dev"
    ```
 
-   An empty password, or `admin`, turns the admin login off. Without a `JWT_SECRET_KEY`, every reload logs you out.
+   These create the first owner at the first start. With an empty password, or `admin`, nobody is created and nobody can log in. Without a `JWT_SECRET_KEY`, every reload logs you out.
 
 4. Create the tables.
 
@@ -61,6 +61,8 @@ cd panel && yarn start      # panel, http://localhost:3000
 ```
 
 Open `http://localhost:3000` and log in as `admin` with the password from `.env`. The panel expects the backend on port 8000.
+
+Changing the password in `.env` later does nothing. If you forgot the one you set in the panel, run `python -m src.admins.reset_owner admin`: it prints a new temporary password.
 
 After pulling new code, run `alembic upgrade head` again.
 

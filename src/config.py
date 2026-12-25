@@ -112,14 +112,11 @@ if len(JWT_SECRET_KEY) < 32:
 def build_sudoers(username: str, password: str) -> dict:
     """USERNAME: PASSWORD. Empty for an unset or default password: no sudo login."""
     if password in ("", "admin"):
-        logging.getLogger(__name__).warning(
-            "Admin login is disabled: set SUDO_PASSWORD in .env to something "
-            "other than 'admin' and restart."
-        )
         return {}
     return {username: password}
 
 
+# only for creating the first owner: src/admins/first_owner.py
 SUDOERS = build_sudoers(
     config("SUDO_USERNAME", default="admin"), config("SUDO_PASSWORD", default="")
 )

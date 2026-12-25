@@ -265,9 +265,10 @@ switched() { # name
 }
 switched "switch"
 same "data" "$(new_sql "$users")" "$old_users"
-for name in $(new_sql "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"); do
-  echo "$name $(new_sql "SELECT count(*) FROM \"$name\"")"
-done | LC_ALL=C sort >"$work/new-counts"
+# a newer version may add tables
+while read -r name _; do
+  echo "$name $(new_sql "SELECT count(*) FROM \"$name\"" </dev/null)" # or it reads the list
+done <"$work/old-counts" >"$work/new-counts"
 diff "$work/old-counts" "$work/new-counts" || fail "rows were lost"
 echo "ok: rows of every table"
 same "HTTP on the old port" "$(http "http://$domain:$port/api/health")" 200

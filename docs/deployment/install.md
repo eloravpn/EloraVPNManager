@@ -32,6 +32,8 @@ sudo /opt/elora/elora install --domain panel.example.com
 
 At the end it prints the panel's address, the user `admin` and a password. **The password is shown only once.** It is also in `/opt/elora/.env`.
 
+Sign in and change this password: press your name at the bottom of the menu, then **Security**. The login in `.env` only creates this first owner, so changing it there later does nothing. Give other people their own login on the **Admins** page.
+
 The first certificate can take a minute. If the panel does not open:
 
 ```bash
@@ -72,6 +74,7 @@ Everything is in `/opt/elora`.
 | See version and health | `sudo elora status` |
 | Read the last messages | `sudo elora logs` |
 | Follow Elora's messages | `sudo elora logs --follow elora` |
+| Get in when no owner can sign in. Prints a new temporary password for this user | `sudo elora reset-owner admin` |
 | See all commands | `elora help` |
 
 Next: [Update and roll back](update-and-roll-back.md).

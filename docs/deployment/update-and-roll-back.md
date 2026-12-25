@@ -48,6 +48,8 @@ sudo elora restore /opt/elora/backups/<folder>
 
 **Going back removes everything that was added since that backup: orders, payments, customers and accounts.** Accounts that were created on x-ui servers in the meantime stay there, but Elora no longer knows them. The present state is backed up first, so you can return to it the same way.
 
+Admins and their passwords also go back to that time. A version from before separate admins uses the login in `/opt/elora/.env` again, so keep `SUDO_USERNAME` and `SUDO_PASSWORD` there until you know that the new version works.
+
 ## Disk space
 
 An update needs free space for two copies of the database and 2 GB. If it refuses, remove images of old versions. This does not touch your data, but going back to one of those versions downloads it again.

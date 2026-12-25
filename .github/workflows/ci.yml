@@ -76,6 +76,10 @@ jobs:
           alembic upgrade head
           alembic current | grep '(head)$'
 
+      # needs row locks, which SQLite does not have
+      - name: Two owners cannot remove each other
+        run: TEST_POSTGRES_URL="$SERVER/fresh" python -m unittest tests.test_admin_last_owner_pg
+
       - name: Migrate from the last release
         run: |
           release_head=$(python scripts/previous_release_head.py)

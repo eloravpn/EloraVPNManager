@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 import src.accounts.service as account_service
 import src.commerce.service as commerce_service
 import src.users.service as user_service
+from src.admins import audit
+from src.admins.router import client_address
 from src.admins.schemas import Admin
 from src.commerce.exc import OrderNeedsServiceError, PaymentNotReversibleError
 from src.commerce.models import Order, PaymentAccount
@@ -121,6 +123,7 @@ def modify_order(
     order: OrderModify,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_current),
+    ip: str = Depends(client_address),
 ):
     db_order = commerce_service.get_order(db, order_id=order_id)
 
@@ -137,7 +140,12 @@ def modify_order(
 
     try:
         return commerce_service.update_order(
-            db=db, db_order=db_order, modify=order, db_service=db_service
+            db=db,
+            db_order=db_order,
+            modify=order,
+            db_service=db_service,
+            actor_id=admin.id,
+            ip=ip,
         )
     except EloraApplicationError as error:
         raise HTTPException(status_code=409, detail=error.message())
@@ -894,19 +902,35 @@ def get_money_report_of_period(
     return report
 
 
+def _account_numbers(account) -> dict:
+    """What customers pay to."""
+    return {
+        "card_number": account.card_number,
+        "account_number": account.account_number,
+    }
+
+
 @payment_account_router.post(
     "/payment-accounts/", tags=["PaymentAccount"], response_model=PaymentAccountResponse
 )
 def add_payment_account(
     payment_account: PaymentAccountCreate,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
+    ip: str = Depends(client_address),
 ):
     db_user = user_service.get_user(db, payment_account.user_id)
 
     if not db_user:
         raise HTTPException(status_code=404, detail="User not found")
 
+    audit.record(
+        db,
+        "payment_account_created",
+        actor_id=admin.id,
+        details=audit.differences({}, _account_numbers(payment_account)),
+        ip=ip,
+    )
     try:
         db_account = commerce_service.create_payment_account(
             db=db, account=payment_account, db_user=db_user
@@ -926,12 +950,25 @@ def modify_payment_account(
     account_id: int,
     account: PaymentAccountModify,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
+    ip: str = Depends(client_address),
 ):
     db_account = commerce_service.get_payment_account(db, account_id=account_id)
     if not db_account:
         raise HTTPException(status_code=404, detail="Payment account not found")
 
+    fields = account.dict(exclude_unset=True)
+    changes = audit.differences(
+        {name: getattr(db_account, name) for name in fields}, fields
+    )
+    if changes:
+        audit.record(
+            db,
+            "payment_account_edited",
+            actor_id=admin.id,
+            details={"payment_account_id": account_id, **changes},
+            ip=ip,
+        )
     return commerce_service.update_payment_account(
         db=db, db_account=db_account, modify=account
     )
@@ -960,15 +997,28 @@ def get_payment_account(
 def delete_payment_account(
     account_id: int,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
+    ip: str = Depends(client_address),
 ):
     db_account = commerce_service.get_payment_account(db, account_id)
     if not db_account:
         raise HTTPException(status_code=404, detail="Payment account not found")
 
+    numbers = _account_numbers(db_account)
+    audit.record(
+        db,
+        "payment_account_deleted",
+        actor_id=admin.id,
+        details={
+            "payment_account_id": account_id,
+            **audit.differences(numbers, dict.fromkeys(numbers)),
+        },
+        ip=ip,
+    )
     try:
         commerce_service.remove_payment_account(db=db, db_account=db_account)
     except EloraApplicationError as error:
+        db.rollback()
         raise HTTPException(status_code=409, detail=error.message())
     return {}
 

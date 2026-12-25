@@ -13,6 +13,7 @@ from src.commerce.models import Payment, PaymentAccount, Transaction
 from src.commerce.schemas import PaymentMethod, PaymentModify, PaymentStatus
 from src.topup import flow, resume, service
 from src.users.models import User
+from tests.admin_db import fixed_access
 from tests.topup_db import make_engine
 
 
@@ -241,7 +242,7 @@ class TestPanelTopups(unittest.TestCase):
             yield self.db
 
         sent = mock.Mock()
-        admin = TopupAdmin(session, [999], sent, sent)
+        admin = TopupAdmin(session, fixed_access([999]), sent, sent)
         self.assertEqual(admin.approve(999, p.id), messages.NOT_FOUND)
         flow.set_step(self.db, 7, "admin", "ADJUST_AMOUNT", {"payment_id": p.id})
         admin.handle_adjust_input(7, "500000")

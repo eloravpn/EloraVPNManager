@@ -19,9 +19,6 @@ const config = {
   get defaultExpireAt() {
     return +getConfig().EXPIRE_AT;
   },
-  get pathToLogin() {
-    return getConfig().PATH_TO_LOGIN;
-  },
   get hideProgressBar() {
     return getConfig().hideProgressBar;
   },
