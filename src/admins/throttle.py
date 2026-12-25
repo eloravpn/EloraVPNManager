@@ -85,18 +85,21 @@ class Throttle:
 
             pair.count += 1
             pair.last = now
-            name.tries.append(now)
+            if limit_username:
+                name.tries.append(now)
             if pair.count >= FREE_TRIES:
                 doubled = FIRST_WAIT * 2 ** min(pair.count - FREE_TRIES, 10)
                 pair.blocked_until = now + min(doubled, LONGEST_WAIT)
             return Attempt(0, False)
 
-    def succeed(self, username: str, address: str) -> None:
+    def succeed(
+        self, username: str, address: str, *, limit_username: bool = True
+    ) -> None:
         name_key = username.lower()[:128]
         with self._lock:
             self._pairs.pop((name_key, address), None)
             name = self._names.get(name_key)
-            if name and name.tries:
+            if limit_username and name and name.tries:
                 name.tries.pop()
 
     def size(self) -> int:

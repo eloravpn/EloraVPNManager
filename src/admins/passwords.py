@@ -22,7 +22,7 @@ COMMON = frozenset(
     abcd12345678 abcdefg12345 abcdefgh1234 abcdefghijkl abcdefghijklmnop
     adminadmin12 adminadmin123 adminadminadmin administrator administrator1
     administrator123 adminpassword adminpassword1 admin1234567 admin12345678
-    admin123456789 asdfasdfasdf asdfghjkl123 asdfghjkl;' asdfghjklqwerty
+    admin123456789 asdfasdfasdf asdfghjkl123 asdfghjklqwerty
     azertyuiop123 basketball12 changeme1234 changemenow1 changemeplease
     computer1234 correcthorse correcthorsebatterystaple dragon123456 eloravpn1234
     eloravpnelora eloravpnadmin football1234 godisgreat12 helloworld12

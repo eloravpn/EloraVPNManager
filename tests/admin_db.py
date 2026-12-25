@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from src.admins.models import AdminAccount, AdminAuditLog, AdminLinkCode
-from src.admins.schemas import pwd_context
+from src.admins.passwords import hash_password, pwd_context
 from src.database import Base
 
 PASSWORD = "correct horse 1"
@@ -21,6 +21,7 @@ ADMIN_TABLES = [
 ]
 
 _hashes = {}
+pwd_context.update(bcrypt__default_rounds=4)  # slow on purpose, but not in tests
 
 
 def make_session(*extra_tables) -> Session:
@@ -38,7 +39,7 @@ def make_admin(
     db: Session, username="boss", role="owner", password=PASSWORD, **columns
 ) -> AdminAccount:
     if password not in _hashes:  # bcrypt is slow on purpose
-        _hashes[password] = pwd_context.hash(password)
+        _hashes[password] = hash_password(password)
     row = AdminAccount(
         username=username, role=role, hashed_password=_hashes[password], **columns
     )
