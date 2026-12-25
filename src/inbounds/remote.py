@@ -1,7 +1,9 @@
 """Reads an x-ui inbound, keeping only what a customer's link needs.
 
-Every value is picked by name, so a server secret or a field that a later x-ui
-adds is dropped. The rules follow 3x-ui v3.13.0, internal/sub/service.go.
+Values are picked by name, so a field that a later x-ui adds is dropped. Some
+parts are passed on whole: mask settings, quicParams, xmux, downloadSettings and
+the xhttp headers. There only the names in SERVER_ONLY are dropped, so an unknown
+secret would stay. The rules follow 3x-ui v3.13.0, internal/sub/service.go.
 """
 
 import ipaddress
@@ -21,6 +23,9 @@ SERVER_ONLY = {
     "mldsa65seed",
     "decryption",
     "certificates",
+    "certificate",
+    "certificatefile",
+    "keyfile",
     "echserverkeys",
 }
 
@@ -489,6 +494,12 @@ def _xhttp_extra(xhttp: Dict[str, Any]) -> Dict[str, Any]:
         extra["noGRPCHeader"] = True
     for name in ("xmux", "downloadSettings"):
         extra[name] = _shared(_dict(xhttp.get(name)))
+    download = extra["downloadSettings"]
+    masks = _finalmask(download)
+    for name in [name for name in download if name.lower() == "finalmask"]:
+        del download[name]
+    if masks:
+        download["finalmask"] = masks
     headers = _shared(_dict(xhttp.get("headers")))
     extra["headers"] = {k: v for k, v in headers.items() if k.lower() != "host"}
     return _filled(extra)
@@ -513,7 +524,10 @@ def _masks(stream: Dict[str, Any], layer: str) -> List[Dict[str, Any]]:
         settings = _shared(_dict(mask.get("settings")))
         if kind == "xmc":
             # The server's player list names other customers
-            _dict(settings.get("yggdrasil")).pop("allow", None)
+            for name, value in settings.items():
+                if name.lower() == "yggdrasil":
+                    for allow in [k for k in _dict(value) if k.lower() == "allow"]:
+                        del value[allow]
         masks.append(_filled({"type": kind, "settings": settings}))
     return masks
 
@@ -553,7 +567,7 @@ def _reality(stream):
     client = _dict(reality.get("settings"))
     return _filled(
         {
-            "sni": _first_text(reality.get("serverNames")),
+            "sni": next(filter(str.strip, _texts(reality.get("serverNames"))), ""),
             "public_key": _text(client.get("publicKey")),
             "short_id": _first_text(reality.get("shortIds")),
             "fingerprint": _text(client.get("fingerprint")),

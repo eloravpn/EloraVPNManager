@@ -827,6 +827,79 @@ class ReadInboundTests(unittest.TestCase):
             with self.subTest(obj["protocol"]):
                 self.assertNotIn("SECRET", json.dumps(read_inbound(obj, option).params))
 
+    def test_a_pasted_certificate_is_dropped_wherever_it_is(self):
+        pasted = {
+            "certificate": ["SECRET-CERT"],
+            "certificateFile": "/SECRET/cert.pem",
+            "keyFile": "/SECRET/key.pem",
+        }
+        stream = {
+            "network": "xhttp",
+            "xhttpSettings": {"xmux": {**pasted, "maxConcurrency": "1"}},
+            "finalmask": {"quicParams": {**pasted, "congestion": "bbr"}},
+        }
+        params = read_inbound(_inbound("vless", {}, stream)).params
+        self.assertEqual(params["transport"]["extra"]["xmux"], {"maxConcurrency": "1"})
+        self.assertEqual(params["finalmask"], {"quicParams": {"congestion": "bbr"}})
+
+    def test_the_masks_of_the_download_side_are_read_like_the_outer_ones(self):
+        def download(settings):
+            stream = {
+                "network": "xhttp",
+                "xhttpSettings": {"downloadSettings": settings},
+            }
+            params = read_inbound(_inbound("vless", {}, stream)).params
+            return params["transport"]["extra"]["downloadSettings"]
+
+        finalmask = {
+            "note": "SECRET",
+            "tcp": [
+                {"type": "newmask", "settings": {"a": "SECRET"}},
+                {
+                    "type": "xmc",
+                    "settings": {"yggdrasil": {"allow": ["SECRET"], "user": "login"}},
+                },
+            ],
+            "quicParams": {**SECRETS, "congestion": "bbr"},
+        }
+        kept = {
+            "tcp": [{"type": "xmc", "settings": {"yggdrasil": {"user": "login"}}}],
+            "quicParams": {"congestion": "bbr"},
+        }
+        self.assertEqual(
+            download({"port": 443, "finalmask": finalmask}),
+            {"port": 443, "finalmask": kept},
+        )
+        for nothing in ({"finalmask": {"note": "SECRET"}}, {"FinalMask": finalmask}):
+            self.assertEqual(download({"port": 443, **nothing}), {"port": 443})
+
+    def test_the_player_list_is_dropped_in_any_case(self):
+        settings = {"Yggdrasil": {"Allow": ["SECRET"], "user": "login"}}
+        stream = {
+            "network": "tcp",
+            "finalmask": {"tcp": [{"type": "xmc", "settings": settings}]},
+        }
+        params = read_inbound(_inbound("vless", {}, stream)).params
+        self.assertEqual(
+            params["finalmask"]["tcp"][0]["settings"],
+            {"Yggdrasil": {"user": "login"}},
+        )
+
+    def test_the_first_reality_name_that_is_not_blank_is_used(self):
+        for names, expected in (
+            (["", " ", "one.example.com", "two.example.com"], "one.example.com"),
+            (["", None], None),
+        ):
+            stream = {
+                "network": "tcp",
+                "security": "reality",
+                "realitySettings": {"serverNames": names, "shortIds": ["", "ab"]},
+            }
+            reality = read_inbound(_inbound("vless", {}, stream)).params.get("reality")
+            self.assertEqual((reality or {}).get("sni"), expected)
+            # a blank short ID is a real one
+            self.assertNotIn("short_id", reality or {})
+
     def test_settings_as_text_and_as_object_read_the_same(self):
         for name, (obj, option, _) in EXAMPLES.items():
             as_text = {
