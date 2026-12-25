@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from src.activity.models import ActivityLog
 import src.accounts.models as account_models
 import src.commerce.models as commerce_models
 import src.users.models as user_models
@@ -19,6 +20,7 @@ Account = account_models.Account
 TABLES = [
     User.__table__,
     Account.__table__,
+    ActivityLog.__table__,
     commerce_models.Payment.__table__,
     commerce_models.Order.__table__,
     commerce_models.Transaction.__table__,

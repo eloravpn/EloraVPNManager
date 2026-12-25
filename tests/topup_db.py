@@ -7,6 +7,7 @@ cannot create.
 
 from sqlalchemy import create_engine
 
+import src.activity.models as activity_models
 import src.commerce.models as commerce_models
 import src.topup.audit as audit_models
 import src.topup.flow as flow_models
@@ -20,6 +21,7 @@ TOPUP_TABLES = [
     commerce_models.Transaction.__table__,
     flow_models.FlowState.__table__,
     audit_models.BonusAuditLog.__table__,
+    activity_models.ActivityLog.__table__,
 ]
 
 

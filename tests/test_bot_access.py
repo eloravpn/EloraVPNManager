@@ -14,6 +14,7 @@ from sqlalchemy.orm import sessionmaker
 import src.telegram
 import src.users.models as user_models
 from src.accounts.models import Account
+from src.activity.models import ActivityLog
 from src.commerce import router as commerce_router
 from src.commerce.schemas import PaymentCreate
 from src.database import Base
@@ -55,7 +56,9 @@ def load_handlers():
 class BotAccessTest(unittest.TestCase):
     def setUp(self):
         engine = create_engine("sqlite:///:memory:")
-        Base.metadata.create_all(engine, tables=[User.__table__, Account.__table__])
+        Base.metadata.create_all(
+            engine, tables=[User.__table__, Account.__table__, ActivityLog.__table__]
+        )
         self.db = sessionmaker(bind=engine)()
         for uid in (1, 2):
             self.db.add(User(id=uid, telegram_chat_id=uid * 100, username=f"user{uid}"))

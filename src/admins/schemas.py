@@ -7,6 +7,7 @@ from pydantic import BaseModel, root_validator, validator
 from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 
+from src.activity.actor import Actor
 from src.config import SUDOERS
 from src.database import get_db
 from src.utils.jwt import get_admin_payload
@@ -39,6 +40,9 @@ class Admin(BaseModel):
             raise exc
 
         if payload["username"] in SUDOERS and payload["is_sudo"] is True:
+            if db is not None:
+                # endpoints share this session: their log entries name the admin
+                db.info["actor"] = Actor("admin", payload["username"])
             return cls(username=payload["username"], is_sudo=True)
 
         # Returning None here would let the request through the dependency.
