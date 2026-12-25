@@ -9,6 +9,7 @@ import Button from 'components/button';
 import { getAllSettings } from 'services/settingService';
 import TelgramSettings from './add_edit/Telegram';
 import InviteFriends from './add_edit/InviteFriends';
+import ActivityLog from './add_edit/ActivityLog';
 import { useCallback } from 'react';
 import SSL from './add_edit/SSL';
 import Basic from './add_edit/Basic';
@@ -21,6 +22,7 @@ const tabs = [
   { id: 'commerce', name: 'Commerce' },
   { id: 'telegram', name: 'Telegram Bot' },
   { id: 'invite', name: 'Invite Friends' },
+  { id: 'activity', name: 'Activity Log' },
   { id: 'ssl', name: 'SSL' }
 ];
 
@@ -152,8 +154,8 @@ const Settings = () => {
             onChange={handleTabChange}
           />
 
-          {/* Invite settings apply as soon as they are saved, no restart. */}
-          {activeTab !== 'invite' && (
+          {/* These two apply as soon as they are saved, no restart. */}
+          {!['invite', 'activity'].includes(activeTab) && (
             <Box sx={{ mt: 2 }}>
               <Alert severity="warning">
                 Every change made here needs to be saved. Please restart the panel to apply changes.
@@ -178,6 +180,7 @@ const Settings = () => {
                 <InviteFriends />
               </div>
             )}
+            {activeTab === 'activity' && <ActivityLog />}
             {activeTab === 'ssl' && (
               <SSL
                 initial={settings}

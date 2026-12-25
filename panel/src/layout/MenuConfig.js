@@ -37,6 +37,7 @@ const groups = [
   },
   {
     items: [
+      { title: 'Activity Log', icon: 'history', page: 'activity' },
       { title: 'Settings', icon: 'settings', page: 'settings' },
       { title: 'Help', icon: 'help', page: 'help' }
     ]
