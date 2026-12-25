@@ -1,4 +1,4 @@
-"""Changes the app in /app, for update_test.sh. Usage: change.py <kind>"""
+"""Changes the app in /app, for update_test.sh and migrate_test.sh. Usage: change.py <kind>"""
 
 import sys
 from pathlib import Path
@@ -46,6 +46,8 @@ if kind == "slow-migration":
     add_migration("7e5700000001", "SELECT pg_sleep(10)")
 elif kind == "broken-migration":
     add_migration("7e5700000002", DAMAGE, 'raise RuntimeError("broken on purpose")')
+elif kind == "loses-balances":
+    add_migration("7e5700000004", DAMAGE)
 elif kind == "never-healthy":
     add_migration("7e5700000003", DAMAGE)
     change_health("is_healthy = lambda db: False")
