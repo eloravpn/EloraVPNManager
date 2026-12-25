@@ -10,7 +10,7 @@ Elora, its database and the web server run in Docker. All commands on this page 
 - A domain that points to the server.
 - Ports 80 and 443 must be free and open. Elora uses them to get the certificate for `https` and to renew it by itself. If a 3x-ui inbound or a website on the same server uses one of them, give it another port first.
 
-**If this server already has Elora in `/opt/elora-vpn`, do not install.** A new install starts with an empty database. Follow [Move an old server into Docker](https://github.com/NaderJafari/EloraVPNManager/blob/main/docs/deployment/migrate-to-docker.md) instead.
+**If this server already has an Elora from before version 1.28.0, installed without Docker, do not install.** A new install starts with an empty database. Follow [Move an old server into Docker](https://github.com/NaderJafari/EloraVPNManager/blob/main/docs/deployment/migrate-to-docker.md) instead.
 
 ## Install
 
