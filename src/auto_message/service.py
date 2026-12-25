@@ -14,6 +14,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.accounts.models import Account
+from src.activity.changes import diff, snapshot
+from src.activity.service import record
 from src import config
 from src.auto_message.audience import (
     RENEW_MAX_DAYS,
@@ -441,6 +443,7 @@ def update_setting(
         if kind == AutoMessageKind.test_to_paid and not config.TEST_SERVICE_ID:
             raise AutoMessageError("No free test service is set up")
 
+    before = snapshot("auto_message", setting)
     setting.enabled = data.enabled
     setting.offer_id = data.offer_id
     setting.days = data.days
@@ -448,6 +451,14 @@ def update_setting(
     setting.daily_limit = data.daily_limit
     setting.message = data.message
     setting.modified_by = admin_username
+    changes = diff("auto_message", before, setting)
+    if changes:
+        record(
+            db,
+            "auto_message.edited",
+            summary=f"Automatic message {kind.value} edited",
+            details={"kind": kind.value, **changes},
+        )
     db.commit()
     return setting
 

@@ -4,6 +4,8 @@ from typing import List, Tuple, Optional
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from src.activity.changes import diff, snapshot
+from src.activity.service import record
 from src.hosts.models import HostZone, Host
 from src.inbound_configs.models import InboundConfig
 from src.inbound_configs.schemas import InboundConfigCreate, InboundConfigModify
@@ -26,6 +28,17 @@ InboundConfigSortingOptions = Enum(
         "-host": InboundConfig.host.desc(),
     },
 )
+
+
+def _record_config(
+    db: Session, action: str, row: InboundConfig, details: Optional[dict] = None
+) -> None:
+    record(
+        db,
+        action,
+        summary=f"Inbound config {row.remark} {action.split('.')[1]}",
+        details={"inbound_config_id": row.id, **(details or {})},
+    )
 
 
 def create_inbound_config(
@@ -53,6 +66,8 @@ def create_inbound_config(
     )
 
     db.add(db_inbound_config)
+    db.flush()
+    _record_config(db, "inbound_config.created", db_inbound_config)
     db.commit()
     db.refresh(db_inbound_config)
     return db_inbound_config
@@ -80,6 +95,13 @@ def copy_inbound_config(db: Session, db_inbound_config: InboundConfig):
         type=db_inbound_config.type,
     )
     db.add(new_db_inbound_config)
+    db.flush()
+    _record_config(
+        db,
+        "inbound_config.copied",
+        new_db_inbound_config,
+        {"copy_of": db_inbound_config.id},
+    )
     db.commit()
     db.refresh(new_db_inbound_config)
     return new_db_inbound_config
@@ -89,6 +111,7 @@ def update_inbound_config(
     db: Session, db_inbound_config: InboundConfig, modify: InboundConfigModify
 ):
 
+    before = snapshot("inbound_config", db_inbound_config)
     db_inbound_config.inbound_id = modify.inbound_id
     db_inbound_config.remark = modify.remark
     db_inbound_config.port = modify.port
@@ -107,7 +130,9 @@ def update_inbound_config(
     db_inbound_config.security = modify.security
     db_inbound_config.type = modify.type
     db_inbound_config.network = modify.network
-
+    changes = diff("inbound_config", before, db_inbound_config)
+    if changes:
+        _record_config(db, "inbound_config.edited", db_inbound_config, changes)
     db.commit()
     db.refresh(db_inbound_config)
 
@@ -169,6 +194,7 @@ def get_inbound_configs(
 
 
 def remove_inbound_config(db: Session, db_inbound_config: InboundConfig):
+    _record_config(db, "inbound_config.deleted", db_inbound_config)
     db.delete(db_inbound_config)
     db.commit()
     return db_inbound_config

@@ -12,6 +12,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi_responses import custom_openapi
 
 from src.accounts.router import router as account_router
+from src.activity.actor import Actor
+from src.activity.service import record_now
 from src.admins.router import router as admin_router
 from src.admins.schemas import Admin
 from src.club.user_router import club_user_router
@@ -181,6 +183,11 @@ from src.club import jobs  # noqa
 @app.post(path="/api/restart")
 async def restart_server(admin: Admin = Depends(Admin.get_current)):
     try:
+        record_now(
+            "system.restarted",
+            actor=Actor("admin", admin.username),
+            summary="Server restarted from the panel",
+        )
         os.kill(os.getpid(), signal.SIGTERM)
         return JSONResponse({"message": "Server restarting..."})
     except Exception as e:

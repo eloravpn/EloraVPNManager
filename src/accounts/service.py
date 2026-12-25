@@ -157,6 +157,14 @@ def update_account_status(db: Session, db_account: Account, enable: bool = True)
 
 def update_account_user_title(db: Session, db_account: Account, title: str):
     db_account.user_title = title
+    # without the name: the customer typed it
+    record(
+        db,
+        "account.renamed",
+        user_id=db_account.user_id,
+        account_id=db_account.id,
+        summary=f"Account {db_account.email} renamed",
+    )
     db.commit()
     db.refresh(db_account)
 
@@ -186,6 +194,19 @@ def replace_account_uuid(
             synchronize_session=False,
         )
     )
+    if changed == 1:
+        user_id, email = (
+            db.query(Account.user_id, Account.email)
+            .filter(Account.id == account_id)
+            .one()
+        )
+        record(
+            db,
+            "account.link_replaced",
+            user_id=user_id,
+            account_id=account_id,
+            summary=f"Link of account {email} replaced",
+        )
     db.commit()
     return new_uuid if changed == 1 else None
 

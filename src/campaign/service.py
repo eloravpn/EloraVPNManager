@@ -7,6 +7,7 @@ from sqlalchemy import exists, func
 from sqlalchemy.orm import Session
 from telebot.apihelper import ApiTelegramException
 
+from src.activity.service import record
 from src.campaign.models import Campaign
 from src.campaign.schemas import (  # noqa: F401 (visible_length re-exported)
     CODE_PLACEHOLDER,
@@ -212,6 +213,12 @@ def create_campaign(
                 )
             )
         db.add_all(notifications)
+        record(
+            db,
+            "campaign.created",
+            summary=f"Campaign {campaign.name} created for {len(rows)} customers",
+            details={"campaign_id": campaign.id, "recipients": len(rows)},
+        )
         db.commit()
     except Exception:
         db.rollback()
@@ -280,6 +287,12 @@ def cancel_campaign(db: Session, campaign: Campaign) -> int:
     if changed > 0:
         # a finished campaign keeps its status; only a real cancel relabels it
         campaign.status = CampaignStatus.canceled
+        record(
+            db,
+            "campaign.canceled",
+            summary=f"Campaign {campaign.name} canceled, {changed} messages not sent",
+            details={"campaign_id": campaign.id, "messages": changed},
+        )
     db.commit()
     return changed
 

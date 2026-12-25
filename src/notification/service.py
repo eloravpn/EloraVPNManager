@@ -9,6 +9,8 @@ import src.accounts.service as account_service
 import src.users.service as user_service
 from src import messages
 from src.accounts.models import Account
+from src.activity.changes import diff, snapshot
+from src.activity.service import record
 from src.notification.models import Notification
 from src.notification.schemas import (
     NotificationStatus,
@@ -189,6 +191,19 @@ def _validate_notification(
         raise Exception
 
 
+def _record_notification(
+    db: Session, action: str, row: Notification, changes: Optional[dict] = None
+) -> None:
+    record(
+        db,
+        action,
+        user_id=row.user_id,
+        account_id=row.account_id,
+        summary=f"Notification {row.id} {action.split('.')[1]}",
+        details={"notification_id": row.id, **(changes or {})},
+    )
+
+
 def update_notification(
     db: Session, db_notification: Notification, modify: NotificationModify
 ):
@@ -198,6 +213,7 @@ def update_notification(
         db=db, db_user=db_user, db_notification=db_notification, modify=modify
     )
 
+    before = snapshot("notification", db_notification)
     db_notification.account_id = modify.account_id
     db_notification.user_id = modify.user_id
     db_notification.level = modify.level
@@ -212,6 +228,9 @@ def update_notification(
     )
     db_notification.photo_url = modify.photo_url
 
+    changes = diff("notification", before, db_notification)
+    if changes:
+        _record_notification(db, "notification.edited", db_notification, changes)
     db.commit()
     db.refresh(db_notification)
 
@@ -219,6 +238,7 @@ def update_notification(
 
 
 def remove_notification(db: Session, db_notification: Notification):
+    _record_notification(db, "notification.deleted", db_notification)
     db.delete(db_notification)
     db.commit()
     return db_notification

@@ -7,6 +7,7 @@ from telebot.apihelper import ApiTelegramException
 
 from src import config
 from src.accounts.service import get_account
+from src.activity.service import record
 from src.commerce.schemas import OrderStatus, TransactionType
 from src.database import GetDB
 from src.notification.schemas import NotificationStatus
@@ -79,6 +80,13 @@ def approve_notification(call: types.CallbackQuery):
                 parse_mode="html",
             )
 
+            record(
+                db,
+                "notification.approved",
+                user_id=db_user.id,
+                summary=f"Notification {db_notification.id} approved",
+                details={"notification_id": db_notification.id},
+            )
             update_status(
                 db=db,
                 db_notification=db_notification,
@@ -94,6 +102,17 @@ def approve_notification(call: types.CallbackQuery):
             )
         except Exception as error:
             logging.error(error)
+            record(
+                db,
+                "notification.approved",
+                user_id=db_user.id,
+                result="failed",
+                summary=f"Notification {db_notification.id} approved but not sent",
+                details={
+                    "notification_id": db_notification.id,
+                    "error": type(error).__name__,
+                },
+            )
             update_status(
                 db=db,
                 db_notification=db_notification,
@@ -118,6 +137,13 @@ def decline_notification(call: types.CallbackQuery):
         elif db_notification.user_id:
             db_user = get_user(db=db, user_id=db_notification.user_id)
 
+        record(
+            db,
+            "notification.declined",
+            user_id=db_user.id,
+            summary=f"Notification {db_notification.id} declined",
+            details={"notification_id": db_notification.id},
+        )
         update_status(
             db=db,
             db_notification=db_notification,

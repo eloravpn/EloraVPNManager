@@ -8,6 +8,8 @@ from sqlalchemy import and_, case, distinct, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from src.activity.changes import diff, snapshot
+from src.activity.service import record
 from src.auto_message.models import AutoMessage, AutoMessageSend
 from src.campaign.models import Campaign
 from src.commerce.models import Service
@@ -97,12 +99,23 @@ def save_code(db: Session, user: User, text: str) -> Tuple[DiscountCode, Discoun
     code, offer = find_code(db, text, user.id)
     check_customer(db, offer, code, user, datetime.utcnow())
     user_id, code_id = user.id, code.id
+
+    def note():
+        record(
+            db,
+            "discount.code_saved",
+            user_id=user_id,
+            summary=f"Code of discount {offer.name} saved",
+            details={"offer_id": offer.id},
+        )
+
     row = db.get(DiscountSavedCode, user_id)
     if row is None:
         db.add(DiscountSavedCode(user_id=user_id, code_id=code_id))
     else:
         row.code_id = code_id
         row.created_at = datetime.utcnow()
+    note()
     try:
         db.commit()
     except IntegrityError:
@@ -112,6 +125,7 @@ def save_code(db: Session, user: User, text: str) -> Tuple[DiscountCode, Discoun
             {"code_id": code_id, "created_at": datetime.utcnow()},
             synchronize_session=False,
         )
+        note()  # the rollback removed the first one
         db.commit()
     return code, offer
 
@@ -156,6 +170,17 @@ def _set_services(db: Session, offer: DiscountOffer, data: OfferCreate) -> None:
         db.add(DiscountOfferService(offer_id=offer.id, service_id=service_id))
 
 
+def _record_offer(
+    db: Session, action: str, offer: DiscountOffer, changes: Optional[dict] = None
+) -> None:
+    record(
+        db,
+        action,
+        summary=f"Discount {offer.name} {action.split('.')[1]}",
+        details={"offer_id": offer.id, **(changes or {})},
+    )
+
+
 def create_offer(db: Session, data: OfferCreate, admin_username: str) -> DiscountOffer:
     _check_services(db, data)
     if data.code and db.query(DiscountCode.id).filter_by(code=data.code).first():
@@ -173,6 +198,7 @@ def create_offer(db: Session, data: OfferCreate, admin_username: str) -> Discoun
         _set_services(db, offer, data)
         if data.kind == OfferKind.shared:
             db.add(DiscountCode(offer_id=offer.id, code=data.code))
+        _record_offer(db, "discount.created", offer)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -191,10 +217,25 @@ def update_offer(db: Session, offer: DiscountOffer, data: OfferUpdate) -> Discou
         if current is None or data.code != current.code:
             raise DiscountChangeNotAllowed("The code of an offer cannot change.")
     _check_services(db, data)
+    before = snapshot("discount", offer)
+    services = sorted(
+        row[0]
+        for row in db.query(DiscountOfferService.service_id).filter(
+            DiscountOfferService.offer_id == offer.id
+        )
+    )
     for field in _OFFER_FIELDS:
         setattr(offer, field, getattr(data, field))
     try:
         _set_services(db, offer, data)
+        changes = diff("discount", before, offer)
+        if services != sorted(data.service_ids):
+            changes.setdefault("changed", {})["service_ids"] = [
+                services,
+                sorted(data.service_ids),
+            ]
+        if changes:
+            _record_offer(db, "discount.edited", offer, changes)
         db.commit()
     except IntegrityError:
         # a listed service was deleted since the check above
@@ -204,6 +245,8 @@ def update_offer(db: Session, offer: DiscountOffer, data: OfferUpdate) -> Discou
 
 
 def set_active(db: Session, offer: DiscountOffer, active: bool) -> DiscountOffer:
+    if offer.active != active:
+        _record_offer(db, "discount.resumed" if active else "discount.paused", offer)
     offer.active = active
     db.commit()
     return offer
@@ -243,6 +286,7 @@ def delete_offer(db: Session, offer: DiscountOffer) -> None:
         db.query(DiscountOfferService).filter(
             DiscountOfferService.offer_id == offer.id
         ).delete(synchronize_session=False)
+        _record_offer(db, "discount.deleted", offer)
         db.delete(offer)
         db.commit()
     except IntegrityError:

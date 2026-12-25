@@ -1,7 +1,7 @@
 """What an edit changed. Values are shown only for the fields listed here as shown;
 the rest may hold a secret or private text, so only their names are kept."""
 
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 FIELDS: Dict[str, Tuple[str, str]] = {  # subject: (shown, named only)
     "customer": (
@@ -81,3 +81,12 @@ def diff(subject: str, before: dict, after: Any) -> dict:
     if named:
         result["also_changed"] = named
     return result
+
+
+def take(changes: dict, field: str) -> Optional[list]:
+    """Move one field out of a diff, for a change that is an event of its own."""
+    changed = changes.get("changed", {})
+    values = changed.pop(field, None)
+    if not changed:
+        changes.pop("changed", None)
+    return values
