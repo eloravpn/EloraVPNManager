@@ -1,6 +1,6 @@
 import Chip from 'components/chip';
 import { enumLabel } from 'components/variables';
-import { getDayPersian } from 'utils';
+import { showMoment } from 'utils/moments';
 
 /** One word for an admin: what stops them from working comes first. */
 export const statusOf = ({ enable, must_change_password }) => {
@@ -36,7 +36,7 @@ const columns = [
     headerName: 'Last sign-in',
     field: 'last_login_at',
     minWidth: 140,
-    renderCell: ({ row }) => (row.last_login_at ? getDayPersian(row.last_login_at) : 'Never')
+    renderCell: ({ row }) => (row.last_login_at ? showMoment(row.last_login_at) : 'Never')
   },
   {
     headerName: 'Status',

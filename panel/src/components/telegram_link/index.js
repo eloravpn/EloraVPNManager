@@ -1,6 +1,6 @@
 import { Link, Stack, Typography } from '@mui/material';
 import OneTimeSecret from 'components/one_time_secret';
-import { getDayPersian } from 'utils';
+import { showMoment } from 'utils/moments';
 
 /** A new link, for the admin who opens it in Telegram. */
 const TelegramLink = ({ link, paymentBotUrl }) => (
@@ -8,7 +8,7 @@ const TelegramLink = ({ link, paymentBotUrl }) => (
     <OneTimeSecret
       label="Link"
       value={link.url}
-      note={`The link works once, until ${getDayPersian(link.expires_at, 'HH:mm')}. Whoever opens it gets this admin's rights in the bot.`}
+      note={`The link works once, until ${showMoment(link.expires_at)}. Whoever opens it gets this admin's rights in the bot.`}
     />
     <Link href={link.url} target="_blank" rel="noopener noreferrer">
       Open in Telegram

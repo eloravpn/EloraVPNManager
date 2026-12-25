@@ -23,7 +23,8 @@ import {
 } from '@mui/material';
 import Status from 'components/chip/Status';
 import React, { Fragment, useMemo, useState } from 'react';
-import { getDayPersian, separateNum } from 'utils';
+import { separateNum } from 'utils';
+import { showMoment } from 'utils/moments';
 import { getOrderNetAmount, summarizeCustomerContext } from './customerStats';
 
 export const OrderInfo = ({ orders = [], user = null, balance = 0, isLoading = false }) => {
@@ -100,7 +101,7 @@ export const OrderInfo = ({ orders = [], user = null, balance = 0, isLoading = f
             ) : summary.lastPurchase ? (
               <>
                 <Typography variant="subtitle2" fontWeight={700}>
-                  {summary.lastPurchase.date ? getDayPersian(summary.lastPurchase.date) : '—'}
+                  {summary.lastPurchase.date ? showMoment(summary.lastPurchase.date) : '—'}
                 </Typography>
                 <Typography variant="caption" color="text.secondary" noWrap>
                   {summary.lastPurchase.serviceName} • {separateNum(summary.lastPurchase.netAmount)}
@@ -180,7 +181,7 @@ export const OrderInfo = ({ orders = [], user = null, balance = 0, isLoading = f
                           <Typography variant="caption" color="text.secondary" component="span">
                             {separateNum(netAmount)}
                             {discount > 0 ? ` (Discount: -${separateNum(discount)})` : ''} •{' '}
-                            {orderDate ? getDayPersian(orderDate) : '—'}
+                            {orderDate ? showMoment(orderDate) : '—'}
                           </Typography>
                         }
                       />

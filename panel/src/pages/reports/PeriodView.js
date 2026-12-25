@@ -47,6 +47,7 @@ const PeriodView = ({ url, initial, children }) => {
             ].map(([name, label]) => (
               <Box key={name} flex="1 1 160px">
                 <DatePicker
+                  day
                   name={name}
                   label={label}
                   slotProps={{
@@ -56,7 +57,9 @@ const PeriodView = ({ url, initial, children }) => {
                 />
               </Box>
             ))}
-            <Button type="submit">Show</Button>
+            <Button type="submit" sx={{ alignSelf: 'flex-start' }}>
+              Show
+            </Button>
           </Box>
         </Form>
       </Formik>
