@@ -18,6 +18,13 @@ class MoveGuideTest(unittest.TestCase):
         self.assertGreater(len(english), 5)
         self.assertEqual(english, persian)
 
+    def test_the_old_script_keeps_the_installation(self):
+        # without --update it puts a new installation in the place of the old one
+        for name in ("migrate-to-docker.md", "migrate-to-docker.fa.md"):
+            text = (DOCS / name).read_text(encoding="utf-8")
+            self.assertIn("--update --version v1.27.3", text)
+            self.assertEqual(text.count("--version v1"), 1)
+
 
 class ImageAddressTest(unittest.TestCase):
     def test_the_release_publishes_where_servers_look(self):
