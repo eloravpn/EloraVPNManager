@@ -125,6 +125,8 @@ class Payment(Base):
     bonus_threshold_applied = Column(BigInteger, nullable=True)
     bonus_percent_applied = Column(Integer, nullable=True)
     reviewed_by_admin_id = Column(BigInteger, nullable=True)
+    # the username; the line above is a Telegram ID, and only from the bot
+    reviewed_by = Column(String(128), nullable=True)
     reviewed_at = Column(DateTime, nullable=True)
     reject_reason = Column(String(300), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)

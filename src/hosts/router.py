@@ -26,7 +26,7 @@ def add_host(
     host: HostCreate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_host_zone = service.get_host_zone(db, host.host_zone_id)
     if not db_host_zone:
@@ -51,7 +51,7 @@ def modify_host(
     host: HostModify,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_host = service.get_host(db, host_id)
     if not db_host:
@@ -73,7 +73,7 @@ def modify_host(
 def copy_host(
     host_id: int,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_host = service.get_host(db, host_id=host_id)
     if not db_host:
@@ -86,7 +86,7 @@ def copy_host(
 def get_host(
     host_id: int,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_host = service.get_host(db, host_id)
     if not db_host:
@@ -99,7 +99,7 @@ def get_host(
 def get_host(
     host_id: int,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_host = service.get_host(db, host_id)
     if not db_host:
@@ -118,7 +118,7 @@ def get_hosts(
     q: str = None,
     zone_id: int = 0,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     if sort is not None:
         opts = sort.strip(",").split(",")
@@ -150,7 +150,7 @@ def get_hosts(
 def add_host(
     host_zone: HostZoneCreate,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     try:
         db_host_zone = service.create_host_zone(db=db, host_zone=host_zone)
@@ -167,7 +167,7 @@ def modify_host(
     host_zone_id: int,
     host_zone: HostZoneModify,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_host_zone = service.get_host_zone(db, host_zone_id)
     if not db_host_zone:
@@ -187,7 +187,7 @@ def modify_host(
 def get_host(
     host_zone_id: int,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_host_zone = service.get_host_zone(db, host_zone_id)
     if not db_host_zone:

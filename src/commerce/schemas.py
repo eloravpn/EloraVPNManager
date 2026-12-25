@@ -256,6 +256,8 @@ class PaymentResponse(PaymentBase):
     submitted_amount: Optional[int] = None
     verified_by: Optional[str] = None
     verified_at: Optional[datetime] = None
+    # who approved or rejected a bot top-up; empty for older ones
+    reviewed_by: Optional[str] = None
     created_at: datetime
     modified_at: datetime
 

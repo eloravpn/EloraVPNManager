@@ -1,6 +1,6 @@
 # Inbounds and links
 
-An inbound in Elora stands for one inbound on an x-ui server. Its links are what customers get in their subscription. Both are on the **Inbounds** page of the panel.
+An inbound in Elora stands for one inbound on an x-ui server. Its links are what customers get in their subscription. Both are on the **Inbounds** page of the panel, which only owners can open.
 
 ## Fields and columns
 

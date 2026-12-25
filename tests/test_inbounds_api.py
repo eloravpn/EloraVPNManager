@@ -150,10 +150,10 @@ class InboundTest(InboundsApiCase):
             inbound.id, self.modify(inbound, **changes), db=self.db, admin=None
         )
 
-    def test_every_route_needs_an_admin(self):
+    def test_every_route_needs_an_owner(self):
         for route in router.router.routes:
             calls = [d.call for d in route.dependant.dependencies]
-            self.assertIn(Admin.get_current, calls, route.path)
+            self.assertIn(Admin.get_owner, calls, route.path)
 
     def test_a_new_inbound_fills_the_old_columns(self):
         inbound = self.create(type="trojan", flow="xtls-rprx-vision")

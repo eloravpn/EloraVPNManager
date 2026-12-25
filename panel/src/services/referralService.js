@@ -23,6 +23,12 @@ export const saveReferralSettings = (values) => {
   });
 };
 
+/** The part of the invite settings every admin may read. */
+export const getInviteText = () =>
+  HttpService()
+    .get(api.campaignInviteText)
+    .then(({ data }) => data);
+
 export const getInviteBotName = () =>
   HttpService()
     .get(api.campaignInviteBot)

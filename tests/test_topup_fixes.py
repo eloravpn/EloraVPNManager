@@ -9,6 +9,7 @@ from src.commerce.models import Payment, PaymentAccount
 from src.commerce.schemas import PaymentStatus
 from src.topup import admin as topup_admin, flow, messages, service
 from src.users.models import User
+from tests.admin_db import fixed_access
 from tests.test_topup_handlers import FakeMessenger
 from tests.topup_db import make_engine
 
@@ -58,7 +59,7 @@ class TestCardAfterDecision(unittest.TestCase):
         self.admin_msg = RecordingMessenger()
         self.admin = topup_admin.TopupAdmin(
             lambda: contextlib.nullcontext(self.db),
-            [999],
+            fixed_access([999]),
             self.customer,
             self.admin_msg,
         )
@@ -111,7 +112,7 @@ class TestCardAfterDecision(unittest.TestCase):
     def test_failed_customer_notice_does_not_raise_or_undo_approval(self):
         admin = topup_admin.TopupAdmin(
             lambda: contextlib.nullcontext(self.db),
-            [999],
+            fixed_access([999]),
             BrokenMessenger(),
             self.admin_msg,
         )

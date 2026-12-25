@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import HttpService from 'components/httpService';
 import Inbounds from '..';
+import { OWNER } from 'testUtils';
 import { host } from './data';
 
 beforeAll(() => {
@@ -29,6 +30,7 @@ export const serve = (inbounds, hosts = [host]) => {
     })
   };
   server.get = jest.fn((url, { params } = {}) => {
+    if (url === 'admin/me') return Promise.resolve({ data: OWNER });
     const one = url.match(/^inbounds\/(\d+)$/);
     return Promise.resolve({
       data: one ? server.inbounds.find((i) => i.id === +one[1]) : lists[url](params)

@@ -22,7 +22,8 @@ import { OrderInfo } from 'pages/components/user_info/OrderInfo';
 import PriceSummary from 'pages/payments/add_edit/PriceSummary';
 import { formatPaymentAccountLabel } from 'pages/payments/add_edit/discountUtils';
 import { memo, useEffect, useMemo, useState } from 'react';
-import { convertByteToInt, convertToByte, getDayPersian, separateNum } from 'utils';
+import { convertByteToInt, convertToByte, separateNum } from 'utils';
+import { showMoment } from 'utils/moments';
 import * as yup from 'yup';
 import { discountToBalance, orderPrice, orderRequest, planValues, priceOf } from '../rules';
 
@@ -77,7 +78,7 @@ const validationSchema = yup.object({
 const accountLabel = ({ id, email, used_traffic, data_limit, expired_at }) =>
   `#${id} | ${email} | ${convertByteToInt(used_traffic).toFixed(1)}/${convertByteToInt(
     data_limit
-  ).toFixed(1)} GB | ${expired_at ? `until ${getDayPersian(expired_at)}` : 'no end date'}`;
+  ).toFixed(1)} GB | ${expired_at ? `until ${showMoment(expired_at)}` : 'no end date'}`;
 
 /**
  * The one form for an order: a row with an `id` is edited, anything else is a new order,

@@ -1,16 +1,20 @@
 import { act, render, screen } from '@testing-library/react';
 import dayjs from 'dayjs';
-import { MemoryRouter } from 'react-router-dom';
 import Http from 'components/httpService/Http';
 import Notification from 'components/toast';
-import groups from 'layout/MenuConfig';
+import { visibleGroups } from 'layout/MenuConfig';
 import Hosts from 'pages/hosts';
 import AppRoutes from 'routes';
+import { renderWithStore, signIn } from 'testUtils';
 import { host, inbound } from './testing/data';
 import { action, serve } from './testing/page';
 
 jest.mock('axios', () => ({}));
-jest.mock('components/httpService', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('components/httpService', () => ({
+  __esModule: true,
+  default: jest.fn(),
+  ADMIN_CHANGED: 'admin-changed'
+}));
 jest.mock('components/httpService/Http', () => ({
   __esModule: true,
   default: { success: jest.fn(), error: jest.fn() }
@@ -60,16 +64,12 @@ test('leaving the hosts before an answer is not an error', async () => {
 });
 
 test('the old address of the configs opens the one Inbounds page', async () => {
-  const servers = groups.find(({ title }) => title === 'Servers');
+  const servers = visibleGroups('owner').find(({ title }) => title === 'Servers');
   expect(servers.items.map(({ title }) => title)).toEqual(['Zones', 'Hosts', 'Inbounds']);
 
-  localStorage.setItem('elora_appData', JSON.stringify({ value: { token: 'test' } }));
+  signIn();
   serve([inbound]);
-  render(
-    <MemoryRouter initialEntries={['/inbounds/configs']}>
-      <AppRoutes />
-    </MemoryRouter>
-  );
+  renderWithStore(<AppRoutes />, { path: '/inbounds/configs' });
   expect(await screen.findByText('Main')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Inbounds' })).toBeInTheDocument();
 });

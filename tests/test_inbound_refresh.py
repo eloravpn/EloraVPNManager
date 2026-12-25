@@ -840,13 +840,13 @@ class RoutesTest(RefreshCase):
             (404, "Host not found"),
         )
 
-    def test_refresh_needs_an_admin(self):
+    def test_refresh_needs_an_owner(self):
         (route,) = [
             route
             for route in middleware_router.middleware_router.routes
             if route.path.endswith("/refresh")
         ]
-        self.assertIn(Admin.get_current, [d.call for d in route.dependant.dependencies])
+        self.assertIn(Admin.get_owner, [d.call for d in route.dependant.dependencies])
 
     def check(self, call, items):
         def check_host(*args, on_list=None):

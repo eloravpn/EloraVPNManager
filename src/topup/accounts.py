@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from typing import Iterable, List, Optional
+from typing import List, Optional
 
 from src.commerce.models import Payment, PaymentAccount
 from src.commerce.schemas import PaymentStatus
 from src.topup import flow, messages, service
+from src.topup.access import AdminAccess
 from src.topup.bonus import parse_whole_number
 from src.topup.config import set_bonus_rule
 from src.topup.messenger import Button, Messenger
@@ -19,17 +20,23 @@ def _fmt(amount: Optional[int]) -> str:
 class AccountAdmin:
     """Admin menu, account list, and bonus settings. Tokens use the ta: prefix."""
 
-    def __init__(self, session_factory, admin_ids: Iterable[int], admin: Messenger):
+    def __init__(self, session_factory, access: AdminAccess, admin: Messenger):
         self._session = (
             session_factory  # callable -> context manager yielding a Session
         )
-        self._admins = set(admin_ids)
+        self._access = access
         self._admin = admin
 
     def _allowed(self, user_id: int, chat_id: int) -> bool:
-        if user_id in self._admins:
+        if self._access.is_admin(user_id):
             return True
         self._admin.send_text(chat_id, messages.NOT_ADMIN)
+        return False
+
+    def _may_edit(self, user_id: int, chat_id: int) -> bool:
+        if self._access.is_owner(user_id):
+            return True
+        self._admin.send_text(chat_id, messages.NOT_OWNER)
         return False
 
     # ---- screens ----------------------------------------------------------------
@@ -65,7 +72,7 @@ class AccountAdmin:
         """/help: list the commands this user may run."""
         commands = (
             messages.ADMIN_COMMANDS
-            if user_id in self._admins
+            if self._access.is_admin(user_id)
             else messages.PUBLIC_COMMANDS
         )
         lines = [f"/{name} — {description}" for name, description in commands]
@@ -114,15 +121,17 @@ class AccountAdmin:
                 threshold=_fmt(account.bonus_threshold),
                 percent=f"{account.bonus_percent or 0}٪",
             )
-        buttons = [
-            [Button("تغییر وضعیت", f"ta:st:{account_id}")],
-            [
-                Button("ویرایش آستانه", f"ta:thr:{account_id}"),
-                Button("ویرایش درصد", f"ta:pct:{account_id}"),
-            ],
-            [Button("حذف بونس", f"ta:del:{account_id}")],
-            [Button("بازگشت", "ta:accts")],
-        ]
+        buttons = []
+        if self._access.is_owner(user_id):
+            buttons = [
+                [Button("تغییر وضعیت", f"ta:st:{account_id}")],
+                [
+                    Button("ویرایش آستانه", f"ta:thr:{account_id}"),
+                    Button("ویرایش درصد", f"ta:pct:{account_id}"),
+                ],
+                [Button("حذف بونس", f"ta:del:{account_id}")],
+            ]
+        buttons.append([Button("بازگشت", "ta:accts")])
         self._admin.send_text(chat_id, text, buttons)
 
     # ---- actions ----------------------------------------------------------------
@@ -131,7 +140,7 @@ class AccountAdmin:
         self, user_id: int, chat_id: int, account_id: int, field: str
     ) -> None:
         """Screen G: field is 'thr' or 'pct'."""
-        if not self._allowed(user_id, chat_id):
+        if not self._may_edit(user_id, chat_id):
             return
         step = "EDIT_THRESHOLD" if field == "thr" else "EDIT_PERCENT"
         with self._session() as db:
@@ -153,11 +162,20 @@ class AccountAdmin:
         )
         self._admin.send_text(chat_id, prompt)
 
-    def handle_edit_input(self, chat_id: int, text: Optional[str]) -> None:
+    def handle_edit_input(
+        self, user_id: int, chat_id: int, text: Optional[str]
+    ) -> None:
         reply = None
         with self._session() as db:
             state = flow.get_step(db, chat_id, "admin")
             if state is None or state.step not in EDIT_STEPS:
+                return
+            admin_id = state.payload["admin_id"]
+            if user_id != admin_id:  # someone else in a group
+                return
+            # they may have lost the right since the question was asked
+            if not self._may_edit(admin_id, chat_id):
+                flow.clear(db, chat_id, "admin")
                 return
             account_id = state.payload["account_id"]
             account = db.get(PaymentAccount, account_id)
@@ -184,7 +202,8 @@ class AccountAdmin:
                             account_id=account_id,
                             threshold=threshold,
                             percent=percent,
-                            admin_id=state.payload["admin_id"],
+                            admin_id=admin_id,
+                            admin_username=self._access.username_of(admin_id),
                         )
                     except service.InvalidBonusRule:
                         reply = messages.EDIT_BAD
@@ -196,7 +215,7 @@ class AccountAdmin:
         )  # invalid input keeps the step: retry or /cancel
 
     def remove_bonus(self, user_id: int, chat_id: int, account_id: int) -> None:
-        if not self._allowed(user_id, chat_id):
+        if not self._may_edit(user_id, chat_id):
             return
         with self._session() as db:
             try:
@@ -206,6 +225,7 @@ class AccountAdmin:
                     threshold=None,
                     percent=None,
                     admin_id=user_id,
+                    admin_username=self._access.username_of(user_id),
                 )
             except service.NotFound:
                 self._admin.send_text(chat_id, messages.ACCOUNT_NOT_FOUND)
@@ -213,14 +233,21 @@ class AccountAdmin:
         self.show_account(user_id, chat_id, account_id)
 
     def toggle_status(self, user_id: int, chat_id: int, account_id: int) -> None:
-        if not self._allowed(user_id, chat_id):
+        if not self._may_edit(user_id, chat_id):
             return
         with self._session() as db:
             account = db.get(PaymentAccount, account_id)
             if account is None:
                 self._admin.send_text(chat_id, messages.ACCOUNT_NOT_FOUND)
                 return
-            account.enable = not bool(account.enable)
+            old, new = bool(account.enable), not account.enable
+            account.enable = new
+            self._access.record(
+                db,
+                user_id,
+                "payment_account_edited",
+                {"payment_account_id": account_id, "enable": {"old": old, "new": new}},
+            )
             db.commit()
         self.show_account(user_id, chat_id, account_id)
 

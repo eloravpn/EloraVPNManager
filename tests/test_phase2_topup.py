@@ -20,6 +20,7 @@ from src.telegram.user import captions, purchase
 from src.topup import admin as topup_admin, flow, messages, resume, service
 from src.topup.bonus import parse_toman_amount
 from src.users.models import User
+from tests.admin_db import fixed_access
 from tests.test_phase1_bot_conversation import CHAT, BotCase
 from tests.test_topup_handlers import FakeMessenger
 from tests.topup_db import make_engine
@@ -489,7 +490,7 @@ class Admin(unittest.TestCase):
         self.admin_msg.edit_text = lambda *a: None
         self.admin = topup_admin.TopupAdmin(
             lambda: contextlib.nullcontext(self.db),
-            [999],
+            fixed_access([999]),
             self.customer,
             self.admin_msg,
         )

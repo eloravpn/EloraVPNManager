@@ -1,7 +1,10 @@
 import { Box, Button, List, ListItemButton, ListSubheader, Typography } from '@mui/material';
 import { useLocalStorage } from 'hooks/useLocalStorage';
+import useMe from 'hooks/useMe';
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { useDispatch } from 'react-redux';
 import { Link, useParams } from 'react-router-dom';
+import { saveMe } from 'store/action/me';
 import { tokens } from 'theme/tokens';
 import Article from './Article';
 import { addressOf, homeOf, linkFor, loadManifest, loadPage } from './helpContent';
@@ -38,8 +41,7 @@ const OTHER = { en: { lang: 'fa', name: 'فارسی' }, fa: { lang: 'en', name: 
 // The guide has no panel layout around it. index.css makes every <main> a full-height flex box.
 const STANDALONE = { component: 'main', display: 'block', height: 'auto', mx: 'auto', p: 2 };
 
-const HelpPage = ({ audience }) => {
-  const [lang, setLang] = useLocalStorage('helpLang', 'fa', -1);
+const HelpPages = ({ audience, lang, setLang }) => {
   const slug = useParams()['*'];
   const [manifest, setManifest] = useState(null);
   const [loaded, setLoaded] = useState({});
@@ -193,5 +195,27 @@ const HelpPage = ({ audience }) => {
     </Box>
   );
 };
+
+// Customers have no profile: their browser remembers the language.
+const CustomerGuide = () => {
+  const [lang, setLang] = useLocalStorage('helpLang', 'fa', -1);
+  return <HelpPages audience="customers" lang={lang} setLang={setLang} />;
+};
+
+const OperatorHelp = () => {
+  const me = useMe();
+  const dispatch = useDispatch();
+  const [lang, setLang] = useState(me?.language ?? 'fa');
+
+  const change = (language) => {
+    setLang(language);
+    // Reading goes on when the choice cannot be saved.
+    dispatch(saveMe({ language })).catch(() => {});
+  };
+  return <HelpPages audience="operators" lang={lang} setLang={change} />;
+};
+
+const HelpPage = ({ audience }) =>
+  audience === 'operators' ? <OperatorHelp /> : <CustomerGuide />;
 
 export default HelpPage;

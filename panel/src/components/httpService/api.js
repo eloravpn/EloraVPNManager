@@ -1,4 +1,6 @@
 const api = {
+  me: 'admin/me',
+  admins: 'admins',
   notifications: 'notifications',
   campaigns: 'campaigns',
   discounts: 'discounts',
@@ -22,6 +24,7 @@ const api = {
   settings: 'settings',
   referralSettings: 'referral/settings',
   campaignInvite: 'campaigns/invite',
+  campaignInviteText: 'campaigns/invite/text',
   campaignInviteBot: 'campaigns/invite/bot',
   version: 'version',
   hostZones: 'host-zones',

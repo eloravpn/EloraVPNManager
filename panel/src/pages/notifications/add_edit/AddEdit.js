@@ -20,7 +20,8 @@ import useUsers from 'hooks/useUsers';
 import UserSelect from 'pages/components/select/users';
 import UserInfo from 'pages/components/user_info';
 import { Fragment, memo, useEffect, useState } from 'react';
-import { convertByteToInt, getDayPersian, stringAvatar } from 'utils';
+import { convertByteToInt, stringAvatar } from 'utils';
+import { showMoment } from 'utils/moments';
 import * as yup from 'yup';
 import AddOneFrom from '../AddOne';
 
@@ -152,7 +153,7 @@ const AddEdit = (props) => {
                       1
                     )}/${convertByteToInt(option.data_limit).toFixed(
                       1
-                    )} - Until ${getDayPersian(option.expired_at)}`
+                    )} - Until ${showMoment(option.expired_at)}`
                   }
                   renderOption={(
                     props,
@@ -206,7 +207,7 @@ const AddEdit = (props) => {
                                   <Grid item>
                                     <AvTimer color="primary" />
                                   </Grid>
-                                  <Grid item>{getDayPersian(expired_at)}</Grid>
+                                  <Grid item>{showMoment(expired_at)}</Grid>
                                 </Grid>
                               </Grid>
                               <Grid item xs={6} md={4}>

@@ -43,11 +43,11 @@ describe('offerSummary', () => {
       all_services: false,
       service_ids: [1, 2],
       first_purchase_only: true,
-      ends_at: dayjs('2026-12-20T09:00:00'),
+      ends_at: dayjs('2026-12-20T09:00:00Z'),
       max_uses: 100
     });
     expect(offerSummary(values)).toBe(
-      '20% off (up to 100,000) on 2 services, first purchase only, until 20 Dec, 100 uses'
+      '20% off (up to 100,000) on 2 services, first purchase only, until 1405/9/29 12:30, 100 uses'
     );
   });
 

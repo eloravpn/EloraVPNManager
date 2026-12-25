@@ -112,6 +112,27 @@ def update_status(
     return db_notification
 
 
+def claim_decision(
+    db: Session, notification_id: int, *, status: NotificationStatus, approve: bool
+) -> bool:
+    """An admin's decision about a waiting message. False when it is already decided.
+
+    Approve with the status `sent`, before sending: a row that is pending and
+    approved belongs to the notification job, which would send it a second time.
+    """
+    claimed = (
+        db.query(Notification)
+        .filter(
+            Notification.id == notification_id,
+            Notification.status == NotificationStatus.pending,
+            or_(Notification.approve.is_(None), Notification.approve.is_(False)),
+        )
+        .update({"status": status, "approve": approve}, synchronize_session=False)
+    )
+    db.commit()
+    return bool(claimed)
+
+
 def get_notifications(
     db: Session,
     offset: Optional[int] = None,

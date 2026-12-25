@@ -23,7 +23,7 @@ router = APIRouter()
 def add_inbound(
     inbound: InboundCreate,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_host = host_service.get_host(db, inbound.host_id)
     if not db_host:
@@ -43,7 +43,7 @@ def modify_inbound(
     inbound_id: int,
     inbound: InboundModify,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_inbound = service.get_inbound(db, inbound_id)
     if not db_inbound:
@@ -63,7 +63,7 @@ def modify_inbound(
 def get_inbound(
     inbound_id: int,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_inbound = service.get_inbound(db, inbound_id)
     if not db_inbound:
@@ -76,7 +76,7 @@ def get_inbound(
 def delete_inbound(
     inbound_id: int,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_inbound = service.get_inbound(db, inbound_id)
     if not db_inbound:
@@ -95,7 +95,7 @@ def get_inbounds(
     host_id: int = 0,
     q: str = None,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     if sort is not None:
         opts = sort.strip(",").split(",")
@@ -125,7 +125,7 @@ def get_inbounds(
 def add_link(
     link: InboundLinkCreate,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     if not service.get_inbound(db, link.inbound_id):
         raise HTTPException(status_code=404, detail="Inbound not found")
@@ -138,7 +138,7 @@ def modify_link(
     link_id: int,
     link: InboundLinkModify,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_link = service.get_link(db, link_id)
     if not db_link:
@@ -153,7 +153,7 @@ def modify_link(
 def copy_link(
     link_id: int,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_link = service.get_link(db, link_id)
     if not db_link:
@@ -171,7 +171,7 @@ def copy_link(
 def delete_link(
     link_id: int,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_link = service.get_link(db, link_id)
     if not db_link:

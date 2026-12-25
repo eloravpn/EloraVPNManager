@@ -15,7 +15,10 @@ with patch.object(TeleBot, "infinity_polling") as polling, patch.object(
     apihelper, "_make_request", return_value=True
 ) as request:
     import src
+    from src.admins.models import AdminAccount, AdminAuditLog
 
+    tables = [AdminAccount.__table__, AdminAuditLog.__table__]
+    src.Base.metadata.create_all(src.engine, tables=tables)
     asyncio.run(src.app.router.startup())
     running = src.scheduler.running
     asyncio.run(src.app.router.shutdown())

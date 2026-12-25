@@ -14,9 +14,9 @@ engine = create_engine(
     hide_parameters=True,  # an error text would quote passwords
 )
 
-SessionLocal = sessionmaker(
-    autocommit=False, autoflush=False, expire_on_commit=False, bind=engine
-)
+# the tests open their sessions with these too: both change when rows are written and read
+SESSION_OPTIONS = dict(autocommit=False, autoflush=False, expire_on_commit=False)
+SessionLocal = sessionmaker(**SESSION_OPTIONS, bind=engine)
 
 
 class GetDB:  # Context Manager

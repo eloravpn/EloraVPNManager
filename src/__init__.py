@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi_responses import custom_openapi
 
 from src.accounts.router import router as account_router
+from src.admins import first_owner
 from src.admins.router import router as admin_router
 from src.admins.schemas import Admin
 from src.club.user_router import club_user_router
@@ -24,7 +25,7 @@ from src.commerce.router import (
 )
 from src.config import CHECK_MODE, DOCS, DEBUG, UVICORN_HOST, UVICORN_PORT
 from src.logger import logger
-from src.database import Base, engine
+from src.database import Base, GetDB, engine
 from src.hosts.router import host_router as host_router
 from src.hosts.router import host_zone_router as host_zone_router
 from src.inbounds.router import router as inbound_router
@@ -64,6 +65,15 @@ app = FastAPI(
     redoc_url="/redoc" if DOCS else None,
     debug=DEBUG,
 )
+
+
+# Above every other startup hook: the bot asks the database who is an admin.
+# Also in check mode, where an update tries a new version.
+@app.on_event("startup")
+def create_first_owner():
+    with GetDB() as db:
+        first_owner.ensure(db)
+
 
 scheduler = BackgroundScheduler(
     {"apscheduler.job_defaults.max_instances": 1}, timezone="UTC"
@@ -138,7 +148,9 @@ async def custom_http_exception_handler(request: Request, exc: StarletteHTTPExce
         # If path starts with /api, return 404 API error
         if request.url.path.startswith("/api/"):
             return JSONResponse(
-                status_code=404, content={"detail": "API endpoint not found"}
+                status_code=404,
+                content={"detail": "API endpoint not found"},
+                headers=getattr(exc, "headers", None),
             )
 
         # For all other paths, serve index.html
@@ -147,7 +159,9 @@ async def custom_http_exception_handler(request: Request, exc: StarletteHTTPExce
             return FileResponse(index_path)
 
     return JSONResponse(
-        status_code=exc.status_code, content={"detail": str(exc.detail)}
+        status_code=exc.status_code,
+        content={"detail": str(exc.detail)},
+        headers=getattr(exc, "headers", None),
     )
 
 
@@ -175,7 +189,7 @@ from src.club import jobs  # noqa
 
 
 @app.post(path="/api/restart")
-async def restart_server(admin: Admin = Depends(Admin.get_current)):
+async def restart_server(admin: Admin = Depends(Admin.get_owner)):
     try:
         os.kill(os.getpid(), signal.SIGTERM)
         return JSONResponse({"message": "Server restarting..."})

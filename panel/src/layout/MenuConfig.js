@@ -29,14 +29,15 @@ const groups = [
   {
     title: 'Servers',
     items: [
-      { title: 'Zones', icon: 'public', page: 'zones' },
-      { title: 'Hosts', icon: 'dns', page: 'hosts' },
-      { title: 'Inbounds', icon: 'input', page: 'inbounds' }
+      { title: 'Zones', icon: 'public', page: 'zones', owner: true },
+      { title: 'Hosts', icon: 'dns', page: 'hosts', owner: true },
+      { title: 'Inbounds', icon: 'input', page: 'inbounds', owner: true }
     ]
   },
   {
     items: [
-      { title: 'Settings', icon: 'settings', page: 'settings' },
+      { title: 'Admins', icon: 'admin_panel_settings', page: 'admins', owner: true },
+      { title: 'Settings', icon: 'settings', page: 'settings', owner: true },
       { title: 'Help', icon: 'help', page: 'help' }
     ]
   }
@@ -44,10 +45,19 @@ const groups = [
 
 const pages = groups.flatMap((group) => group.items.map((item) => item.page));
 
+/** The menu for a role: items marked `owner` are for owners only. */
+export const visibleGroups = (role) =>
+  groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.owner || role === 'owner')
+    }))
+    .filter(({ items }) => items.length > 0);
+
+export const visiblePages = (role) => visibleGroups(role).flatMap(({ items }) => items);
+
 /** The menu page a path belongs to: /orders/1 is Orders. */
 export const activePage = (pathname) => {
   if (pathname === '/') return 'dashboard';
   return pages.find((page) => `${pathname}/`.startsWith(`/${page}/`));
 };
-
-export default groups;

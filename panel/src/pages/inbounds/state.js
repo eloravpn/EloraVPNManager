@@ -2,7 +2,8 @@ import { Stack, Typography } from '@mui/material';
 import Chip from 'components/chip';
 import Tooltip from 'components/tooltip';
 import dayjs from 'dayjs';
-import { getDayPersian, parseServerTime } from 'utils';
+import { parseServerTime } from 'utils';
+import { showMoment } from 'utils/moments';
 
 const state = (text, color, note = '') => ({ text, color, note });
 
@@ -14,7 +15,7 @@ export const inboundState = (row) => {
     return state(
       'Missing in x-ui',
       'error',
-      `Not found since ${getDayPersian(missing_since)}. Accounts are not changed.`
+      `Not found since ${showMoment(missing_since)}. Accounts are not changed.`
     );
   if (x_ui_state === 'other_type')
     return state(
@@ -23,7 +24,7 @@ export const inboundState = (row) => {
       `x-ui now has ${other_protocol} under this ID. Accounts are not changed. If the inbound has another ID in x-ui now, edit the ID here. Removing it also deletes its links.`
     );
   if (host.last_error) {
-    const since = host.last_contact_at ? `Since ${getDayPersian(host.last_contact_at)}. ` : '';
+    const since = host.last_contact_at ? `Since ${showMoment(host.last_contact_at)}. ` : '';
     return state('Not reached', 'warning', since + host.last_error);
   }
   if (x_ui_state === 'not_read') return state('Not read yet', 'default');
@@ -50,7 +51,7 @@ export const hostContact = ({ last_contact_at, last_error }) => {
   const color = last_error ? 'warning' : 'default';
   if (!last_contact_at) return state('Never', color, last_error || '');
   if (last_error)
-    return state(`Not reached since ${getDayPersian(last_contact_at)}`, color, last_error);
+    return state(`Not reached since ${showMoment(last_contact_at)}`, color, last_error);
   return state(age(last_contact_at), color);
 };
 

@@ -16,6 +16,8 @@ import api from 'components/httpService/api';
 import Http from 'components/httpService/Http';
 import Notification from 'components/toast';
 import { convertByteToInt } from 'utils';
+import { showDay } from 'utils/moments';
+import { endOfDay, startOfDay } from 'utils/tehranDays';
 import { Add } from '@mui/icons-material';
 import Button from 'components/button';
 import UserSelect from 'pages/components/select/users';
@@ -45,17 +47,14 @@ const EMPTY_FILTERS = {
   end_date: null
 };
 
-const edgeOfDay = (value, edge) =>
-  value && dayjs(value).isValid() ? dayjs(value)[edge]('day').toISOString() : null;
-
 // null drops the param; every key is here, so a cleared field leaves the grid too
 export const toParams = (values) => ({
   method: values.method || null,
   verify: values.verify || null,
   payment_account_id: values.payment_account_id || null,
   user_id: values.user_id || null,
-  start_date: edgeOfDay(values.start_date, 'startOf'),
-  end_date: edgeOfDay(values.end_date, 'endOf')
+  start_date: startOfDay(values.start_date),
+  end_date: endOfDay(values.end_date)
 });
 
 const describeFilters = (values) =>
@@ -64,8 +63,8 @@ const describeFilters = (values) =>
     values.verify && (values.verify === 'true' ? 'Verified' : 'Unverified'),
     values.payment_account_id && `Bank account #${values.payment_account_id}`,
     values.user_id && `Customer #${values.user_id}`,
-    values.start_date && `From ${dayjs(values.start_date).format('YYYY-MM-DD')}`,
-    values.end_date && `To ${dayjs(values.end_date).format('YYYY-MM-DD')}`
+    values.start_date && `From ${showDay(dayjs(values.start_date).format('YYYY-MM-DD'))}`,
+    values.end_date && `To ${showDay(dayjs(values.end_date).format('YYYY-MM-DD'))}`
   ].filter(Boolean);
 
 const Payments = () => {
@@ -171,8 +170,8 @@ const Payments = () => {
                 )}
               />
               <UserSelect name="user_id" label="Customer" />
-              <DatePicker name="start_date" label="Paid from" />
-              <DatePicker name="end_date" label="Paid to" />
+              <DatePicker day name="start_date" label="Paid from" />
+              <DatePicker day name="end_date" label="Paid to" />
             </Stack>
             <FilterButtons onClear={clearFilters} />
           </Form>

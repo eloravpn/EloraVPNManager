@@ -43,8 +43,8 @@ describe('Payments E2E follow-up regressions', () => {
         <Formik initialValues={{ start_date: null, end_date: null }} onSubmit={jest.fn()}>
           {({ resetForm, setFieldValue }) => (
             <Form>
-              <DatePicker name="start_date" label="Paid From" />
-              <DatePicker name="end_date" label="Paid To" />
+              <DatePicker day name="start_date" label="Paid From" />
+              <DatePicker day name="end_date" label="Paid To" />
               <button type="button" onClick={() => setFieldValue('start_date', '2026-12-06')}>
                 Set Date
               </button>

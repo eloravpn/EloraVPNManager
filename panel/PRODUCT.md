@@ -26,9 +26,10 @@ Used continuously throughout the day on both desktop workstations (`GridDesktop`
 ## Capabilities and Constraints
 
 - **Application Architecture:** React 18 single-page application (`react-scripts`, React Router v6, Redux + Thunk, Formik + Yup, MUI v5, `@mui/x-data-grid`, `@mui/x-date-pickers`, ApexCharts) served from `/static/` and communicating with the `EloraVPNManager` REST API (`window.appConfig.BASE_URL` / `REACT_APP_BASE_URL`).
-- **Language & Regional Conventions:** Keep an **English LTR** interface while preserving **Iran/Tehran operational conventions**, including `Asia/Tehran` timestamps, Jalali/Persian date helpers (`moment-jalaali`, `getDayPersian`), grouped numeric formatting (`separateNum`), and local manual/payment-account commerce workflows.
+- **Language & Regional Conventions:** Keep an **English LTR** interface while preserving **Iran/Tehran operational conventions**, including reports, charts and day filters in `Asia/Tehran` days for everyone, Jalali/Persian date helpers (`moment-jalaali`, `getDayPersian`), grouped numeric formatting (`separateNum`), and local manual/payment-account commerce workflows.
 - **Core Domain Terminology:** Preserve established domain terms across routes and forms: `Users`, `Accounts`, `Zones`, `Hosts`, `Inbounds`, `Services`, `Orders`, `Payments`, `Transactions`, `Payment Accounts`, and `Notifications`.
-- **Open Product Decisions:** Granular client-side role visibility between full infrastructure admins and support/sales operators is not yet separated in panel routing (currently token-gated via `PrivateRoute`); treat per-role UI restrictions as undecided until explicitly scoped.
+- **Roles:** There are two. **Owners** can do everything. **Admins** do the daily work and cannot open Admins, Settings, Zones, Hosts and Inbounds, or change payment accounts and bonus rules. The server enforces this; the panel hides the pages (`owner: true` in `MenuConfig`, `OwnerRoute`). Finer roles are not planned until explicitly scoped.
+- **Personal Preferences:** Each admin chooses their time zone, Gregorian or Jalali dates, help language, first page, rows per table and bot alerts in My profile. Single moments (created, paid, expires) follow the admin's zone, with a zone label outside Tehran. Days stay Tehran days, so that everyone sees the same totals.
 
 ## Brand Commitments
 
@@ -44,4 +45,4 @@ Used continuously throughout the day on both desktop workstations (`GridDesktop`
 1. **Unified customer context first:** Keep account status, bandwidth consumption, wallet balance, and order/payment history visible together where support and sales operators make decisions.
 2. **Error-resistant billing and provisioning:** Make net amounts, discounts, data limits, durations, and target zones/inbounds explicit before an operator commits a change.
 3. **Desktop and mobile operational parity:** Treat mobile browser layouts and desktop data grids as equally critical operational surfaces rather than desktop-only views with degraded fallbacks.
-4. **Clean English LTR with local operational accuracy:** Maintain clear English LTR labels and navigation while preserving `Asia/Tehran` time, Jalali dates, and local payment-reconciliation workflows.
+4. **Clean English LTR with local operational accuracy:** Maintain clear English LTR labels and navigation while preserving Tehran days in reports, Jalali dates by default, and local payment-reconciliation workflows.

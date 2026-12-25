@@ -28,6 +28,7 @@ const GridMobile = forwardRef((props, ref) => {
     tabsName,
     tabs,
     searchChildren,
+    noSearch,
     onRowsChange
   } = props;
 
@@ -181,6 +182,7 @@ const GridMobile = forwardRef((props, ref) => {
             setPageNum(0);
           }}
           searchChildren={searchChildren}
+          noSearch={noSearch}
         />
         <Menu ref={menuRef} items={menuItems(actions, row && { row })} />
       </Box>
