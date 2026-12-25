@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 
 from sqlalchemy import (
@@ -6,6 +7,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Integer,
+    JSON,
     String,
     Boolean,
     UniqueConstraint,
@@ -13,7 +15,13 @@ from sqlalchemy import (
 from sqlalchemy.orm import relationship
 
 from src.database import Base
-from src.inbounds.schemas import InboundSecurity, InboundType, InboundFlow
+from src.inbounds.schemas import (
+    InboundSecurity,
+    InboundType,
+    InboundFingerPrint,
+    InboundFlow,
+    InboundNetwork,
+)
 
 
 class Inbound(Base):
@@ -24,6 +32,12 @@ class Inbound(Base):
     host_id = Column(Integer, ForeignKey("host.id"))
     inbound_configs = relationship(
         "InboundConfig", back_populates="inbound", cascade="all, delete-orphan"
+    )
+    links = relationship(
+        "InboundLink",
+        back_populates="inbound",
+        cascade="all, delete-orphan",
+        order_by="[InboundLink.remark, InboundLink.id]",
     )
     host = relationship("Host", back_populates="inbounds")
     key = Column(Integer, index=True, nullable=False)
@@ -52,5 +66,124 @@ class Inbound(Base):
 
     type = Column(Enum(InboundType), nullable=False, default=InboundType.default.value)
 
+    settings = Column(JSON(none_as_null=True))  # as read from x-ui
+    missing_since = Column(DateTime)
+    other_protocol = Column(String(64))
+
     created_at = Column(DateTime, default=datetime.utcnow)
     modified_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class InboundLink(Base):
+    __tablename__ = "inbound_link"
+
+    id = Column(Integer, primary_key=True)
+    inbound_id = Column(
+        Integer,
+        ForeignKey("inbound.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    inbound = relationship("Inbound", back_populates="links")
+    remark = Column(String(128))
+    port = Column(Integer)
+    domain = Column(String(128))
+    host = Column(String(128))
+    sni = Column(String(128))
+    address = Column(String(128))
+    path = Column(String(400))
+    pbk = Column(String(400))
+    sid = Column(String(400))
+    spx = Column(String(400))
+    alpn = Column(String(400))
+    enable = Column(Boolean, default=True)
+    develop = Column(Boolean, default=False)
+
+    # values of the enums in schemas.py, never their members
+    finger_print = Column(String(32))
+    security = Column(String(32))
+    network = Column(String(32))
+    type = Column(String(32))
+
+    pinned = Column(Boolean, nullable=False, default=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    modified_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    @property
+    def alpns(self):
+        """Deserialize JSON string into a Python list."""
+        if self.alpn:
+            try:
+                return json.loads(self.alpn)
+            except json.JSONDecodeError as e:
+                raise ValueError(
+                    f"Invalid JSON stored in alpn: {self.alpn}. Error: {str(e)}"
+                )
+        return None
+
+    @alpns.setter
+    def alpns(self, value):
+        """Serialize a Python list into a JSON string for alpn."""
+        if value is not None:
+            # Ensure the list is in a correct format
+            if isinstance(value, str):
+                # If the value is a string like "{h2,h3}", convert it into a list
+                value = [item.strip() for item in value.strip("{}").split(",")]
+
+            try:
+                self.alpn = json.dumps(value)  # Store as a valid JSON string
+            except (TypeError, ValueError) as e:
+                raise ValueError(f"Invalid value for alpns: {value}. Error: {str(e)}")
+        else:
+            self.alpn = None  # Set to None if no value is provided
+
+
+class InboundConfig(Base):
+    __tablename__ = "inbound_config"
+
+    id = Column(Integer, primary_key=True, index=True)
+    inbound_id = Column(Integer, ForeignKey("inbound.id"), nullable=True)
+    inbound = relationship("Inbound", back_populates="inbound_configs")
+    remark = Column(String(128), index=True)
+    port = Column(Integer, index=True)
+    domain = Column(String(128), index=True)
+    host = Column(String(128), index=True)
+    sni = Column(String(128), index=True)
+    address = Column(String(128), index=True)
+    path = Column(String(400))
+    pbk = Column(String(400))
+    sid = Column(String(400))
+    spx = Column(String(400))
+    enable = Column(Boolean, default=True)
+    develop = Column(Boolean, default=False)
+
+    finger_print = Column(
+        Enum(InboundFingerPrint),
+        unique=False,
+        nullable=False,
+        default=InboundFingerPrint.default.value,
+    )
+
+    security = Column(
+        Enum(InboundSecurity),
+        unique=False,
+        nullable=False,
+        default=InboundSecurity.default.value,
+    )
+
+    network = Column(
+        Enum(InboundNetwork),
+        unique=False,
+        nullable=False,
+        default=InboundNetwork.ws.value,
+    )
+
+    alpn = Column(String(400))
+
+    type = Column(Enum(InboundType), nullable=False, default=InboundType.default.value)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    modified_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    alpns = InboundLink.alpns

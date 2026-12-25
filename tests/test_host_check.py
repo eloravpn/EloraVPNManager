@@ -1018,12 +1018,12 @@ class RealClientTest(CheckCase):
         self.assertEqual(wrong_path.steps[3].message, PATH_MESSAGE)
 
 
-def config(address="a.example.com", port=443, **changes):
+def link(address="a.example.com", port=443, **changes):
     data = dict(
         remark=f"{address}:{port}",
         address=address,
         port=port,
-        network=InboundNetwork.ws,
+        network=InboundNetwork.ws.value,
         enable=True,
         develop=False,
     )
@@ -1031,11 +1031,9 @@ def config(address="a.example.com", port=443, **changes):
     return SimpleNamespace(**data)
 
 
-def db_host(*configs, enable=True, inbound_enable=True):
-    row = SimpleNamespace(
-        key=3, remark="Three", enable=inbound_enable, inbound_configs=configs
-    )
-    return SimpleNamespace(
+def db_host(*links, enable=True, inbound_enable=True):
+    row = SimpleNamespace(key=3, remark="Three", enable=inbound_enable, links=links)
+    host = SimpleNamespace(
         id=1,
         name="Host",
         domain="panel.example.com",
@@ -1049,17 +1047,21 @@ def db_host(*configs, enable=True, inbound_enable=True):
         enable=enable,
         inbounds=[row],
     )
+    row.host = host
+    for item in links:
+        item.inbound = row
+    return host
 
 
 class CustomerAddressesTest(unittest.TestCase):
-    def test_only_shown_configs_and_each_address_once(self):
+    def test_only_shown_links_and_each_address_once(self):
         host = db_host(
-            config(),
-            config(remark="Same again"),
-            config(port=8443, network=InboundNetwork.kcp),
-            config("off.example.com", enable=False),
-            config("test.example.com", develop=True),
-            config("null.example.com", develop=None),
+            link(),
+            link(remark="Same again"),
+            link(port=8443, network=InboundNetwork.kcp.value),
+            link("off.example.com", enable=False),
+            link("test.example.com", develop=True),
+            link("null.example.com", develop=None),
         )
         self.assertEqual(
             customer_addresses(host),
@@ -1071,19 +1073,17 @@ class CustomerAddressesTest(unittest.TestCase):
         )
 
     def test_nothing_is_shown_for_a_host_or_inbound_that_is_off(self):
-        self.assertEqual(customer_addresses(db_host(config(), enable=False)), [])
-        self.assertEqual(
-            customer_addresses(db_host(config(), inbound_enable=False)), []
-        )
+        self.assertEqual(customer_addresses(db_host(link(), enable=False)), [])
+        self.assertEqual(customer_addresses(db_host(link(), inbound_enable=False)), [])
 
     def test_the_first_twenty(self):
-        host = db_host(*(config(port=n) for n in range(1, 30)))
+        host = db_host(*(link(port=n) for n in range(1, 30)))
         self.assertEqual([a.port for a in customer_addresses(host)], [*range(1, 21)])
 
 
 class EndpointTest(unittest.TestCase):
     def setUp(self):
-        self.host = db_host(config())
+        self.host = db_host(link())
         for target, name, value in (
             (router.service, "get_host", self.host),
             (router, "check_host", "result"),
@@ -1115,7 +1115,7 @@ class EndpointTest(unittest.TestCase):
         )
 
     def test_an_inbound_that_is_off_in_elora_is_not_looked_for(self):
-        self.get_host.return_value = db_host(config(), inbound_enable=False)
+        self.get_host.return_value = db_host(link(), inbound_enable=False)
         router.test_host_connection(1, db=None, admin=None)
         self.assertEqual(self.check_host.call_args.args[1], {})
 

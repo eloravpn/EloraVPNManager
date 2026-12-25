@@ -86,6 +86,11 @@ jobs:
           alembic upgrade head
           alembic current | grep '(head)$'
 
+      - name: Fill the links from old configs
+        run: |
+          psql "$SERVER/postgres" -c 'CREATE DATABASE links'
+          MIGRATION_TEST_URL="$SERVER/links" python -m unittest tests.test_inbound_link_migration -v
+
   panel:
     runs-on: ubuntu-latest
     defaults:

@@ -38,6 +38,9 @@ class Host(Base):
 
     type = Column(Enum(HostType), nullable=False, default=HostType.x_ui_sanaei)
 
+    last_contact_at = Column(DateTime)
+    last_error = Column(String(255))
+
     created_at = Column(DateTime, default=datetime.utcnow)
     modified_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

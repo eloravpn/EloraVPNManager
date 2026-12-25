@@ -16,6 +16,7 @@ from urllib3.util.connection import allowed_gai_family
 
 from src.hosts.models import Host
 from src.hosts.schemas import HostConnection, HostType
+from src.inbounds.links import is_shown
 from src.inbounds.remote import UnreadableInbound, read_inbound
 from src.inbounds.schemas import InboundNetwork
 from src.logger import logger
@@ -117,21 +118,16 @@ def check_host(
 
 
 def customer_addresses(db_host: Host) -> List[CustomerAddress]:
-    """Where customers connect: the same configs as in the subscription links."""
+    """Where customers connect: the same links as in the subscription."""
     found = {}
     for inbound in db_host.inbounds:
-        for config in inbound.inbound_configs:
-            if (
-                config.enable
-                and inbound.enable
-                and db_host.enable
-                and config.develop is not True
-            ):
-                udp = config.network == InboundNetwork.kcp
+        for link in inbound.links:
+            if is_shown(link):
+                udp = link.network == InboundNetwork.kcp.value
                 found.setdefault(
-                    (config.address, config.port, udp),
+                    (link.address, link.port, udp),
                     CustomerAddress(
-                        config.remark or "", config.address or "", config.port, udp
+                        link.remark or "", link.address or "", link.port, udp
                     ),
                 )
     return list(found.values())[:MAX_CUSTOMER_ADDRESSES]

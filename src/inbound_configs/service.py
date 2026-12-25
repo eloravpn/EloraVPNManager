@@ -5,9 +5,8 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from src.hosts.models import HostZone, Host
-from src.inbound_configs.models import InboundConfig
 from src.inbound_configs.schemas import InboundConfigCreate, InboundConfigModify
-from src.inbounds.models import Inbound
+from src.inbounds.models import Inbound, InboundConfig
 
 InboundConfigSortingOptions = Enum(
     "InboundConfigSortingOptions",

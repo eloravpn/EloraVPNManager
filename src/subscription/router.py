@@ -10,7 +10,7 @@ from starlette.responses import HTMLResponse, PlainTextResponse
 import src.accounts.service as account_service
 from src import config
 from src.database import get_db
-from src.inbound_configs.service import get_inbound_configs
+from src.inbounds.links import get_links_of_zone, is_shown, write_link
 from src.subscription.service import (
     build_legacy_status_link,
     build_subscription_headers,
@@ -19,7 +19,6 @@ from src.subscription.service import (
     supports_subscription_headers,
     wants_page,
 )
-from src.utils import xray
 
 router = APIRouter()
 
@@ -28,53 +27,25 @@ router = APIRouter()
 
 
 def _build_inbound_links(
-    inbound_configs,
+    links,
     uuid: str,
     develop: bool = False,
     address: Optional[str] = None,
     resolve: bool = False,
 ):
-    links = []
-    for inbound_config in inbound_configs:
-        if not (
-            inbound_config.enable
-            and inbound_config.inbound.enable
-            and inbound_config.inbound.host.enable
-            and (inbound_config.develop is not True or develop is True)
-        ):
+    rows = []
+    for link in links:
+        if not is_shown(link, develop):
             continue
 
-        inbound_address = address if address else inbound_config.address
+        link_address = address if address else link.address
+        remark = link.remark
         if resolve:
-            inbound_address = _get_ip(inbound_address)
-            remark = inbound_config.remark + " " + inbound_config.address
-        else:
-            remark = inbound_config.remark
+            link_address = _get_ip(link_address)
+            remark = link.remark + " " + link.address
 
-        links.append(
-            xray.generate_vless_config(
-                address=inbound_address,
-                network_type=inbound_config.network.value,
-                port=inbound_config.port,
-                uuid=uuid,
-                host=inbound_config.host,
-                sni=inbound_config.sni,
-                fp=inbound_config.finger_print.value,
-                path=inbound_config.path,
-                security=inbound_config.security.value,
-                sid=inbound_config.sid,
-                pbk=inbound_config.pbk,
-                spx=inbound_config.spx,
-                flow=(
-                    inbound_config.inbound.flow.value
-                    if inbound_config.inbound.flow
-                    else None
-                ),
-                remark=remark,
-                alpns=inbound_config.alpns,
-            )
-        )
-    return links
+        rows.append(write_link(link, uuid, link_address, remark))
+    return rows
 
 
 @router.get("/sub/{uuid}", tags=["Subscription"], response_class=PlainTextResponse)
@@ -118,9 +89,7 @@ def sub(
             headers=page_headers(nonce),
         )
 
-    inbound_configs, _ = get_inbound_configs(
-        db=db, host_zone_id=db_account.host_zone_id, q=q
-    )
+    links = get_links_of_zone(db=db, host_zone_id=db_account.host_zone_id, q=q)
 
     rows = []
     show_legacy_info = (
@@ -131,7 +100,7 @@ def sub(
 
     rows.extend(
         _build_inbound_links(
-            inbound_configs=inbound_configs,
+            links=links,
             uuid=uuid,
             develop=develop,
             address=address,

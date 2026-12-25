@@ -237,7 +237,7 @@ class TestSubscriptionRouter(unittest.TestCase):
             patch.object(
                 sub_router.account_service, "get_account_by_uuid", return_value=acc
             ),
-            patch.object(sub_router, "get_inbound_configs", return_value=([], 0)),
+            patch.object(sub_router, "get_links_of_zone", return_value=[]),
         ):
             resp = sub_router.sub(
                 uuid=acc.uuid,
@@ -256,7 +256,7 @@ class TestSubscriptionRouter(unittest.TestCase):
             patch.object(
                 sub_router.account_service, "get_account_by_uuid", return_value=acc
             ),
-            patch.object(sub_router, "get_inbound_configs", return_value=([], 0)),
+            patch.object(sub_router, "get_links_of_zone", return_value=[]),
         ):
             resp = sub_router.sub(
                 uuid=acc.uuid,
@@ -279,7 +279,7 @@ class TestSubscriptionRouter(unittest.TestCase):
             patch.object(
                 sub_router.account_service, "get_account_by_uuid", return_value=acc
             ),
-            patch.object(sub_router, "get_inbound_configs", return_value=([], 0)),
+            patch.object(sub_router, "get_links_of_zone", return_value=[]),
         ):
             resp = sub_router.sub(
                 uuid=acc.uuid,
@@ -297,7 +297,7 @@ class TestSubscriptionRouter(unittest.TestCase):
             patch.object(
                 sub_router.account_service, "get_account_by_uuid", return_value=acc
             ),
-            patch.object(sub_router, "get_inbound_configs", return_value=([], 0)),
+            patch.object(sub_router, "get_links_of_zone", return_value=[]),
         ):
             resp = sub_router.sub(
                 uuid=acc.uuid,
@@ -319,7 +319,7 @@ class TestSubscriptionRouter(unittest.TestCase):
             patch.object(
                 sub_router.account_service, "get_account_by_uuid", return_value=acc
             ),
-            patch.object(sub_router, "get_inbound_configs", return_value=([], 0)),
+            patch.object(sub_router, "get_links_of_zone", return_value=[]),
         ):
             resp = sub_router.sub(
                 uuid=acc.uuid,
