@@ -445,6 +445,7 @@ Read-only review of the whole branch: nothing critical or high.
 
 ## Checked (2026-12-25)
 
-- Backend suite, all 200 panel tests, the `CI=true` build and `black --check`: pass.
+- After merging main (2026-12-25), with its packages: 1,396 backend tests, 220 panel tests, the `CI=true` build, `black --check` and the help check pass.
+- `bounded.py` depends on the function through which `requests` gets a connection; 2.32 changed it, and the check tests then hang. Run `tests.test_host_check` after each `requests` update.
 - In a browser at 1024 and 375 px with made-up hosts: a closed port and an unknown address are named; moving a host without its password is refused; a rename keeps the password; a copy has none and is off; no password in the answers for hosts, inbounds and configs.
 - Added while checking: error messages stay 5 seconds, and one panel test may take 20 seconds (the order form test takes 4.4 s alone).
