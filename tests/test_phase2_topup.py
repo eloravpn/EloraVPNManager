@@ -171,6 +171,84 @@ class StartFromPlanTest(Base):
         self.assertEqual(self.step(), "CHOOSE_DEST")
 
 
+class WaitingReceiptTest(Base):
+    """The money may already be sent: starting again must not drop the receipt step."""
+
+    STARTS = ("menu", "tu:start:3:0", "tu:dest:5")
+
+    def setUp(self):
+        super().setUp()
+        self.offer(self.account())
+        self.services()
+
+    def start(self, how):
+        self.send(captions.PAYMENT) if how == "menu" else self.press(how)
+
+    def test_every_start_keeps_the_step_and_the_receipt_still_works(self):
+        for how in self.STARTS:
+            with self.subTest(how=how):
+                self.db.query(Payment).delete()
+                self.db.commit()
+                self.bot.send_message.reset_mock()
+                self.bot.answer_callback_query.reset_mock()
+                self.start_step("UPLOAD_RECEIPT")
+                expires_at = flow.get_step(self.db, CHAT, "customer").expires_at
+                self.start(how)
+                self.assertEqual(
+                    self.texts(), [messages.RECEIPT_AWAITED.format(amount="600,000")]
+                )
+                if how != "menu":
+                    self.bot.answer_callback_query.assert_called_once()
+                self.assertEqual(self.step(), "UPLOAD_RECEIPT")
+                row = flow.get_step(self.db, CHAT, "customer")
+                self.assertEqual(row.expires_at, expires_at)  # not renewed
+                self.send_photo()
+                (payment,) = self.payments()
+                self.assertEqual(
+                    (payment.payment_account_id, payment.submitted_amount), (5, 600_000)
+                )
+
+    def test_cancel_then_the_menu_starts_again(self):
+        self.start_step("UPLOAD_RECEIPT")
+        self.send(captions.PAYMENT)
+        self.send("انصراف")
+        self.assertIsNone(self.step())
+        self.send(captions.PAYMENT)
+        self.assertEqual(self.step(), "CHOOSE_DEST")
+
+    def test_an_expired_receipt_step_does_not_block_a_new_start(self):
+        for how, step in zip(
+            self.STARTS, ("CHOOSE_DEST", "CHOOSE_DEST", "ENTER_AMOUNT")
+        ):
+            with self.subTest(how=how):
+                self.start_step("UPLOAD_RECEIPT")
+                row = flow.get_step(self.db, CHAT, "customer")
+                row.expires_at = datetime(2020, 1, 1)
+                self.db.commit()
+                self.start(how)
+                self.assertEqual(self.step(), step)
+
+    def test_the_menu_keeps_the_plan_of_the_kept_topup(self):
+        resume.remember(self.db, CHAT, 3, 0)
+        self.start_step("UPLOAD_RECEIPT")
+        self.send(captions.PAYMENT)
+        self.assertEqual(self.plan(), {"service_id": 3, "account_id": 0})
+
+    def test_a_plan_start_remembers_the_new_plan(self):
+        resume.remember(self.db, CHAT, 2, 0)
+        self.start_step("UPLOAD_RECEIPT")
+        self.press("tu:start:3:0")
+        self.assertEqual(self.plan(), {"service_id": 3, "account_id": 0})
+
+    def test_a_request_under_review_is_shown_first_and_the_step_is_kept(self):
+        payment = self.open_request()  # a receipt would be refused now
+        self.start_step("UPLOAD_RECEIPT")
+        self.send(captions.PAYMENT)
+        buttons = self.sent()[-1][1]["reply_markup"].keyboard[0]
+        self.assertEqual(buttons[0].callback_data, f"tu:cx:{payment.id}")
+        self.assertEqual(self.step(), "UPLOAD_RECEIPT")
+
+
 class ForgedDestTest(Base):
     def test_malformed_destination_data_is_ignored(self):
         self.offer(self.account())

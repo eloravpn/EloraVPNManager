@@ -123,10 +123,20 @@ def _begin_topup(chat_id, telegram_user):
     """The top-up start, from the menu or from a remembered plan."""
     user = utils.add_or_get_user(telegram_user=telegram_user)
     with GetDB() as db:
-        flow.clear(db, chat_id, "customer")  # whatever step was open is stale now
+        step = flow.get_step(db, chat_id, "customer")
+        amount = None  # of the top-up whose receipt is awaited
+        if step is not None and step.step == "UPLOAD_RECEIPT":
+            amount = step.payload["amount"]
+        else:
+            flow.clear(db, chat_id, "customer")  # any other open step is stale now
+        # shown first: while it is open, a receipt would be refused
         open_topup = service.get_open_topup(db, user.id)
         if open_topup is not None:
             return _show_open_request(chat_id, open_topup)
+        if amount is not None:
+            return messenger.send_text(
+                chat_id, messages.RECEIPT_AWAITED.format(amount=_fmt(amount))
+            )
     accounts = utils.get_available_payment_accounts(user_id=user.id)
     if not accounts:
         return messenger.send_html(
@@ -163,7 +173,9 @@ def _show_open_request(chat_id, payment):
 )
 def topup_start(message):
     with GetDB() as db:
-        resume.forget(db, message.chat.id)  # a menu start is not for a remembered plan
+        # a new menu start is not for a remembered plan; a kept top-up still is
+        if not purchase.receipt_awaited(db, message.chat.id):
+            resume.forget(db, message.chat.id)
     _begin_topup(message.chat.id, message.from_user)
 
 
@@ -270,6 +282,11 @@ def topup_pick(call):
     ids = _ids(call.data, "tu:dest:", 1)
     if ids is None:
         return bot.answer_callback_query(call.id)
+    with GetDB() as db:
+        awaited = purchase.receipt_awaited(db, call.message.chat.id)
+    if awaited:  # an old bank list: the money may already be sent
+        bot.answer_callback_query(call.id)
+        return _begin_topup(call.message.chat.id, call.from_user)
     account_id = ids[0]
     # only what topup_start offered: button data can be forged
     user = utils.add_or_get_user(telegram_user=call.from_user)
