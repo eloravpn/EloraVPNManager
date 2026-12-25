@@ -32,11 +32,15 @@ class TestPanelTopups(unittest.TestCase):
     def setUp(self):
         self.engine = make_engine()
         self.addCleanup(self.engine.dispose)
-        self.Session = sessionmaker(bind=self.engine, autoflush=False, expire_on_commit=False)
+        self.Session = sessionmaker(
+            bind=self.engine, autoflush=False, expire_on_commit=False
+        )
         self.db = self.Session()
         self.addCleanup(self.db.close)
         for i in (1, 2):  # same rule on two users: bot path vs panel path
-            self.db.add(User(id=i, telegram_chat_id=100 + i, username=f"user_{i}", balance=0))
+            self.db.add(
+                User(id=i, telegram_chat_id=100 + i, username=f"user_{i}", balance=0)
+            )
         self.db.add(PaymentAccount(id=5, bonus_threshold=500_000, bonus_percent=10))
         self.db.add(PaymentAccount(id=6, bonus_threshold=0, bonus_percent=0))
         self.db.commit()
@@ -48,12 +52,19 @@ class TestPanelTopups(unittest.TestCase):
         chat = 100 + user_id
         flow.set_step(self.db, chat, "customer", "UPLOAD_RECEIPT", {})
         return service.submit_topup(
-            self.db, chat_id=chat, user_id=user_id, account_id=account_id,
-            submitted_amount=amount, receipt_file_id="f", receipt_fingerprint=f"h{user_id}",
+            self.db,
+            chat_id=chat,
+            user_id=user_id,
+            account_id=account_id,
+            submitted_amount=amount,
+            receipt_file_id="f",
+            receipt_fingerprint=f"h{user_id}",
         )
 
     def _panel(self, payment, status, total, **kw):
-        return commerce_service.update_payment(self.db, payment, _modify(status, total, **kw))
+        return commerce_service.update_payment(
+            self.db, payment, _modify(status, total, **kw)
+        )
 
     def _balance(self, user_id=1):
         self.db.expire_all()  # raw UPDATEs do not touch rows already loaded
@@ -61,7 +72,10 @@ class TestPanelTopups(unittest.TestCase):
 
     def _tx(self, user_id=1):
         self.db.expire_all()
-        return sorted((t.type.value, t.amount) for t in self.db.query(Transaction).filter_by(user_id=user_id))
+        return sorted(
+            (t.type.value, t.amount)
+            for t in self.db.query(Transaction).filter_by(user_id=user_id)
+        )
 
     def _messages(self):
         return [c.kwargs["notification"].message for c in self.notify.call_args_list]
@@ -84,12 +98,16 @@ class TestPanelTopups(unittest.TestCase):
 
     def test_account_changed_in_same_request_decides_the_bonus(self):
         p = self._submit(amount=600_000, account_id=5)
-        self._panel(p, PaymentStatus.paid, 600_000, account_id=6)  # account 6 has no bonus
+        self._panel(
+            p, PaymentStatus.paid, 600_000, account_id=6
+        )  # account 6 has no bonus
         row = self.db.get(Payment, p.id)
         self.assertEqual(row.payment_account_id, 6)
         self.assertEqual(row.bonus_amount, 0)
         self.assertEqual(self._balance(), 600_000)
-        self.assertTrue(all(t.payment_account_id == 6 for t in self.db.query(Transaction)))
+        self.assertTrue(
+            all(t.payment_account_id == 6 for t in self.db.query(Transaction))
+        )
 
     def test_lost_claim_leaves_account_and_balance_untouched(self):
         p = self._submit(amount=600_000, account_id=5)
@@ -133,7 +151,9 @@ class TestPanelTopups(unittest.TestCase):
             stale_payment = stale.get(Payment, p.id)
             service.approve_topup(self.db, payment_id=p.id, admin_id=999)
             with self.assertRaises(PaymentPaidStatusError):
-                commerce_service.update_payment(stale, stale_payment, _modify(PaymentStatus.paid, 600_000))
+                commerce_service.update_payment(
+                    stale, stale_payment, _modify(PaymentStatus.paid, 600_000)
+                )
         self.assertEqual(self._balance(), 660_000)
         self.assertEqual(len(self._tx()), 2)
         self.assertEqual(self._messages(), [])
@@ -160,9 +180,15 @@ class TestPanelTopups(unittest.TestCase):
         self.assertIsNone(self.db.get(Payment, p.id).reviewed_by_admin_id)
 
     def test_non_bot_payment_keeps_the_old_path(self):
-        pay = Payment(user_id=1, payment_account_id=5, method=PaymentMethod.money_order,
-                      source="ADMIN", status=PaymentStatus.pending, total=0,
-                      paid_at=datetime(2026, 1, 1))
+        pay = Payment(
+            user_id=1,
+            payment_account_id=5,
+            method=PaymentMethod.money_order,
+            source="ADMIN",
+            status=PaymentStatus.pending,
+            total=0,
+            paid_at=datetime(2026, 1, 1),
+        )
         self.db.add(pay)
         self.db.commit()
         self._panel(pay, PaymentStatus.paid, 600_000)
@@ -220,7 +246,9 @@ class TestPanelTopups(unittest.TestCase):
         flow.set_step(self.db, 7, "admin", "ADJUST_AMOUNT", {"payment_id": p.id})
         admin.handle_adjust_input(7, "500000")
         self.assertEqual(sent.send_text.call_args[0][1], messages.NOT_FOUND)
-        flow.set_step(self.db, 7, "admin", "PREVIEW", {"payment_id": p.id, "amount": 500_000})
+        flow.set_step(
+            self.db, 7, "admin", "PREVIEW", {"payment_id": p.id, "amount": 500_000}
+        )
         self.assertEqual(admin.confirm_adjust(999, 7, p.id), messages.NOT_FOUND)
         with self.assertRaises(service.NotFound):
             service.preview_approval(self.db, payment_id=p.id, amount=500_000)
@@ -243,7 +271,8 @@ class TestPanelTopupContinueButton(TestPanelTopups):
         p = self._submit(amount=600_000)
         self._panel(p, PaymentStatus.paid, 600_000)
         self.assertEqual(
-            self._keyboard(), [[{"text": resume.CONTINUE_PURCHASE, "callback_data": "tu:buy:3:7"}]]
+            self._keyboard(),
+            [[{"text": resume.CONTINUE_PURCHASE, "callback_data": "tu:buy:3:7"}]],
         )
 
     def test_approval_without_a_plan_has_no_button(self):

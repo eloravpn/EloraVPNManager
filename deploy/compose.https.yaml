@@ -1,0 +1,7 @@
+# A domain with automatic HTTPS. Port 80 is needed to get the certificate.
+services:
+  caddy:
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"

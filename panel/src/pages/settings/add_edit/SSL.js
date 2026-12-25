@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import { DialogActions, Grid, Stack } from '@mui/material';
+import { Alert, DialogActions, Grid, Stack } from '@mui/material';
 import { Form, Formik } from 'formik';
 import TextField from 'components/formik/textfield';
 import * as yup from 'yup';
@@ -19,7 +19,7 @@ const initialForm = {
 };
 
 const SSL = (props) => {
-  const { initial } = props;
+  const { initial, managedByDocker } = props;
   const [postDataLoading, setPostDataLoading] = useState(false);
 
   const handleUpdate = (values) => {
@@ -36,6 +36,10 @@ const SSL = (props) => {
         setPostDataLoading(false);
       });
   };
+
+  if (managedByDocker) {
+    return <Alert severity="info">HTTPS certificates are managed by Docker.</Alert>;
+  }
 
   return (
     <Formik

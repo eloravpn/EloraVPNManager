@@ -96,7 +96,11 @@ class BotCase(unittest.TestCase):
                 utils,
                 "add_or_get_user",
                 lambda **kw: SimpleNamespace(
-                    id=1, accounts=[], force_join_channel=True, balance_readable=0, banned=False
+                    id=1,
+                    accounts=[],
+                    force_join_channel=True,
+                    balance_readable=0,
+                    banned=False,
                 ),
             ),
             (utils, "get_available_payment_accounts", lambda user_id: []),
@@ -332,9 +336,12 @@ class MenuTrapTest(BotCase):
             with self.subTest(step=step):
                 self.bot.send_message.reset_mock()
                 self.start_step(step)
-                with patch.object(
-                    utils, "get_own_account", return_value=SimpleNamespace(id=3)
-                ), patch.object(utils, "update_account_user_title") as rename:
+                with (
+                    patch.object(
+                        utils, "get_own_account", return_value=SimpleNamespace(id=3)
+                    ),
+                    patch.object(utils, "update_account_user_title") as rename,
+                ):
                     self.press("change_service_name:3")
                     self.assertEqual(self.step(), "RENAME_SERVICE")
                     self.send("12345")
@@ -355,9 +362,10 @@ class NoSilentTapTest(BotCase):
 
     def test_refused_delete_does_not_stop_the_new_message(self):
         self.bot.delete_message.side_effect = api_error()
-        with patch.object(
-            utils, "get_available_service", return_value=[]
-        ), patch.object(purchase, "saved_offer_text", return_value=None):
+        with (
+            patch.object(utils, "get_available_service", return_value=[]),
+            patch.object(purchase, "saved_offer_text", return_value=None),
+        ):
             for data, expected in (
                 ("my_services:", user_messages.NO_ACCOUNT_MESSAGE),
                 ("buy_or_recharge_service:", user_messages.NO_SERVICE_FOR_SALE),
@@ -469,8 +477,9 @@ class NoSilentTapTest(BotCase):
     def test_disabled_service_shows_an_explanation_with_a_way_back(self):
         for service in (SimpleNamespace(id=7, enable=False), None):
             for data in ("buy_service_step_1:7:0", "buy_service_step_2:7:0"):
-                with self.subTest(data=data, service=service), patch.object(
-                    utils, "get_service", return_value=service
+                with (
+                    self.subTest(data=data, service=service),
+                    patch.object(utils, "get_service", return_value=service),
                 ):
                     self.bot.send_message.reset_mock()
                     self.bot.answer_callback_query.reset_mock()

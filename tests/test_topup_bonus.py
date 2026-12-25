@@ -12,7 +12,7 @@ class TestCalculateBonus(unittest.TestCase):
         self.assertEqual(calculate_bonus(600_000, RULE), 90_000)
         self.assertEqual(calculate_bonus(480_000, RULE), 0)
         self.assertEqual(calculate_bonus(520_000, RULE), 78_000)
-        self.assertEqual(calculate_bonus(500_000, RULE), 0)   # strict threshold
+        self.assertEqual(calculate_bonus(500_000, RULE), 0)  # strict threshold
         self.assertEqual(calculate_bonus(512_345, RULE), 76_851)  # floor
         self.assertEqual(calculate_bonus(500_001, RULE), 75_000)  # just above, floored
 

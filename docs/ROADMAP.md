@@ -9,9 +9,9 @@ Spec: [Customer journey review](superpowers/specs/2026-12-19-customer-journey-re
 | Phase | Outcome | Findings | Status |
 |---|---|---|---|
 | 1 | Nobody pays or asks and hears nothing | T-01 to T-06, B-01, B-02, S-01, S-02, N-01, X-01 to X-04 | Released in v1.23.0; live checks moved to the final phase |
-| 2 | Buy and top up without starting over | B-03 to B-06, T-07 to T-11, N-02 | Merged, not released; live checks in the final phase |
-| 3 | Clearer services and self-service | S-03 to S-08, B-07, B-08, N-03, N-04 | Merged, not released; live checks in the final phase |
-| 4 | New capabilities | S-09 to S-11, T-12, X-05 | Merged, not released; live checks in the final phase: [design](superpowers/specs/2026-12-20-customer-journey-phase-4.md). B-09 (online payment) dropped by the owner |
+| 2 | Buy and top up without starting over | B-03 to B-06, T-07 to T-11, N-02 | Released in v1.24.0; live checks in the final phase |
+| 3 | Clearer services and self-service | S-03 to S-08, B-07, B-08, N-03, N-04 | Released in v1.24.0; live checks in the final phase |
+| 4 | New capabilities | S-09 to S-11, T-12, X-05 | Released in v1.24.0; live checks in the final phase: [design](superpowers/specs/2026-12-20-customer-journey-phase-4.md). B-09 (online payment) dropped by the owner |
 
 Every phase gets a security review before merge. Update **Status** when a phase starts or ships.
 
@@ -23,5 +23,17 @@ Spec: [Orders, payments and accounting review](superpowers/specs/2026-12-22-orde
 |---|---|---|---|
 | 1 | The books cannot be broken: adjustments instead of delete | A-01 to A-11, O-01, O-02, O-09, P-01, P-04, U-05 | Released in v1.25.0; [plan](superpowers/plans/2026-12-22-ledger-corrections.md) |
 | 2 | Complete order handling: take payment, edit, refund completed orders | O-03 to O-08, O-10 to O-12, U-01 to U-04 | Released in v1.25.0; [plan](superpowers/plans/2026-12-22-order-handling.md) |
-| 3 | Accounting views: statement, money report | P-02, P-03, P-05 to P-07 | Merged, not released; [plan](superpowers/plans/2026-12-22-accounting-views.md) |
-| 4 | One consistent panel | U-06 to U-08 | Merged, not released; [plan](superpowers/plans/2026-12-22-one-consistent-panel.md) |
+| 3 | Accounting views: statement, money report | P-02, P-03, P-05 to P-07 | Released in v1.26.0; [plan](superpowers/plans/2026-12-22-accounting-views.md) |
+| 4 | One consistent panel | U-06 to U-08 | Released in v1.26.0; [plan](superpowers/plans/2026-12-22-one-consistent-panel.md) |
+
+## Docker and full CI/CD
+
+Spec: [Docker and full CI/CD](superpowers/specs/2026-12-24-docker-cicd-design.md). Plan: [implementation plan](superpowers/plans/2026-12-24-docker-cicd.md)
+
+| Stage | Outcome | Findings | Status |
+|---|---|---|---|
+| 1 | Failing code or migrations cannot be merged | C-01, C-03, C-09, C-10 | Released in v1.28.0 |
+| 2 | The project runs in Docker | C-08 | Released in v1.28.0 |
+| 3 | One approval deploys a tested release, with backup and recovery | C-02, C-04 to C-07 | Released in v1.28.0. Deployment is switched off until the server's secrets are set |
+| 4 | The live server runs on Docker | | Done on 2026-12-25 |
+| 5 | `install.sh` and the zip are gone | | In the version after v1.28.0 |

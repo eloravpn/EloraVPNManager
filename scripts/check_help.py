@@ -21,7 +21,7 @@ TYPES = {
     "operators": ("getting-started", "how-to", "reference", "concepts"),
     "customers": ("guide",),
 }
-SOURCES = ("src/", "panel/src/pages/", "install.sh", "panel/src/layout/MenuConfig.js")
+SOURCES = ("src/", "panel/src/pages/", "panel/src/layout/MenuConfig.js")
 
 CODE = re.compile(r"^ *(```|~~~).*?^ *\1|`[^`\n]+`", re.M | re.S)
 HEADING = re.compile(r"^(#{1,6}) ", re.M)

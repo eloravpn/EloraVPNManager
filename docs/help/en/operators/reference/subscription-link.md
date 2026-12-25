@@ -40,7 +40,7 @@ Add these to the end of the link, for example `?plain=true`. They are for you, n
 - An account that is off keeps its link, and the link shows the status, but the servers refuse the connection.
 - The link starts with **Subscription Base URL** from **Settings**. If that address is wrong, no customer can connect a new device.
 - The name in the app is the customer's own name for the service, or else the name of the plan.
-- The support button opens the address `SUBSCRIPTION_SUPPORT_URL` from the `.env` file, or the customer bot if that is empty.
+- The support button opens the address `SUBSCRIPTION_SUPPORT_URL` from the `/opt/elora/.env` file, or the customer bot if that is empty.
 
 ## Related pages
 

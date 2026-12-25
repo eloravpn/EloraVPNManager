@@ -298,9 +298,11 @@ class PageTest(PageCase):
         self.assertIn('class="state on"', text)
 
     def test_without_a_base_url_or_support_the_page_still_works(self):
-        with patch.object(sub_router.config, "SUBSCRIPTION_BASE_URL", ""), patch.object(
-            sub_service.config, "SUBSCRIPTION_SUPPORT_URL", ""
-        ), patch.object(sub_service.config, "BOT_USER_NAME", ""):
+        with (
+            patch.object(sub_router.config, "SUBSCRIPTION_BASE_URL", ""),
+            patch.object(sub_service.config, "SUBSCRIPTION_SUPPORT_URL", ""),
+            patch.object(sub_service.config, "BOT_USER_NAME", ""),
+        ):
             text = self.page().text
         self.assertNotIn("<img", text)
         self.assertNotIn("<script", text)

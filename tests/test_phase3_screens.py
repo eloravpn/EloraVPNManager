@@ -401,10 +401,14 @@ class PointsTest(ScreensCase):
     """S-07"""
 
     def test_points_show_their_toman_value(self):
-        with patch.object(
-            self.user, "profile_reward_info", return_value=(30, 20, "join", "purchase")
-        ), patch.object(self.user, "bot_user_name", return_value="bot"), patch.object(
-            config, "CLUB_SCORE_PRICE", 1500
+        with (
+            patch.object(
+                self.user,
+                "profile_reward_info",
+                return_value=(30, 20, "join", "purchase"),
+            ),
+            patch.object(self.user, "bot_user_name", return_value="bot"),
+            patch.object(config, "CLUB_SCORE_PRICE", 1500),
         ):
             self.send(captions.MY_PROFILE)
         text = self.bot.send_message.call_args  # reply_to sends through send_message
@@ -413,9 +417,14 @@ class PointsTest(ScreensCase):
         self.assertIn("30 امتیاز (45,000 تومان)", shown)
 
     def test_the_profile_has_the_history_button(self):
-        with patch.object(
-            self.user, "profile_reward_info", return_value=(0, 0, "join", "purchase")
-        ), patch.object(self.user, "bot_user_name", return_value="bot"):
+        with (
+            patch.object(
+                self.user,
+                "profile_reward_info",
+                return_value=(0, 0, "join", "purchase"),
+            ),
+            patch.object(self.user, "bot_user_name", return_value="bot"),
+        ):
             self.send(captions.MY_PROFILE)
         markup = self.bot.send_message.call_args.kwargs["reply_markup"]
         data = [b.callback_data for row in markup.keyboard for b in row]
@@ -501,8 +510,9 @@ class RenewListTest(ScreensCase):
         paid = self.account()
         self.service(8, price=0)
         order = MagicMock()
-        with patch.object(config, "TEST_SERVICE_ID", 8), patch.object(
-            utils, "place_paid_order_once", order
+        with (
+            patch.object(config, "TEST_SERVICE_ID", 8),
+            patch.object(utils, "place_paid_order_once", order),
         ):
             self.press(f"buy_service_step_2:8:{paid.id}")
         order.assert_not_called()
@@ -521,9 +531,11 @@ class RenewListTest(ScreensCase):
     def test_the_free_plan_button_itself_still_works(self):
         self.service(8, price=0)
         order = MagicMock(return_value=SimpleNamespace(id=5))
-        with patch.object(config, "TEST_SERVICE_ID", 8), patch.object(
-            utils, "place_paid_order_once", order
-        ), patch.object(utils, "allow_to_get_new_test_service", return_value=True):
+        with (
+            patch.object(config, "TEST_SERVICE_ID", 8),
+            patch.object(utils, "place_paid_order_once", order),
+            patch.object(utils, "allow_to_get_new_test_service", return_value=True),
+        ):
             self.press("buy_service_step_2:8:0")
         order.assert_called_once()
 

@@ -1,74 +1,95 @@
 # Install and update
 
-Install Elora on your own server, and update it later without losing your settings.
+Install Elora on your own server, and update it later without losing your data.
+
+Elora, its database and the web server run in Docker. All commands on this page are for the server's command line.
 
 ## Before you start
 
-- A server with Ubuntu or Debian and Python 3.9 or newer, for example Ubuntu 22.04 or Debian 12. You need root access.
-- A domain that points to the server. An IP address works for a trial, but a domain lets you move to another server later without breaking the links of customers.
-- The port of the panel must be open. The default is 8080.
+- A server with Debian 12 or Ubuntu 22.04 or newer, an Intel or AMD processor, 2 GB of memory and 10 GB of free disk space. You need root access.
+- A domain that points to the server.
+- Ports 80 and 443 must be free and open. Elora uses them to get the certificate for `https` and to renew it by itself. If a 3x-ui inbound or a website on the same server uses one of them, give it another port first.
+
+**If this server already has Elora in `/opt/elora-vpn`, do not install.** A new install starts with an empty database. Follow [Move an old server into Docker](https://github.com/NaderJafari/EloraVPNManager/blob/main/docs/deployment/migrate-to-docker.md) instead.
 
 ## Install
 
-1. Sign in to the server and run this command with your own domain:
+1. If the command `docker compose version` does not print a version, install Docker:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/eloravpn/EloraVPNManager/main/install.sh | sudo bash -s -- --domain your-domain.com --port 8080
+curl -fsSL https://get.docker.com | sudo sh
 ```
 
-2. Wait until it finishes. It installs the database, the latest release and a service named `elora-vpn` that starts with the server.
-3. At the end it prints the panel address, the admin user name and the admin password. Save them in a safe place.
-4. Open the panel address in your browser and sign in.
+2. Get the server files:
 
-These options can be added to the command:
+```bash
+sudo docker run --rm --user 0 -v /opt/elora:/out ghcr.io/naderjafari/eloravpnmanager:latest server-files
+```
+
+3. Install, with your own domain:
+
+```bash
+sudo /opt/elora/elora install --domain panel.example.com
+```
+
+4. At the end it prints the panel address, the user name `admin` and the password. The password is shown only this once, so save it in a safe place.
+5. Open the panel address in your browser and sign in. The first certificate can take a minute.
+
+These options can be added to the install command:
 
 | Option | Meaning |
 |---|---|
-| `--domain` | The domain of the panel. Without it, the IP address of the server is used |
-| `--port` | The port of the panel, 8080 by default |
-| `--protocol` | `http` or `https`, used in the addresses. It does not make a certificate. Set the certificate files on the **Settings** page |
-| `--version` | A given release instead of the latest one |
-| `--db-name`, `--db-user`, `--db-pass` | Your own values for the database |
+| `--port 8080` | The panel also answers on this port, and customer links use it. Ports 80 and 443 are still needed |
+| `--http --port 8080` | No domain and no `https`. Use the IP address of the server as `--domain`. Passwords then travel without protection, so use it only for a test |
 
 ## Update
 
-1. Make a copy of the database. The update does not do this for you:
+1. Read the [release notes](https://github.com/NaderJafari/EloraVPNManager/releases) of the new version.
+2. Choose a quiet time, because the panel, the links and the bots stop during the update. Then run:
 
 ```bash
-sudo -u postgres pg_dump elora_db > elora_db.sql
+sudo elora update
 ```
 
-2. Run the update:
+3. Wait until it finishes. It makes a backup first. If the new version does not work, the old one normally comes back by itself. Otherwise the message says what to do.
+
+The page [Update and roll back](https://github.com/NaderJafari/EloraVPNManager/blob/main/docs/deployment/update-and-roll-back.md) explains each result and how to go back.
+
+## Make a backup
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/eloravpn/EloraVPNManager/main/install.sh | sudo bash -s -- --update
+sudo elora backup
 ```
 
-3. Wait for it to finish. The service restarts by itself. The version at the bottom of the **Dashboard** page shows the new release.
+It prints the folder of the backup. The newest 10 backups stay on the server. There is no automatic daily backup.
 
-The update keeps your `.env` file and all data. It puts a copy of the old program files in a folder such as `/opt/elora-vpn_backup_20260101_120000`. That copy has no database and no `.env` file.
-
-Do not run the command without `--update` on a server that already has Elora. It makes a new `.env` file, with a new admin password and without your own changes.
+Copy backups to another computer, because they are lost together with the server. They contain customer data and passwords, so keep them private. [Backups](https://github.com/NaderJafari/EloraVPNManager/blob/main/docs/deployment/backups.md) shows how to copy one, restore one and make one every night.
 
 ## Change the admin password
 
-1. Open the file `/opt/elora-vpn/.env` on the server.
+1. Open the file `/opt/elora/.env` on the server, for example with `sudo nano /opt/elora/.env`.
 2. Change the value of `SUDO_PASSWORD`. An empty value, or `admin`, turns off the sign-in.
-3. Restart the service:
+3. Restart Elora:
 
 ```bash
-sudo systemctl restart elora-vpn
+sudo docker restart elora-elora-1
 ```
 
 ## Check that it worked
 
-`systemctl status elora-vpn` shows the service as active, and the panel opens in the browser.
+```bash
+sudo elora status
+```
+
+The last line is `Health: ok`, and the panel opens in the browser. The same command shows the version.
 
 ## If something goes wrong
 
-- **The panel does not open.** Check that the port is open in the firewall, then read the end of the file `/var/log/elora-vpn/elora-vpn.log`.
-- **The user name or password is refused.** Look at `SUDO_USERNAME` and `SUDO_PASSWORD` in the `.env` file, and restart the service after a change.
-- **The installer stops with an error.** The last line says why. Fix it and run the same command again.
+- **The panel does not open.** Check that the domain points to the server and that the firewall of your provider allows ports 80 and 443. Then read the messages of the web server with `sudo elora logs caddy`.
+- **The panel opens, but something does not work.** Read the messages of Elora with `sudo elora logs --tail 200 elora`.
+- **The user name or password is refused.** Look at `SUDO_USERNAME` and `SUDO_PASSWORD` in `/opt/elora/.env`, and restart Elora after a change.
+- **The installation stops with an error.** The message says why. Fix it and run the same command again.
+- **The update stops with an error.** Read the message first. The details are in `/opt/elora/last-run.log`.
 
 ## Related pages
 

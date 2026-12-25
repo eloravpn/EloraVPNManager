@@ -9,7 +9,6 @@
         "fa": "نصب و به‌روزرسانی"
       },
       "covers": [
-        "install.sh",
         "src/system/",
         "src/admins/"
       ]

@@ -213,9 +213,12 @@ class BanHoldTest(_BanCase):
             db.commit()
             return db_account
 
-        with patch.object(
-            order_jobs, "update_account", side_effect=start
-        ) as update_account, patch.object(order_jobs, "reset_traffic"):
+        with (
+            patch.object(
+                order_jobs, "update_account", side_effect=start
+            ) as update_account,
+            patch.object(order_jobs, "reset_traffic"),
+        ):
             order_jobs.process_paid_orders()
         update_account.assert_called_once()
         self.db.expire_all()
@@ -436,9 +439,12 @@ class BanBotTest(BotCase):
             from_user=SimpleNamespace(id=CHAT),
             message=SimpleNamespace(message_id=1, chat=SimpleNamespace(id=CHAT)),
         )
-        with patch.object(
-            utils, "get_service", return_value=SimpleNamespace(enable=True, id=1)
-        ), patch.object(utils, "place_paid_order_once", side_effect=UserBannedError()):
+        with (
+            patch.object(
+                utils, "get_service", return_value=SimpleNamespace(enable=True, id=1)
+            ),
+            patch.object(utils, "place_paid_order_once", side_effect=UserBannedError()),
+        ):
             self.user.buy_service_step_2(call)
         kwargs = self.bot.edit_message_text.call_args.kwargs
         self.assertEqual(kwargs["text"], messages.banned_note())
@@ -451,13 +457,12 @@ class BanBotTest(BotCase):
             chat=SimpleNamespace(id=CHAT),
             from_user=SimpleNamespace(id=CHAT, full_name="Ali"),
         )
-        with patch.object(self.user.config, "TEST_SERVICE_ID", 2), patch.object(
-            utils, "allow_to_get_new_test_service", return_value=True
-        ), patch.object(
-            utils, "place_paid_order", side_effect=UserBannedError()
-        ), patch.object(
-            utils, "send_message_to_admin"
-        ) as alert:
+        with (
+            patch.object(self.user.config, "TEST_SERVICE_ID", 2),
+            patch.object(utils, "allow_to_get_new_test_service", return_value=True),
+            patch.object(utils, "place_paid_order", side_effect=UserBannedError()),
+            patch.object(utils, "send_message_to_admin") as alert,
+        ):
             self.user.get_test_service(message)
         alert.assert_not_called()
         self.assertEqual(self.texts()[-1], messages.banned_note())

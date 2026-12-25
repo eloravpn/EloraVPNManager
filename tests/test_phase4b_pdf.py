@@ -60,7 +60,9 @@ class PdfReceiptTest(BotCase):
         self.assertEqual(self.payments(), [])
 
     def test_the_limit_itself_is_accepted(self):
-        self.bot.download_file.return_value = PDF + b"0" * (MAX_RECEIPT_BYTES - len(PDF))
+        self.bot.download_file.return_value = PDF + b"0" * (
+            MAX_RECEIPT_BYTES - len(PDF)
+        )
         self.doc(size=MAX_RECEIPT_BYTES)
         self.assertEqual(len(self.payments()), 1)
 
@@ -90,19 +92,33 @@ class AdminCardTest(unittest.TestCase):
         self.db.commit()
         self.customer, self.admin_msg = FakeMessenger(), FakeMessenger()
         self.admin = topup_admin.TopupAdmin(
-            lambda: contextlib.nullcontext(self.db), [999], self.customer, self.admin_msg
+            lambda: contextlib.nullcontext(self.db),
+            [999],
+            self.customer,
+            self.admin_msg,
         )
-        flow.set_step(self.db, 111, "customer", "UPLOAD_RECEIPT", {"account_id": 5, "amount": 600_000})
+        flow.set_step(
+            self.db,
+            111,
+            "customer",
+            "UPLOAD_RECEIPT",
+            {"account_id": 5, "amount": 600_000},
+        )
         self.payment = service.submit_topup(
-            self.db, chat_id=111, user_id=1, account_id=5, submitted_amount=600_000,
-            receipt_file_id="f", receipt_fingerprint="h1",
+            self.db,
+            chat_id=111,
+            user_id=1,
+            account_id=5,
+            submitted_amount=600_000,
+            receipt_file_id="f",
+            receipt_fingerprint="h1",
         )
 
     def test_pdf_bytes_are_sent_as_a_named_file_then_the_card_with_buttons(self):
         self.customer.download_receipt = lambda ref: PDF
         self.admin.post_card(self.payment.id)
         self.assertEqual(self.admin_msg.photos, [])
-        (chat_id, data, name, caption), = self.admin_msg.documents
+        ((chat_id, data, name, caption),) = self.admin_msg.documents
         self.assertEqual((chat_id, data), (999, PDF))
         self.assertEqual(name, f"receipt-{self.payment.id}.pdf")
         self.assertIn(f"#{self.payment.id}", caption)

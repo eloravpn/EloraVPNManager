@@ -35,9 +35,17 @@ def parse_toman_amount(text: str) -> Optional[int]:
     («۵۰۰ هزار تومان» = 500000). Anything else, such as «ریال» or decimals, is None:
     money is never guessed. Before a unit, a separator must be real thousands grouping
     («1,5 میلیون» is not 15 million)."""
-    if len(text) > 40:  # no real amount is this long; a long run of spaces would make the regex crawl
+    if (
+        len(text) > 40
+    ):  # no real amount is this long; a long run of spaces would make the regex crawl
         return None
-    cleaned = text.translate(DIGITS).replace("ي", "ی").replace("ك", "ک").replace("\u200c", " ").strip()
+    cleaned = (
+        text.translate(DIGITS)
+        .replace("ي", "ی")
+        .replace("ك", "ک")
+        .replace("\u200c", " ")
+        .strip()
+    )
     found = _AMOUNT.fullmatch(cleaned)
     if not found:
         return None

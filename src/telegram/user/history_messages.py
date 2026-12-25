@@ -11,8 +11,12 @@ FAILED = "⚠️ نمایش سوابق انجام نشد. کمی بعد دوبا
 NO_DATE = "-"
 
 # every enum value needs a label: the tests check this
-TX_TYPE = {"PAYMENT": "شارژ حساب", "ORDER": "خرید سرویس", "BONUS": "هدیه و اعتبار",
-           "ADJUSTMENT": "اصلاح موجودی"}
+TX_TYPE = {
+    "PAYMENT": "شارژ حساب",
+    "ORDER": "خرید سرویس",
+    "BONUS": "هدیه و اعتبار",
+    "ADJUSTMENT": "اصلاح موجودی",
+}
 ORDER_STATUS = {
     "OPEN": "باز",
     "PENDING": "در انتظار پرداخت",
