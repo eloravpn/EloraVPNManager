@@ -139,7 +139,38 @@ print("old_database=" + (url.database or ""))
 
 # --- the address of customers' links
 
+will_stop() { # systemd unit
+  local unit
+  for unit in "$service" "${stops[@]}"; do
+    [ "$1" != "${unit%.service}.service" ] || return 0
+  done
+  return 1
+}
+
+# Customers' HTTPS ends somewhere else, which stays: a CDN, or a program on this server
+# that the switch does not stop. It connects to the old version's own port over HTTPS.
+https_in_front() {
+  local at
+  [ "$scheme" = https ] && [ -n "$listen" ] && [ "$listen" != "$port" ] || return 1
+  ! will_stop "$(port_owner "$port" '')" || return 1
+  # a port for this server only must not become public
+  at=$(ss -Hltn "sport = :$listen" | awk '$4 !~ /^(127\.|\[::1\])/ { print $4 }' | sed -n 1p)
+  [ -n "$at" ] || return 1
+  [[ ! $at =~ ^(\*|0\.0\.0\.0|\[::\]): ]] || at=localhost:$listen
+  # asked, not read from the settings: with a bad certificate, the old version uses HTTP
+  curl -ks --max-time 10 -o /dev/null "https://$at/"
+}
+
+# The whole path of the old version's certificate or key.
+old_file() { # setting
+  local path
+  path=$(old_setting "$1")
+  [[ $path = /* ]] || path=$from/$path
+  echo "$path"
+}
+
 # Sets `address`, its scheme, domain and port, and `sites` and `publish` for compose.env.
+# `in_front` is set when the old port and certificate have to stay.
 plan_address() {
   local link
   link=$(old_setting SUBSCRIPTION_BASE_URL)
@@ -159,8 +190,15 @@ plan_address() {
 
   https=1
   publish=
-  if [ "$scheme" = https ]; then
-    port=${port:-443}
+  in_front=
+  [ "$scheme" != https ] || port=${port:-443}
+  if https_in_front; then
+    # any name, as before
+    in_front=1
+    https=
+    sites="https://:$listen"
+    publish=$listen
+  elif [ "$scheme" = https ]; then
     if [[ $domain =~ ^[0-9.]+$ ]]; then
       problem "The links use HTTPS with an IP address. Elora in Docker needs a domain for HTTPS."
       return 1
@@ -197,8 +235,17 @@ plan_address() {
 
 # Health at the address of the old links, through Caddy on this server.
 address_answers() {
+  if has_own_certificate; then
+    # like what is in front: at the old port, whatever is in the certificate
+    is_healthy "https://127.0.0.1:$(setting ELORA_PORT)" --insecure
+  else
+    is_healthy "$address" --connect-to "::127.0.0.1:"
+  fi
+}
+
+is_healthy() { # address, options of curl...
   # a redirect is not an answer: clients that read subscription links may not follow it
-  [ "$(curl -sS --max-time 10 --connect-to "::127.0.0.1:" -o /dev/null -w '%{http_code}' "$address/api/health")" = 200 ]
+  [ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "${@:2}" "$1/api/health")" = 200 ]
 }
 
 wait_for() { # seconds, command...
@@ -235,20 +282,18 @@ port_owner() { # port, udp
 }
 
 check_port() { # port, udp
-  local owner unit
+  local owner
   owner=$(port_owner "$1" "${2:-}")
   set -- "$1${2:+/$2}"
   if [ -z "$owner" ]; then
     good "port $1 is free"
     return
   fi
-  for unit in "$service" "${stops[@]}"; do
-    if [ "$owner" = "${unit%.service}.service" ]; then
-      good "port $1 is used by $owner, which the switch stops"
-      case $1 in 80 | 443*) early_https= ;; esac
-      return
-    fi
-  done
+  if will_stop "$owner"; then
+    good "port $1 is used by $owner, which the switch stops"
+    case $1 in 80 | 443 | 443/udp) early_https= ;; esac
+    return
+  fi
   if [ "$owner" = docker.service ] && [ -d "$home/https" ]; then
     good "port $1 is used by prepare-https"
     return
@@ -268,6 +313,22 @@ check_domain() {
     [[ $own = *" $address "* ]] ||
       note "$domain points to $address, which does not look like this server. HTTPS certificates need a domain that points here. A proxy in front, such as Cloudflare, must use HTTPS to reach this server."
   done
+}
+
+check_in_front() {
+  local cert until
+  note "Something in front of the old version, such as a CDN, answers customers at port $port and connects to port $listen over HTTPS. So port $listen stays, with the same certificate, and nothing has to change in front. If there is nothing in front, SUBSCRIPTION_BASE_URL is wrong: correct it first."
+  cert=$(old_file UVICORN_SSL_CERTFILE)
+  if [ ! -r "$(old_file UVICORN_SSL_KEYFILE)" ] || ! until=$(openssl x509 -in "$cert" -noout -enddate); then
+    problem "The old version's certificate $cert or its key cannot be read."
+    return
+  fi
+  until=${until#*=}
+  if openssl x509 -in "$cert" -noout -checkend 0 >&2; then
+    note "The certificate is valid until $until, and Elora in Docker does not renew it. If what is in front checks certificates, replace it before that day: see the guide."
+  else
+    note "The certificate has expired, on $until. What is in front must go on accepting that: do not turn on a check of the origin's certificate."
+  fi
 }
 
 check_local_addresses() {
@@ -347,11 +408,13 @@ inspect() {
       check_port 443 udp # published too, for HTTP/3
     fi
     [ -z "$publish" ] || check_port "$publish"
-    [ "${listen:-$port}" = "$port" ] ||
+    [ -z "$in_front" ] || check_in_front
+    [ -n "$in_front" ] || [ "${listen:-$port}" = "$port" ] ||
       note "The old version also answers on port $listen itself. That stops. Customers' links with that port will not open any more, and the panel needs the address above."
-    [ "$scheme" != https ] ||
+    [ -n "$in_front" ] || [ "$scheme" != https ] ||
       note "Links with another name than $domain will not open any more. Add other names to ELORA_SITES in $home/compose.env after the switch."
-    check_base_url
+    # the old port still answers to every name
+    [ -n "$in_front" ] || check_base_url
   fi
   check_local_addresses
 }
@@ -396,6 +459,13 @@ sys.exit(3 if old == new else 0)
     esac
   fi
   use_stage
+}
+
+# The certificate that what is in front already accepts.
+place_certificate() {
+  install -d -m 700 "$home/certificate"
+  install -m 600 "$(old_file UVICORN_SSL_CERTFILE)" "$home/certificate/cert.pem"
+  install -m 600 "$(old_file UVICORN_SSL_KEYFILE)" "$home/certificate/key.pem"
 }
 
 figures_query="SELECT table_name || '=' ||
@@ -521,7 +591,7 @@ migrate_prepare_https() {
   detach
   need_no_problems
   if [ -z "$https" ]; then
-    say "Customers' links have no domain, so there is no HTTPS to prepare. Next: elora migrate switch"
+    say "Elora needs no new certificate for customers' links. Next: elora migrate switch"
     return
   fi
   [ -n "$early_https" ] ||
@@ -591,6 +661,7 @@ remove_new() {
   done
   database_volume | xargs -r docker volume rm >&2 || return
   rm -f "$home/.env" "$home/compose.env" "$home/config.json"
+  rm -rf "${home:?}/certificate"
 }
 
 need_no_installation() {
@@ -655,6 +726,9 @@ open_new() {
     ln -s "$home/elora" /usr/local/bin/elora
   fi
   say "Elora runs in Docker, at $address"
+  if has_own_certificate && ! is_healthy "$address"; then
+    say "But $address does not open from this server. Try it on another device now. What is in front must connect to port $(setting ELORA_PORT) over HTTPS, and accept the old certificate."
+  fi
   say "Now log in, open a customer's subscription link, and send the bot a message."
   say "If something is wrong, go back at once: elora migrate go-back"
 }
@@ -696,6 +770,7 @@ migrate_switch() {
   remove_new
   # What is likely to fail comes first, while the old version still runs.
   place_files "$sites" "$publish"
+  [ -z "$in_front" ] || place_certificate
   install -d -m 700 "$home/backups"
   compose pull --quiet --policy missing caddy postgres >&2
   compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile </dev/null >&2 ||
