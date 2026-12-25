@@ -12,6 +12,7 @@ import OwnerRoute from './OwnerRoute';
 import StartPage from './StartPage';
 import { readToken } from 'utils/session';
 import Users from '../pages/users';
+import MyProfile from 'pages/profile';
 import Orders from 'pages/orders';
 import OrderDetails from 'pages/orders/details';
 import Services from '../pages/services';
@@ -65,6 +66,7 @@ const Routerr = () => {
         }
       >
         <Route path="start" element={<StartPage />} />
+        <Route path="profile" element={<MyProfile />} />
         <Route path="/" element={<Dashboard />} />
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="accounts" element={<Accounts />} />
