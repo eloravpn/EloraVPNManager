@@ -20,7 +20,7 @@ export const inboundState = (row) => {
     return state(
       'Other type in x-ui',
       'error',
-      `x-ui now has ${other_protocol} under this id. Accounts are not changed. To use it, remove this inbound and add it again.`
+      `x-ui now has ${other_protocol} under this ID. Accounts are not changed. If the inbound has another ID in x-ui now, edit the ID here. Removing it also deletes its links.`
     );
   if (host.last_error) {
     const since = host.last_contact_at ? `Since ${getDayPersian(host.last_contact_at)}. ` : '';

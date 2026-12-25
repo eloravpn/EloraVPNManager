@@ -25,7 +25,7 @@ describe('x-ui state', () => {
       {
         text: 'Other type in x-ui',
         color: 'error',
-        note: 'x-ui now has trojan under this id. Accounts are not changed. To use it, remove this inbound and add it again.'
+        note: 'x-ui now has trojan under this ID. Accounts are not changed. If the inbound has another ID in x-ui now, edit the ID here. Removing it also deletes its links.'
       }
     ],
     [

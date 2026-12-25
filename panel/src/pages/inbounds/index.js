@@ -23,6 +23,13 @@ import FormObserver from 'components/formik/observer';
 const pageName = 'Inbounds';
 const EMPTY_FILTERS = { enable: -1 };
 
+const lostLinks = ({ length } = []) => {
+  if (!length) return '';
+  return length === 1
+    ? ' Its link is deleted too, and customers no longer get it.'
+    : ` Its ${length} links are deleted too, and customers no longer get them.`;
+};
+
 const Inbounds = () => {
   const createRef = useRef();
   const gridRef = useRef();
@@ -111,7 +118,7 @@ const Inbounds = () => {
         refrence={deleteRef}
         onDelete={handleDelete}
         onDeleteLoading={isLoadingDelete}
-        title={`Delete "${item?.remark ?? 'No Name'}"? This can't be undone.`}
+        title={`Delete "${item?.remark ?? 'No Name'}"?${lostLinks(item?.links)} This can't be undone.`}
       />
       <Danger
         refrence={deleteClientsRef}

@@ -29,7 +29,7 @@ describe.each([
     expect(screen.getByText('OK')).toBeInTheDocument();
     expect(screen.getByText('Entered as trojan, x-ui says vless.')).toBeInTheDocument();
     expect(screen.getByText('Other type in x-ui')).toBeInTheDocument();
-    expect(screen.getByText(/^x-ui now has trojan under this id/)).toBeInTheDocument();
+    expect(screen.getByText(/^x-ui now has trojan under this ID/)).toBeInTheDocument();
     expect(screen.getAllByText('Germany')).toHaveLength(2);
     ['vless', 'tcp', 'reality', '8443'].forEach((text) =>
       expect(screen.getAllByText(text)).toHaveLength(2)
@@ -132,6 +132,26 @@ test('the dialog closes when the clients were deleted', async () => {
 
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(Notification.danger).not.toHaveBeenCalled();
+});
+
+test.each([
+  [0, 'Delete "Main"? This can\'t be undone.'],
+  [
+    1,
+    'Delete "Main"? Its link is deleted too, and customers no longer get it. This can\'t be undone.'
+  ],
+  [
+    2,
+    'Delete "Main"? Its 2 links are deleted too, and customers no longer get them. This can\'t be undone.'
+  ]
+])('deleting an inbound with %i links says what customers lose', async (count, text) => {
+  const { delete: remove } = await openPage([
+    { ...inbound, links: [link, { ...link, id: 12 }].slice(0, count) }
+  ]);
+  await action(3, 'Delete');
+  expect(within(await screen.findByRole('dialog')).getByText(text)).toBeInTheDocument();
+  await click('Delete');
+  await waitFor(() => expect(remove).toHaveBeenCalledWith('inbounds/3'));
 });
 
 test('the next page and the filters are sent to the server', async () => {
