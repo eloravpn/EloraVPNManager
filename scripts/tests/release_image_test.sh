@@ -24,6 +24,7 @@ fail() {
 
 port=$(docker port "$registry" 5000/tcp | head -n 1)
 export IMAGE="localhost:${port##*:}/elora" TAG=v9.9.9 GITHUB_OUTPUT="$work/output"
+export GITHUB_SHA=1111111111111111111111111111111111111111
 for _ in $(seq 30); do
   curl -fs "http://localhost:${port##*:}/v2/" >/dev/null && break
   sleep 1
@@ -34,9 +35,17 @@ DIGEST=$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")
 export DIGEST
 echo "ok: pushed as $DIGEST"
 
-if scripts/release.sh push-image >"$work/log" 2>&1; then fail "a version was built twice"; fi
-grep -q 'exists already' "$work/log" || fail "unclear: $(cat "$work/log")"
-echo "ok: a version is built once"
+# as after "Re-run all jobs", or a run that stopped after the push
+: >"$GITHUB_OUTPUT"
+scripts/release.sh push-image
+[ "$(cat "$GITHUB_OUTPUT")" = "digest=$DIGEST" ] || fail "a second run gives another image"
+echo "ok: a second run uses the same image"
+
+if GITHUB_SHA=2222222222222222222222222222222222222222 scripts/release.sh push-image >"$work/log" 2>&1; then
+  fail "the image of another commit was accepted"
+fi
+grep -q 'another commit' "$work/log" || fail "unclear: $(cat "$work/log")"
+echo "ok: a version never changes"
 
 docker image rm --force "$IMAGE:$TAG" >/dev/null
 scripts/release.sh test-image
@@ -45,14 +54,16 @@ echo "ok: the pushed image works"
 scripts/release.sh move-latest
 # what `elora install` and `elora update` compare
 docker pull --quiet "$IMAGE:latest" >/dev/null
-docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:latest" | grep -qxF "$IMAGE@$DIGEST" ||
-  fail "latest is another image"
+docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:latest" >"$work/digests"
+grep -qxF "$IMAGE@$DIGEST" "$work/digests" || fail "latest is another image"
 echo "ok: latest is the same image"
 
 scripts/release.sh zip
+# to a file: `grep -q` stops reading early, which fails a pipe
+unzip -Z1 elora-vpn-backend.zip >"$work/files"
 for file in static/index.html static/asset-manifest.json main.py .env.example alembic.ini requirements.txt \
-  src/__init__.py src/migration/alembic/env.py pyqrcode/__init__.py; do
-  unzip -l elora-vpn-backend.zip | awk '{print $4}' | grep -qxF "$file" || fail "$file is not in the zip"
+  src/__init__.py src/migration/alembic/env.py pyqrcode/.gitkeep; do
+  grep -qxF "$file" "$work/files" || fail "$file is not in the zip"
 done
 echo "ok: the zip for install.sh"
 

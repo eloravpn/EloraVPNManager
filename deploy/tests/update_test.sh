@@ -180,7 +180,8 @@ unchanged "dropped connection" v1.3.0
 update "newest release" 0
 unchanged "newest release" v1.4.0
 same "check mode after an update" "$(docker exec "$(container elora)" printenv ELORA_CHECK_MODE)" 0
-docker logs "$(container elora)" 2>&1 | grep -q "Application started successfully" || fail "jobs did not start"
+messages=$(docker logs "$(container elora)" 2>&1)
+grep -q "Application started successfully" <<<"$messages" || fail "jobs did not start"
 running_since=$(started)
 update "same version again" 0
 same "same version again: Elora kept running" "$(started)" "$running_since"

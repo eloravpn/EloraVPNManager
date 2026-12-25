@@ -20,6 +20,14 @@ GROUPS = (
 )
 OTHER = "🔄 Other Changes"
 SCRIPT = "https://raw.githubusercontent.com/eloravpn/EloraVPNManager/main/install.sh"
+TRY = """### Try this version
+
+Not for a server with customers. In Docker:
+
+```bash
+sudo elora update {version}
+```
+"""
 UPDATE = f"""### Install or update
 
 In Docker:
@@ -66,7 +74,9 @@ def build_notes(subjects: List[str], version: str, before_update: str = "") -> s
         lines = [f"* {subject}" for subject in subjects if _group(subject) == name]
         if lines:
             parts += [f"#### {name}", "\n".join(lines)]
-    return "\n\n".join(parts + [UPDATE])
+    # the other commands install the last final release
+    parts.append(TRY.format(version=version) if "-" in version else UPDATE)
+    return "\n\n".join(parts)
 
 
 def _git(*args: str) -> str:

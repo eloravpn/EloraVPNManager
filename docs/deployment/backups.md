@@ -42,7 +42,12 @@ sudo elora restore /opt/elora/backups/<folder>
 
 ## Restore on a new server
 
-1. Stop the old server, if it still runs. Two servers with the same bots and jobs disturb each other.
+1. If the old server still runs, stop Elora there. Two servers with the same bots and jobs disturb each other.
+
+   ```bash
+   sudo docker stop elora-caddy-1 elora-elora-1
+   ```
+
 2. Point the domain to the new server.
 3. [Install Elora](install.md) there with the same domain.
 4. Unpack the copy:

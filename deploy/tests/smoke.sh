@@ -118,7 +118,8 @@ field() { python3 -c 'import json, sys; print(json.load(sys.stdin)[sys.argv[1]])
 same "version" "$(curl -fsS "$url/api/version" | field version)" "$version"
 same "managed by Docker" "$(curl -fsS "$url/api/version" | field managed_by_docker)" True
 
-curl -fsS "$url/" | grep -q '<div id="root">' || fail "/ is not the panel"
+page=$(curl -fsS "$url/")
+grep -q '<div id="root">' <<<"$page" || fail "/ is not the panel"
 script=$(curl -fsS "$url/static/asset-manifest.json" | python3 -c 'import json, sys; print(json.load(sys.stdin)["files"]["main.js"])')
 curl -fsS "$url$script" -o /dev/null || fail "panel file $script does not load"
 echo "ok: the panel loads"

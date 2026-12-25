@@ -53,15 +53,22 @@ step_verify() {
 }
 
 step_push_image() {
-  local found digest
-  # A second build would replace an image that may already run on a server.
+  local found digest commit
   if found=$(docker buildx imagetools inspect "$image:$TAG" 2>&1); then
-    fail "$image:$TAG exists already. To continue a release, use 'Re-run failed jobs', not 'Re-run all jobs'."
+    # An earlier try of this release pushed it. A second build would be another image,
+    # while this one may already run on a server.
+    digest=$(remote_digest "$TAG")
+    docker pull --quiet "$image@$digest"
+    commit=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image@$digest")
+    [ "$commit" = "$GITHUB_SHA" ] || fail "$image:$TAG exists already, from another commit. Make the next version."
+    output digest "$digest"
+    return
   fi
   # "denied" is the answer for a package that does not exist yet. If it means something
   # else, the push fails too.
   grep -qiE 'not found|denied|forbidden' <<<"$found" || fail "The registry did not answer: $found"
   docker build --tag "$image:$TAG" --build-arg VERSION="$TAG" \
+    --label "org.opencontainers.image.revision=$GITHUB_SHA" \
     --build-arg BUILD_DATE="$(date -u '+%Y-%m-%d %H:%M:%S UTC')" .
   docker push "$image:$TAG"
   digest=$(remote_digest "$TAG")
@@ -97,21 +104,22 @@ step_zip() {
 step_draft() {
   local draft options=()
   fetch_tag
-  if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+  if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>&1); then
     [ "$draft" = true ] || fail "$TAG is public already."
     # its notes may have been edited
     gh release upload "$TAG" "$zip_name" --clobber
     return
   fi
+  [ "$draft" = "release not found" ] || fail "GitHub did not answer: $draft"
   python3 scripts/release_notes.py "$TAG" --since "$PREVIOUS" >notes.md
   if is_prerelease; then options=(--prerelease); fi
   gh release create "$TAG" "$zip_name" --draft --verify-tag --title "Release Version ${TAG#v}" \
     --notes-file notes.md "${options[@]}"
 }
 
-# Addresses are left out, because everybody can read these logs.
-ssh_log() {
-  sed -E 's/[0-9]{1,3}(\.[0-9]{1,3}){3}/<address>/g; s/[0-9A-Fa-f]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*/<address>/g' "$1" >&2
+# Everybody can read these logs.
+without_addresses() {
+  sed -uE 's/(unable to resolve host) .*/\1/; s/[0-9]{1,3}(\.[0-9]{1,3}){3}/<address>/g; s/[0-9A-Fa-f]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*/<address>/g'
 }
 
 step_deploy() {
@@ -133,6 +141,7 @@ step_deploy() {
   host=${DEPLOY_HOST#ssh://}
   echo "::add-mask::${host%:*}"
   work=$(mktemp -d)
+  : >"$work/log"
   # shellcheck disable=SC2064 # the folder of now
   trap "rm -rf '$work'" EXIT
   (
@@ -141,11 +150,11 @@ step_deploy() {
     printf '%s\n' "$DEPLOY_KNOWN_HOSTS" >"$work/known_hosts"
   )
   ssh -T -E "$work/log" -i "$work/key" -l "$DEPLOY_USER" \
-    -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=30 \
+    -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=30 -o LogLevel=ERROR \
     -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$work/known_hosts" -o GlobalKnownHostsFile=/dev/null \
     -o ServerAliveInterval=15 -o ServerAliveCountMax=8 \
-    "$DEPLOY_HOST" "deploy $TAG $DIGEST" </dev/null || code=$?
-  [ ! -s "$work/log" ] || ssh_log "$work/log"
+    "$DEPLOY_HOST" "deploy $TAG $DIGEST" </dev/null 2>&1 | without_addresses || code=${PIPESTATUS[0]}
+  without_addresses <"$work/log"
 
   case $code in
     0) echo "The server runs $TAG." ;;

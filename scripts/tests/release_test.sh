@@ -22,7 +22,11 @@ echo "gh $*" >>"$WORK/calls"
 case "$*" in
   *releases*) [ ! -e "$WORK/api-down" ] && cat "$WORK/published" ;;
   *environments/production*) [ -e "$WORK/reviewers" ] && cat "$WORK/reviewers" ;;
-  *"--json isDraft"*) [ -e "$WORK/draft" ] && cat "$WORK/draft" ;;
+  *"--json isDraft"*)
+    [ ! -e "$WORK/api-down" ] || { echo 'error connecting to api.github.com' >&2 && exit 1; }
+    [ -e "$WORK/draft" ] || { echo 'release not found' >&2 && exit 1; }
+    cat "$WORK/draft"
+    ;;
   *"--json assets"*) cat "$WORK/assets" ;;
 esac
 STUB
@@ -36,6 +40,9 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+echo 'Downloading...'
+echo 'sudo: unable to resolve host vpn-server-7: Name or service not known' >&2
+echo 'Error: 198.51.100.4 did not answer.' >&2
 exit "$(cat "$WORK/ssh-code")"
 STUB
 cat >"$work/bin/docker" <<'STUB'
@@ -133,6 +140,11 @@ grep -qF '$(touch hacked) `touch hacked`' notes.md
 name="draft marks a pre-release"
 TAG=v1.1.0-rc.1 run 0 --prerelease draft
 echo true >"$work/draft"
+name="draft stops when GitHub does not answer"
+touch "$work/api-down"
+run 1 'error connecting' draft
+not_called 'release create'
+rm "$work/api-down"
 name="a second run keeps the notes of the draft"
 run 0 'gh release upload v1.1.0 elora-vpn-backend.zip' draft
 not_called 'release create'
@@ -155,7 +167,9 @@ grep -qx 'StrictHostKeyChecking=yes' "$work/ssh-arguments"
 [ "$(tail -c 1 "$work/ssh-key" | od -An -c | tr -d ' ')" = '\n' ]
 name="deploy hides addresses"
 run 0 'closed by <address> port 22, <address>' deploy
-if grep -qE '203\.0\.113|2001:db8' "$work/log"; then exit 1; fi
+name="deploy hides addresses in what the server prints"
+run 0 'Error: <address> did not answer.' deploy
+if grep -E '203\.0\.113|198\.51\.100|2001:db8|vpn-server-7' "$work/log"; then exit 1; fi
 name="deploy hides the server's name"
 run 0 '::add-mask::server.example.com' deploy
 for expected in '10:nothing changed' '20:old version is running again' '30:DECIDE NOW' \

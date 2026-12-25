@@ -35,7 +35,7 @@ The update goes on if your connection drops. Look at the result with `sudo elora
 - **Customers can already reach the new version, but it does not work properly.** The old version was not brought back, because new orders may exist. First look at `sudo elora logs`. If you cannot solve it, go back with the command in the message.
 - **The old version did not start again.** Elora is offline. The message has the command to try again.
 
-If the server itself restarted during an update, Elora can stay offline. `sudo elora status` then says that an update was interrupted, and `sudo elora update` prints the command to go back.
+If the server itself restarted during an update, Elora can stay offline. Run `sudo elora update` again. Either it continues with the update, or it prints the command to go back.
 
 ## Go back to the version before
 

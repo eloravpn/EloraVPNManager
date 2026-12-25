@@ -106,29 +106,36 @@ What GitHub does then ([release.yml](../.github/workflows/release.yml), with the
 |---|---|
 | Checks the tag: well formed, newer than the last release, on `main`. Checks that approval is set up | Nothing exists yet. Solve it and re-run, or make another tag |
 | Runs all checks | The same |
-| Builds the image once, tests exactly that image, writes the draft release | The same |
+| Builds the image once, tests exactly that image, writes the draft release | If the problem was temporary, "Re-run failed jobs". Otherwise fix it and make the next version |
 | **Waits for approval**, 30 days at most | |
 | Updates the owner's server, if switched on | The release stays a draft. The message says what to do |
 | Moves `latest` and makes the release public | "Re-run failed jobs" |
 
-- To continue a failed run, use **Re-run failed jobs**. "Re-run all jobs" is refused, because it would build another image for the same version.
+- To continue a failed run, use **Re-run failed jobs**. The image is never built twice: a second try uses the one that exists.
 - Edit the notes of the draft while it waits. Do not add files to it: `install.sh` downloads the first one.
 - Approve or reject a release before you push the next tag. Only one can wait.
 - `v1.28.0-rc.1` is a pre-release. It goes through the same steps, but never reaches the server, and `latest` does not move.
 - Never move or reuse a tag. Make the next version.
 
-**If you reject a release**, delete its draft and its image (on GitHub: Packages, `eloravpnmanager`, the version). The deploy key can install every newer release image that exists, so a rejected one should not stay.
+**If you reject a release**, delete these three things, and give the next try a new number:
+
+- its draft;
+- its image (on GitHub: Packages, `eloravpnmanager`, the version). The deploy key can install every newer release image that exists;
+- its tag: `git push origin --delete v1.28.0`. The upgrade test in CI starts from the newest tag, so it would test an upgrade from a version nobody has.
 
 ### Set up once, as the owner of the repository
 
 1. **Settings, Environments, New environment:** `production`. Add yourself as required reviewer, and switch off "Allow administrators to bypass configured protection rules". Under "Deployment branches and tags", choose "Selected branches and tags" and add the **tag** rule `v*`. Without a reviewer, every release stops at the first step.
-2. After the first image exists: **Packages, `eloravpnmanager`, Package settings, Change visibility, Public.** Until then, servers cannot download it.
+2. **Settings, Rules, Rulesets, New tag ruleset:** target `v*`, restrict creations, updates and deletions, with only the repository's administrators on the bypass list. Do this before the first release.
+3. After the first image exists: **Packages, `eloravpnmanager`, Package settings, Change visibility, Public.** Until then, servers cannot download it.
+
+**The approval prevents accidents. It does not stop a person who can push to this repository:** they could change the workflow on a branch and replace the public image. Give write access only to people you trust that much. The keys of your server stay safe, because only an approved run for a version tag can read them.
 
 ### Update the owner's server on approval
 
 Until `DEPLOY_ENABLED` is `true`, an approval only publishes the release. The server must already run Elora in Docker. SSH must be reachable from the internet, because GitHub's addresses change.
 
-1. On your computer, make a key for this purpose only, without a passphrase: `ssh-keygen -t ed25519 -N "" -C elora-deploy -f elora-deploy-key`
+1. On your computer, make a key for this purpose only, and press Enter twice for no passphrase: `ssh-keygen -t ed25519 -C elora-deploy -f elora-deploy-key`
 2. Copy `elora-deploy-key.pub` to the server and run `sudo elora install-deploy-key elora-deploy-key.pub`. The key can start updates and nothing else.
 3. Read the server's own key **on the server**, so that nobody in between can replace it: `cat /etc/ssh/ssh_host_ed25519_key.pub`
 4. In the environment `production`, add these as **environment** secrets, not repository secrets. Only an approved job can read them.

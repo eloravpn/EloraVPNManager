@@ -46,6 +46,11 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertLess(before, notes.index("### What's Changed"))
         self.assertNotIn("Before you update", build_notes(["fix: one"], "v1.28.0"))
 
+    def test_a_pre_release_is_only_installed_by_name(self):
+        notes = build_notes(["fix: one (a1)"], "v1.28.0-rc.1")
+        self.assertIn("sudo elora update v1.28.0-rc.1\n", notes)
+        self.assertNotIn("install.sh", notes)
+
     def test_tells_both_kinds_of_servers_how_to_update(self):
         notes = build_notes(["fix: one (a1)"], "v1.28.0")
         self.assertIn("sudo elora update", notes)
