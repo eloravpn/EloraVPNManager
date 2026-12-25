@@ -88,7 +88,7 @@ To run the same checks as GitHub before pushing, see [the checks](../.claude/ski
 
 ## Releases
 
-A tag `vX.Y.Z` on a commit of `main` starts a release. In Claude Code, `/release` prepares and pushes it. By hand:
+A tag `vX.Y.Z` on a commit of `main` starts a release. In Claude Code, `/release` prepares it, and pushes it if your GitHub login may do that. Only the owner's account may push or delete version tags. By hand:
 
 ```bash
 git fetch origin
@@ -125,7 +125,7 @@ What GitHub does then ([release.yml](../.github/workflows/release.yml), with the
 
 ### Set up once, as the owner of the repository
 
-1. **Settings, Environments, New environment:** `production`. Add yourself as required reviewer, and switch off "Allow administrators to bypass configured protection rules". Under "Deployment branches and tags", choose "Selected branches and tags" and add the **tag** rule `v*`. Without a reviewer, every release stops at the first step.
+1. **Settings, Environments, New environment:** `production`. Add yourself as required reviewer, and switch off "Allow administrators to bypass configured protection rules". Leave "Prevent self-review" off: you push the tag and approve it, so nobody could approve otherwise. Under "Deployment branches and tags", choose "Selected branches and tags" and add the **tag** rule `v*`. Without a reviewer, every release stops at the first step.
 2. **Settings, Rules, Rulesets, New tag ruleset:** target `v*`, restrict creations, updates and deletions, with only the repository's administrators on the bypass list. Do this before the first release.
 3. After the first image exists: **Packages, `eloravpnmanager`, Package settings, Change visibility, Public.** Until then, servers cannot download it.
 

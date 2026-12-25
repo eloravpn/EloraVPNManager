@@ -20,7 +20,7 @@ Never approve a deployment, publish a draft, move `latest` or change GitHub sett
    - Changed behaviour that customers notice.
 6. Write the tag message to a file outside the repository: the version on the first line, an empty line, then a short bullet list. This list becomes "Before you update". Plain words, for operators. Say so when there is no database change. The list of commits is added by the workflow.
 7. Show the owner the version, the commit and the message. Then ask: may I push the tag `<version>`? Everyone can see the tag. Wait for a clear yes to exactly this version and commit.
-8. `git tag -a --cleanup=whitespace -F <file> <version> <commit>`, then `git push origin refs/tags/<version>`. Push nothing else.
+8. Only the owner's account may push version tags. If `gh api repos/eloravpn/EloraVPNManager --jq .permissions.admin` says `false`, push nothing: give the owner the two commands of this step with everything filled in, to run signed in as the owner. Otherwise: `git tag -a --cleanup=whitespace -F <file> <version> <commit>`, then `git push origin refs/tags/<version>`. Push nothing else.
 9. Give the link of the run (`gh run list --workflow release.yml --limit 1 --json url`). Tell the owner that it waits for their approval when the checks are done, that they can edit the draft's notes before that, and that approving also updates their server when `DEPLOY_ENABLED` is `true`.
 
 If a tag was wrong, do not move or reuse it. Make the next version.
