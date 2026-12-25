@@ -196,12 +196,7 @@ update_env() {
     # If this is an update and .env exists, skip updating it
     if [ "$IS_UPDATE" = true ] && [ -f "$env_file" ]; then
         log "Update mode: Preserving existing .env configuration"
-        # The app refuses a missing, empty or "admin" password; say so here.
-        local sudo_pass
-        sudo_pass=$(sed -n 's/^[[:space:]]*SUDO_PASSWORD[[:space:]]*=//p' "$env_file" | tail -n 1 | tr -d "\"' \t\r")
-        if [ -z "$sudo_pass" ] || [ "$sudo_pass" = "admin" ]; then
-            warning "Admin login is disabled: set SUDO_PASSWORD in $env_file (not 'admin'), then restart the service."
-        fi
+        log "SUDO_USERNAME and SUDO_PASSWORD in $env_file only create the first owner, while there is no admin yet. After that, admins are managed in the panel."
         return
     fi
 
@@ -225,6 +220,8 @@ update_env() {
 # - Restart service after modifying this file: systemctl restart elora-vpn
 #
 
+# Only creates the first owner, at the first start. Later changes here do nothing:
+# change the password in the panel, under My profile.
 SUDO_USERNAME = "${USER_NAME}"
 SUDO_PASSWORD = "${PASSWORD}"
 
@@ -704,6 +701,7 @@ main() {
             log "- Panel URL: ${PROTOCOL}://${DOMAIN}:${PORT}"
             log "- Admin User Name: ${USER_NAME}"
             log "- Admin Password: ${PASSWORD}"
+            log "  Change this password after signing in: My profile, Security."
 
             log "\nConfigurations:"
             log "- Database: ${DB_NAME}"

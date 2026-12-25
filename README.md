@@ -250,7 +250,7 @@ curl -fsSL https://raw.githubusercontent.com/eloravpn/EloraVPNManager/main/insta
 
 
 ## Updating
-> **Upgrading:** admin login is now disabled if `SUDO_PASSWORD` in `.env` is missing, empty or `admin`. Set a real password and restart the service. All admins must also log in again once.
+> **Upgrading from a version without separate admins:** the first start creates the first owner from `SUDO_USERNAME` and `SUDO_PASSWORD` in `.env`. If `SUDO_PASSWORD` is missing, empty or `admin`, set a real password before you update. Everyone must log in again once. Keep both lines until you know that the new version works: the older version needs them if you go back.
 
 To update the application, use one of these commands:
 
@@ -622,9 +622,16 @@ sudo -u postgres psql -c "DROP USER elora;"
 ```
 
 ##### Admin username and password
-The default sudoer username is `admin`. There is no default password: admin login stays disabled until `SUDO_PASSWORD` is set to something other than `admin`.
+The installer creates the user `admin` with a random password and prints both. Change the password after signing in, under **My profile**, **Security**. Owners add more people on the **Admins** page.
 
-The environment variables are `SUDO_USERNAME` and `SUDO_PASSWORD`. The installer generates a random password.
+`SUDO_USERNAME` and `SUDO_PASSWORD` in `.env` only create the first owner, at the first start. If `SUDO_PASSWORD` is empty or `admin`, nobody is created and nobody can log in. Once there is an admin, changing these lines does nothing.
+
+If no owner can sign in, run this on the server, with the owner's username in place of `admin`. It prints a new temporary password, makes this admin an enabled owner, signs them out everywhere and unlinks their Telegram:
+
+```bash
+cd /opt/elora-vpn
+sudo ./venv/bin/python -m src.admins.reset_owner admin
+```
 
 #### The Web Panel Repository
 

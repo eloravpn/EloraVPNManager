@@ -270,6 +270,9 @@ SETTINGS
   cat >"$home/.env" <<SETTINGS
 # Elora's settings. Those saved in the panel win over these.
 # After a change: docker restart $project-elora-1
+
+# Only creates the first owner, at the first start. Later changes here do nothing:
+# change the password in the panel, under My profile. Lost it? elora reset-owner admin
 SUDO_USERNAME = "admin"
 SUDO_PASSWORD = "$password"
 
@@ -298,6 +301,7 @@ Elora $version is installed.
   Password:  $password
 
 The password is shown only now. It is also in $home/.env.
+Change it after signing in: My profile, Security.
 DONE
   if [ -z "$http" ]; then
     echo "The certificate can take a minute. If the panel does not open: elora logs caddy"
