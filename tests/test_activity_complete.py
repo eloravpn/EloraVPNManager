@@ -13,7 +13,7 @@ from unittest.mock import patch
 from src.activity.actions import BOT_ACTIONS, EVENTS
 
 KNOWN = set(EVENTS) | set(BOT_ACTIONS)
-NOT_YET = set(KNOWN)  # filled in by the next steps of the build
+NOT_YET = KNOWN - {"settings.edited", "log.cleaned"}
 
 # ROUTES and JOBS: a tuple of actions, or a string with the reason for none.
 ROUTES = {
@@ -90,6 +90,7 @@ ROUTES = {
     ("DELETE", "/api/settings/{key}"): ("settings.edited",),
     ("POST", "/api/settings/bulk"): ("settings.edited",),
     ("PUT", "/api/referral/settings"): ("settings.edited",),
+    ("PUT", "/api/activity/settings"): ("settings.edited",),
     ("POST", "/api/payment-accounts/"): ("payment_account.created",),
     ("PUT", "/api/payment-accounts/{account_id}"): ("payment_account.edited",),
     ("DELETE", "/api/payment-accounts/{account_id}"): ("payment_account.deleted",),
@@ -127,6 +128,7 @@ JOBS = {
     ),
     "run_remove_disabled_accounts_jobs": ("account.deleted",),
     "run_campaigns": ("balance.reward",),
+    "clean_activity_log": ("log.cleaned",),
     "check_ledger": ("ledger.mismatch",),
     "run_stale_topup_reminder": ("topup.waiting",),
     "sync_new_accounts": "copies state to the servers",

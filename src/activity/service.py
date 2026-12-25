@@ -12,7 +12,6 @@ from src.activity.models import ActivityLog
 from src.activity.text import clean, search_words
 from src.database import GetDB
 from src.logger import logger
-from src.users.models import User
 
 MAX_BIGINT = 2**63 - 1
 
@@ -87,6 +86,10 @@ def _add(
     details=None,
     created_at=None,
 ) -> None:
+    # not at the top: src.config reads settings, whose service imports this module,
+    # before the models that User refers to are loaded
+    from src.users.models import User
+
     user_id, telegram_id = _number(user_id), _number(telegram_id)
     customer = None
     if user_id is not None or telegram_id is not None:

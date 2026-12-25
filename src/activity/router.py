@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from src.activity import service
 from src.activity.actions import BOT_ACTIONS, EVENTS
 from src.activity.schemas import ActivityAction, ActivityPage
+from src.activity.settings import ActivitySettings, load_settings, save_settings
 from src.admins.schemas import Admin
 from src.database import get_db
 from src.utils.dates import naive_utc
@@ -68,3 +69,20 @@ def get_activity_actions(admin: Admin = Depends(Admin.get_current)):
         for kind, actions in (("event", EVENTS), ("bot", BOT_ACTIONS))
         for action, label in actions.items()
     ]
+
+
+@activity_router.get("/activity/settings", response_model=ActivitySettings)
+def get_activity_settings(
+    db: Session = Depends(get_db), admin: Admin = Depends(Admin.get_current)
+):
+    return load_settings(db)
+
+
+@activity_router.put("/activity/settings", response_model=ActivitySettings)
+def put_activity_settings(
+    data: ActivitySettings,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    save_settings(db, data)
+    return load_settings(db)
