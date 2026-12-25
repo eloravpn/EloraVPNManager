@@ -1,0 +1,21 @@
+# Only what the image needs. A new folder stays out until it is listed here.
+*
+!alembic.ini
+!deploy/
+!docker/
+!docs/help/
+!main.py
+!panel/
+!requirements.txt
+!src/
+
+deploy/tests/
+deploy/compose.dev.yaml
+panel/build/
+panel/node_modules/
+panel/public/help-content/
+**/.env
+**/.env.*
+**/compose.env
+**/__pycache__/
+**/*.sqlite3

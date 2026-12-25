@@ -1,0 +1,728 @@
+#!/usr/bin/env bash
+# Runs Elora on this server. `elora help` lists the commands.
+# Everything is in functions and main exits, so this file can be replaced while it runs.
+# shellcheck disable=SC2317,SC2329 # some functions are called through `trap` and $undo
+set -euo pipefail
+
+home=${ELORA_HOME:-/opt/elora}
+project=${COMPOSE_PROJECT_NAME:-elora} # `name` in compose.yaml
+default_image=ghcr.io/eloravpn/eloravpnmanager:latest
+app_user=10001 # the user in the image
+backups_kept=10
+wait_seconds=${ELORA_WAIT_SECONDS:-240} # for a healthy start
+terminal=2 # where messages go
+undo= # function that runs if the command stops before it is done
+
+usage() {
+  cat <<'USAGE'
+elora install --domain <domain> [--port <port>] [--http]
+    Install Elora on a new server. HTTPS needs a domain that points here, and
+    ports 80 and 443.
+    --port   also answer on this port, and use it in subscription links
+    --http   no HTTPS; answer on --port only (default 80). --domain can be an IP address
+    --image  another image than the latest release
+elora backup
+    Save the database and settings, print the backup's folder, keep the newest 10.
+elora restore <folder> [--no-backup]
+    Go back to a backup: its data, settings and version. What was added since is
+    removed. The present state is backed up first, except with --no-backup.
+elora update [<version> [<digest>]]
+    Install a newer version, by default the latest release. Elora is offline
+    meanwhile. If the new version does not work, the old one comes back by itself.
+    Exit codes: 0 updated, 10 refused and nothing changed, 20 failed and the old
+    version is back, 30 failed and you have to decide.
+elora install-deploy-key <public key file>
+    Let this SSH key start updates, and nothing else, as the user elora-deploy.
+    It replaces the key before.
+elora status
+elora logs [options of `docker compose logs`]
+USAGE
+}
+
+say() { echo "$*" >&"$terminal" || true; }
+
+die() {
+  say "Error: $*"
+  exit 1
+}
+
+# From here the command finishes even when the connection drops. Docker's output goes
+# to a file, because Docker stops when it cannot write.
+detach() {
+  local log="$home/last-run.log"
+  [ "$terminal" = 2 ] || return 0
+  trap '' HUP INT TERM PIPE
+  # earlier runs stay readable: a refused update must not hide why the last one failed
+  { tail -n 2000 "$log" 2>/dev/null || true; } >"$log.new"
+  mv "$log.new" "$log"
+  exec 8>&2 2>>"$log"
+  terminal=8
+  echo "--- $(date) elora $command" >&2
+}
+
+on_exit() {
+  local code=$?
+  trap - EXIT
+  if [ -n "$undo" ]; then
+    set +e
+    # a refused update has nothing to finish, and may not have the lock
+    [ "$undo" = refuse_update ] || detach
+    "$undo" # can change `code`
+    [ "$code" -ne 0 ] || code=1
+  fi
+  exit "$code"
+}
+
+setting() { # name, file
+  sed -n "s/^$1=//p" "${2:-$home/compose.env}" | tail -n 1
+}
+
+compose() {
+  local files=(-f "$home/compose.yaml") sites site
+  IFS=, read -ra sites <<<"$(setting ELORA_SITES)"
+  for site in "${sites[@]}"; do
+    if [[ $site != *http://* ]]; then
+      files+=(-f "$home/compose.https.yaml")
+      break
+    fi
+  done
+  if [ -n "$(setting ELORA_PORT)" ]; then
+    files+=(-f "$home/compose.port.yaml")
+  fi
+  docker compose --project-name "$project" --project-directory "$home" \
+    --env-file "$home/compose.env" "${files[@]}" "$@"
+}
+
+# Some versions of Compose report success when the wait times out.
+up_healthy() {
+  compose up -d --wait --wait-timeout "$wait_seconds" "$@" >&2 && [ "$(health)" = healthy ]
+}
+
+start() { up_healthy --remove-orphans; }
+
+start_postgres() {
+  compose up -d --wait --wait-timeout "$wait_seconds" postgres >&2 && [ "$(health postgres)" = healthy ]
+}
+
+# The containers of a backup, when those of a newer version do not start.
+use_containers() { # backup
+  local file
+  for file in "$1"/files/compose*.yaml "$1/files/compose.env" "$1/files/Caddyfile"; do
+    cp --remove-destination "$file" "$home/"
+  done
+}
+
+# SQL from stdin, as the database's administrator. :'password' and :'zone' are
+# the values Compose gave the container.
+admin_sql() {
+  # not as arguments, which every user of the server can read
+  { printf '%s\n' '\getenv password POSTGRES_PASSWORD' '\getenv zone TZ' && cat; } |
+    compose exec -T postgres psql -q -v ON_ERROR_STOP=1 -U elora -d postgres >&2
+}
+
+lock() {
+  exec 9>"$home/.lock"
+  flock --nonblock 9 || die "Another elora command is running."
+}
+
+need_installation() {
+  [ -f "$home/compose.env" ] || die "Elora is not installed in $home."
+}
+
+# The image's name without tag and digest.
+repository() {
+  local name=${1%@*}
+  [[ ${name##*/} != *:* ]] || name=${name%:*}
+  echo "$name"
+}
+
+# A downloaded image by digest: a tag can move to another version.
+by_digest() {
+  if [[ $1 == *@* ]]; then
+    echo "$1"
+  else
+    docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$1" | grep -F -m 1 "$(repository "$1")@"
+  fi
+}
+
+image_version() {
+  docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$1"
+}
+
+health() { # service
+  local container
+  container=$(compose ps -q "${1:-elora}")
+  if [ -n "$container" ]; then
+    docker inspect -f '{{.State.Health.Status}}' "$container"
+  else
+    echo stopped
+  fi
+}
+
+# Replaces the server files with those in the folder `stage`, and removes it.
+use_stage() {
+  # hard links: new files, so this script can go on, and no more disk space
+  cp -al --remove-destination "$stage/." "$home/"
+  chmod 755 "$home"
+  rm -rf "${stage:?}"
+}
+
+new_stage() {
+  rm -rf "$home"/.stage.*
+  stage=$(mktemp -d "$home/.stage.XXXXXX")
+}
+
+server_timezone() {
+  local zone
+  zone=$(readlink -f /etc/localtime || true)
+  case $zone in
+    */zoneinfo/*) zone=${zone#*/zoneinfo/} ;;
+    *) zone=$(cat /etc/timezone 2>/dev/null || true) ;;
+  esac
+  [[ $zone =~ ^[A-Za-z0-9_+/-]+$ ]] || zone=UTC
+  echo "$zone"
+}
+
+# --- install
+
+undo_install() {
+  say "The installation failed. Removing what it created..."
+  compose down --volumes --remove-orphans >&2
+  rm -f "$home/.env" "$home/compose.env"
+  say "Its settings and data were removed. Solve the problem above and run it again."
+}
+
+cmd_install() {
+  local domain='' port='' http='' image='' pinned sites address version password tool
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --http) http=1 ;;
+      --domain | --port | --image)
+        [ $# -gt 1 ] || die "$1 needs a value."
+        printf -v "${1#--}" %s "$2"
+        shift
+        ;;
+      *) die "Unknown option $1. See: elora help" ;;
+    esac
+    shift
+  done
+
+  [ -n "$domain" ] || die "--domain is required. See: elora help"
+  [[ $domain =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] || die "'$domain' is not a valid domain."
+  if [ -n "$port" ] && { [[ ! $port =~ ^[1-9][0-9]{0,4}$ ]] || [ "$port" -gt 65535 ]; }; then
+    die "'$port' is not a valid port."
+  fi
+  if [ -n "$http" ]; then
+    port=${port:-80}
+    sites="http://:$port"
+    address="http://$domain"
+    [ "$port" = 80 ] || address+=":$port"
+  else
+    [[ ! $domain =~ ^[0-9.]+$ ]] || die "HTTPS needs a domain, not an IP address. Without HTTPS, add --http."
+    case $port in
+      80 | 443) die "Ports 80 and 443 are already used for HTTPS. Leave out --port." ;;
+    esac
+    sites="$domain${port:+, $domain:$port}"
+    address="https://$domain${port:+:$port}"
+  fi
+
+  for tool in docker flock openssl; do
+    command -v "$tool" >/dev/null || die "$tool is not installed."
+  done
+  docker compose version >/dev/null 2>&1 || die "Docker Compose is not installed."
+  docker info >/dev/null 2>&1 || die "Docker is not running."
+
+  install -d -m 755 "$home"
+  lock
+  if [ -e "$home/compose.env" ] || [ -e "$home/.env" ]; then
+    die "Elora is already installed in $home. Nothing was changed."
+  fi
+  # new passwords would not open an old database, and undo_install deletes volumes
+  if [ -n "$(docker volume ls -q --filter "label=com.docker.compose.project=$project")" ]; then
+    die "Docker still has data of an earlier installation (docker volume ls). Nothing was changed."
+  fi
+
+  if [ -n "$image" ] && docker image inspect "$image" >/dev/null 2>&1; then
+    pinned=$image
+  else
+    image=${image:-$default_image}
+    docker pull "$image" >&2
+    pinned=$(by_digest "$image") || die "$image has no digest."
+  fi
+  version=$(image_version "$pinned")
+  docker run --rm --user 0 -v "$home:/out" "$pinned" server-files
+
+  undo=undo_install
+  password=$(openssl rand -hex 32)
+  cat >"$home/compose.env" <<SETTINGS
+# Read by Docker Compose, not by Elora. compose.env.example explains each line.
+ELORA_IMAGE=$pinned
+ELORA_VERSION=${version:-unknown}
+ELORA_SITES=$sites
+ELORA_PORT=$port
+ELORA_TZ=$(server_timezone)
+POSTGRES_PASSWORD=$(openssl rand -hex 32)
+SETTINGS
+  # before the first migration, which copies some of these into the database
+  cat >"$home/.env" <<SETTINGS
+# Elora's settings. Those saved in the panel win over these.
+# After a change: docker restart $project-elora-1
+SUDO_USERNAME = "admin"
+SUDO_PASSWORD = "$password"
+
+# Signs logins. Changing it logs every admin out.
+JWT_SECRET_KEY = "$(openssl rand -hex 32)"
+
+SUBSCRIPTION_BASE_URL = "$address/api/sub"
+SETTINGS
+  chown "$app_user:$app_user" "$home/.env"
+  install -d -m 700 "$home/backups"
+
+  say "Preparing the database..."
+  compose run --rm -T elora migrate </dev/null >&2
+  say "Starting Elora..."
+  start
+  undo=
+
+  if [ "$home" = /opt/elora ] && [ ! -e /usr/local/bin/elora ]; then
+    ln -s "$home/elora" /usr/local/bin/elora
+  fi
+  cat <<DONE
+
+Elora $version is installed.
+  Panel:     $address
+  User:      admin
+  Password:  $password
+
+The password is shown only now. It is also in $home/.env.
+DONE
+  if [ -z "$http" ]; then
+    echo "The certificate can take a minute. If the panel does not open: elora logs caddy"
+  fi
+}
+
+# --- backup and restore
+
+# Sets `saved` to the new backup's folder.
+make_backup() {
+  local partial version folder
+  install -d -m 700 "$home/backups"
+  rm -rf "$home"/backups/.partial.*
+  partial=$(mktemp -d "$home/backups/.partial.XXXXXX")
+  mkdir "$partial/files"
+  say "Backing up..."
+  if ! compose exec -T postgres pg_dump -U elora -d elora_db --format=custom </dev/null >"$partial/db.dump" ||
+    ! find "$home" -mindepth 1 -maxdepth 1 ! -name backups ! -name .lock ! -name '.stage.*' ! -name last-run.log ! -name update.state \
+      -exec cp -a -t "$partial/files" {} +; then
+    rm -rf "${partial:?}"
+    die "The backup failed."
+  fi
+  version=$(setting ELORA_VERSION)
+  while
+    folder="$home/backups/$(date -u +%Y%m%d-%H%M%S)_${version//[^A-Za-z0-9._-]/_}"
+    [ -e "$folder" ]
+  do sleep 1; done
+  mv "$partial" "$folder"
+  saved=$folder
+}
+
+delete_old_backups() {
+  find "$home/backups" -mindepth 1 -maxdepth 1 -type d ! -name '.*' | sort | head -n "-$backups_kept" |
+    while IFS= read -r old; do rm -rf "${old:?}"; done
+}
+
+cmd_backup() {
+  [ $# -eq 0 ] || die "backup takes no options."
+  need_installation
+  lock
+  make_backup
+  delete_old_backups
+  echo "$saved"
+}
+
+# Reads a backup into the folder `stage` and the database elora_restore. The live
+# ones stay as they are.
+load_backup() {
+  cp -a "$1/files/." "$stage/"
+  # a copy from another server can belong to anyone, and root runs these files
+  chown -Rh root:root "$stage"
+  chmod -R go-w "$stage"
+  chown "$app_user:$app_user" "$stage/.env"
+  chmod 600 "$stage/.env"
+  admin_sql <<'SQL'
+DROP DATABASE IF EXISTS elora_restore;
+CREATE DATABASE elora_restore TEMPLATE template0;
+SQL
+  compose exec -T postgres pg_restore -U elora -d elora_restore --no-owner --single-transaction \
+    <"$1/db.dump" >&2
+}
+
+# Makes elora_restore the live database. Elora must be stopped.
+switch_database() {
+  echo 'DROP DATABASE IF EXISTS elora_old' | admin_sql
+  admin_sql <<'SQL'
+BEGIN;
+ALTER DATABASE elora_db RENAME TO elora_old;
+ALTER DATABASE elora_restore RENAME TO elora_db;
+COMMIT;
+SQL
+}
+
+# After switch_database: the files and version of the backup.
+start_backup() {
+  use_stage
+  start_postgres
+  # a backup from another server has another password, and maybe another time zone
+  admin_sql <<'SQL'
+ALTER ROLE elora PASSWORD :'password';
+ALTER DATABASE elora_db SET timezone TO :'zone';
+SQL
+  start
+  rm -f "$home/update.state"
+  echo 'DROP DATABASE elora_old' | admin_sql
+}
+
+undo_restore() {
+  rm -rf "${stage:?}"
+  echo 'DROP DATABASE IF EXISTS elora_restore' | admin_sql
+  if [ -e "$home/update.state" ]; then
+    # the files and data are those of a half-finished update
+    say "The restore failed. Nothing was changed. Elora is still offline because of the interrupted update."
+  else
+    compose up -d >&2
+    say "The restore failed. Nothing was changed."
+  fi
+}
+
+restore_unfinished() {
+  local before
+  say "The backup's data is in place, but the restore did not finish. See: elora status, elora logs, $home/last-run.log"
+  if [ -n "$saved" ]; then
+    say "To go back to the state before: elora restore $saved --no-backup"
+  else
+    # the only copy. The next restore would delete elora_old.
+    before="elora_before_$(date -u +%Y%m%d%H%M%S)"
+    echo "ALTER DATABASE elora_old RENAME TO $before" | admin_sql || before=elora_old
+    say "The data from before is in the database $before."
+  fi
+}
+
+cmd_restore() {
+  local backup='' skip_backup='' image entry
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --no-backup) skip_backup=1 ;;
+      -*) die "Unknown option $1. See: elora help" ;;
+      *)
+        [ -z "$backup" ] || die "Give one backup."
+        backup=${1%/}
+        ;;
+    esac
+    shift
+  done
+  need_installation
+  [ -n "$backup" ] || die "Which backup? They are in $home/backups"
+  for entry in db.dump files/.env files/compose.env files/compose.yaml; do
+    [ -f "$backup/$entry" ] || die "$backup is not a backup: $entry is missing."
+  done
+  lock
+
+  # What is likely to fail comes first, while Elora still runs.
+  image=$(setting ELORA_IMAGE "$backup/files/compose.env")
+  docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image" >&2
+  if ! start_postgres; then
+    [ -e "$home/update.state" ] || die "The database does not start. See: elora logs postgres"
+    say "The database of the interrupted update does not start. Using the one of the backup..."
+    use_containers "$backup"
+    start_postgres
+  fi
+  new_stage
+  undo=undo_restore
+  say "Reading the backup..."
+  load_backup "$backup"
+
+  say "Stopping Elora..."
+  detach
+  compose stop caddy elora >&2
+  saved=
+  if [ -z "$skip_backup" ]; then
+    make_backup
+    say "The present state is saved in $saved"
+  fi
+
+  switch_database
+  undo=restore_unfinished
+  say "Starting Elora..."
+  start_backup
+  undo=
+  say "Restored $backup"
+}
+
+# --- update
+
+state() { # step
+  printf 'version=%s\nstep=%s\nbackup=%s\n' "$wanted" "$1" "$saved" >"$home/update.state"
+}
+
+is_version() { [[ $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; }
+
+# v1.2.0-rc.1 is older than v1.2.0
+is_newer() { # version, than
+  [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | tr - '~' | sort -V | tail -n 1)" = "${1//-/\~}" ]
+}
+
+check_free_space() {
+  local size needed folder free
+  size=$(compose exec -T postgres psql -U elora -d elora_db -Atc "SELECT pg_catalog.pg_database_size('elora_db'::name)" </dev/null)
+  # Bash would run commands hidden in something else than a number
+  [[ $size =~ ^[0-9]+$ ]] || die "The database's size is unknown."
+  needed=$((2 * size + 2000000000))
+  for folder in "$home" "$(docker info -f '{{.DockerRootDir}}')"; do
+    [ -d "$folder" ] || continue
+    free=$(df --output=avail -B1 "$folder" | tail -n 1)
+    [ "$free" -ge "$needed" ] ||
+      die "Not enough free space for $folder: $((free / 1000000)) MB, needed $((needed / 1000000)) MB."
+  done
+}
+
+refuse_update() {
+  code=10
+  [ -z "$stage" ] || rm -rf "$stage"
+  say "Nothing was changed."
+  [ "$terminal" = 2 ] || say "Details: $home/last-run.log"
+}
+
+undo_update() {
+  say "The update to $wanted failed. Going back to $current..."
+  if [ -z "$saved" ]; then
+    # nothing but stopping has happened
+    (
+      set -e
+      rm -rf "${stage:?}"
+      start
+    )
+  else
+    (
+      set -e
+      use_containers "$saved"
+      compose stop caddy elora >&2
+      start_postgres
+      new_stage
+      load_backup "$saved"
+      switch_database
+      start_backup
+    )
+  fi
+  # shellcheck disable=SC2181 # `if (...)` would turn off set -e inside
+  if [ $? -eq 0 ]; then
+    code=20
+    say "$current is running again, with the same data as before. Why it failed: $home/last-run.log"
+  else
+    code=30
+    say "$current did not start again. See: elora status, elora logs, $home/last-run.log"
+    [ -z "$saved" ] || say "To try again: elora restore $saved --no-backup"
+  fi
+}
+
+update_opened() {
+  code=30
+  rm -f "$home/update.state"
+  say "$wanted is installed and customers can reach it, but it does not work properly."
+  say "The old version was not brought back, because new orders may exist. See: elora status, elora logs"
+  say "To go back, and lose what was added since the update:"
+  say "  elora restore $saved"
+}
+
+cmd_update() {
+  local digest=${2:-} image name
+  wanted=${1:-latest}
+  stage=
+  saved=
+  undo=refuse_update
+  [ $# -le 2 ] || die "Too many options. See: elora help"
+  [ "$wanted" = latest ] || is_version "$wanted" || die "'$wanted' is not a valid version."
+  [ -z "$digest" ] || [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || die "'$digest' is not a valid digest."
+  need_installation
+
+  # as a service of its own, so a lost connection cannot end it
+  if [ -z "${ELORA_UPDATE_SERVICE:-}" ] && [ -d /run/systemd/system ]; then
+    local options=()
+    for name in PATH HOME ELORA_HOME COMPOSE_PROJECT_NAME ELORA_WAIT_SECONDS; do
+      [ -z "${!name:-}" ] || options+=("--setenv=$name=${!name}")
+    done
+    undo=
+    trap - EXIT
+    exec systemd-run --quiet --collect --pipe --wait --unit="elora-update-$$" \
+      --setenv=ELORA_UPDATE_SERVICE=1 "${options[@]}" "$home/elora" update "$@"
+  fi
+
+  lock
+  # Docker's messages can contain settings, and those of a deploy appear on GitHub
+  detach
+  if [ -e "$home/update.state" ]; then
+    name="Go back to the state before it with:"
+    [ "$(setting step "$home/update.state")" != open ] ||
+      name="Customers may have used it. To go back, and lose new orders:"
+    die "The update to $(setting version "$home/update.state") was interrupted. $name
+  elora restore $(setting backup "$home/update.state")"
+  fi
+  current=$(setting ELORA_VERSION)
+  is_version "$current" || die "The installed version '$current' is not a release."
+  if [ "$wanted" != latest ] && is_newer "$current" "$wanted"; then
+    die "$wanted is older than the installed $current. To go back, use: elora restore"
+  fi
+
+  # What is likely to fail comes first, while Elora still runs.
+  image=$(repository "$(setting ELORA_IMAGE)")
+  if [ -n "$digest" ]; then image+="@$digest"; else image+=":$wanted"; fi
+  say "Downloading $image..."
+  docker pull "$image" >&2 || die "$image could not be downloaded."
+  name=$(image_version "$image")
+  [ "$wanted" != latest ] || wanted=$name
+  [ "$name" = "$wanted" ] || die "The image is $name, not $wanted."
+  image=$(by_digest "$image") || die "$image has no digest."
+  if [ "$wanted" = "$current" ]; then
+    [ "$image" = "$(setting ELORA_IMAGE)" ] || die "$wanted is installed, but from another image."
+    [ "$(health)" = healthy ] || die "$wanted is installed already, but it is not healthy. See: elora logs"
+    undo=
+    say "$wanted is installed already."
+    return
+  fi
+  is_version "$wanted" || die "'$wanted' is not a release."
+  is_newer "$wanted" "$current" || die "$wanted is older than the installed $current."
+
+  start_postgres
+  check_free_space
+  new_stage
+  docker run --rm --user 0 -v "$stage:/out" "$image" server-files
+  sed "s|^ELORA_IMAGE=.*|ELORA_IMAGE=$image|; s|^ELORA_VERSION=.*|ELORA_VERSION=$wanted|" \
+    "$home/compose.env" >"$stage/compose.env"
+  home=$stage compose pull --quiet --policy missing caddy postgres >&2
+
+  say "Updating $current to $wanted. Elora is offline from here..."
+  undo=undo_update
+  compose stop caddy elora >&2
+  make_backup
+
+  state migrate
+  use_stage
+  say "Preparing the database..."
+  start_postgres
+  compose run --rm -T elora migrate </dev/null >&2
+
+  state check
+  say "Checking $wanted, without bots, jobs and customers..."
+  compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile </dev/null >&2
+  ELORA_CHECK_MODE=1 up_healthy --no-deps elora
+
+  state open
+  undo=update_opened
+  say "Starting Elora..."
+  start
+  rm -f "$home/update.state"
+  undo=
+  say "$wanted is running. The state before is saved in $saved"
+  delete_old_backups
+}
+
+# --- deploy key
+
+# Whoever can change a file that root runs, is root.
+only_root_can_change() {
+  local path
+  path=$(realpath "$1")
+  while true; do
+    [ "$(stat -c %u "$path")" = 0 ] && [ $((0$(stat -c %a "$path") & 022)) -eq 0 ] ||
+      die "$path can be changed by others than root. Nothing was changed."
+    [ "$path" != / ] || return 0
+    path=$(dirname "$path")
+  done
+}
+
+cmd_install_deploy_key() {
+  local key user=elora-deploy user_home=/var/lib/elora-deploy rule
+  [ $# -eq 1 ] || die "Which public key file? See: elora help"
+  home=$(realpath "$home") # a link could be changed later
+  [[ $home =~ ^[A-Za-z0-9/._-]+$ ]] || die "$home has unusual characters."
+  key=$(<"$1")
+  # one line, without options in front. The comment is left out.
+  [[ $key =~ ^((ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521))\ [A-Za-z0-9+/=]+)(\ [^$'\n']*)?$ ]] ||
+    die "$1 is not one public key."
+  key=${BASH_REMATCH[1]}
+  ssh-keygen -l -f - <<<"$key" >/dev/null || die "$1 is not a valid public key."
+  command -v visudo >/dev/null || die "sudo is not installed."
+  if id "$user" >/dev/null 2>&1 && [ "$(getent passwd "$user" | cut -d: -f6)" != "$user_home" ]; then
+    die "The user $user exists with another home folder. Remove it first: userdel $user"
+  fi
+  only_root_can_change "$home/elora"
+  only_root_can_change "$home/elora-deploy"
+  lock
+
+  # its files belong to root, so the user cannot give itself more rights
+  id "$user" >/dev/null 2>&1 ||
+    useradd --system --user-group --no-create-home --home-dir "$user_home" --shell /bin/sh "$user"
+  usermod --password '*' "$user" # no password, but not locked: SSH refuses locked users
+  install -d -m 755 "$user_home" "$user_home/.ssh"
+  printf 'restrict,command="%s" %s\n' "$home/elora-deploy" "$key" >"$user_home/.ssh/authorized_keys"
+  chmod 644 "$user_home/.ssh/authorized_keys"
+
+  rule=$(mktemp)
+  echo "$user ALL=(root) NOPASSWD: $home/elora-deploy" >"$rule"
+  visudo -cq -f "$rule" || die "sudo does not accept the rule."
+  install -m 440 "$rule" "/etc/sudoers.d/$user"
+  rm -f "$rule"
+  say "The key can start updates as $user, and nothing else."
+}
+
+# --- look
+
+cmd_status() {
+  local health
+  need_installation
+  echo "Version: $(setting ELORA_VERSION)"
+  if [ -e "$home/update.state" ]; then
+    echo "An update to $(setting version "$home/update.state") is running or was interrupted."
+  fi
+  compose ps
+  health=$(health)
+  [ "$health" = healthy ] || die "Health: $health"
+  echo "Health: ok"
+}
+
+cmd_logs() {
+  need_installation
+  [ $# -gt 0 ] || set -- --tail 200
+  compose logs "$@"
+}
+
+main() {
+  command=${1:-help} # not local: on_exit runs after main is gone
+  shift || true
+  case $command in
+    install | backup | restore | update | install-deploy-key | status | logs) ;;
+    help | -h | --help)
+      usage
+      exit
+      ;;
+    *) die "Unknown command $command. See: elora help" ;;
+  esac
+  [ "$(id -u)" -eq 0 ] || die "Run it as root: sudo elora $command"
+  # files in this folder are deleted and replaced
+  [[ $home =~ ^/[^/]+/.*[^/]$ ]] || die "ELORA_HOME must be a folder like /opt/elora, not '$home'."
+  umask 077
+  # a variable of this shell would win over compose.env
+  unset ELORA_IMAGE ELORA_VERSION ELORA_SITES ELORA_PORT ELORA_TZ ELORA_CHECK_MODE POSTGRES_PASSWORD
+  trap on_exit EXIT
+  case $command in
+    install) cmd_install "$@" ;;
+    backup) cmd_backup "$@" ;;
+    restore) cmd_restore "$@" ;;
+    update) cmd_update "$@" ;;
+    install-deploy-key) cmd_install_deploy_key "$@" ;;
+    status) cmd_status ;;
+    logs) cmd_logs "$@" ;;
+  esac
+  exit
+}
+
+main "$@"

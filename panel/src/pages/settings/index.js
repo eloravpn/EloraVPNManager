@@ -35,6 +35,7 @@ const Settings = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
+  const [managedByDocker, setManagedByDocker] = useState(false);
   const location = useLocation();
   const [activeTab, setActiveTab] = useState(() =>
     tabs.some((t) => t.id === location.state?.tab) ? location.state.tab : 'basic'
@@ -65,6 +66,10 @@ const Settings = () => {
   // Load settings on component mount
   useEffect(() => {
     fetchSettings();
+    HttpService()
+      .get(api.version)
+      .then(({ data }) => setManagedByDocker(Boolean(data.managed_by_docker)))
+      .catch((err) => console.error('Error fetching version:', err));
   }, []);
 
   // Tabs remount on every switch, so keep the loaded settings in step with what was saved.
@@ -187,6 +192,7 @@ const Settings = () => {
                 onSaved={handleSaved}
                 pageName={pageName}
                 refrence={createRef}
+                managedByDocker={managedByDocker}
               />
             )}
             {activeTab === 'basic' && (
@@ -195,6 +201,7 @@ const Settings = () => {
                 onSaved={handleSaved}
                 pageName={pageName}
                 refrence={createRef}
+                managedByDocker={managedByDocker}
               />
             )}
             {activeTab === 'commerce' && (

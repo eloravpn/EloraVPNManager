@@ -22,3 +22,29 @@ updates:
     groups:
       actions:
         patterns: ['*']
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      image:
+        patterns: ['*']
+    ignore:
+      # The versions the project runs on. Change them by hand, with the code.
+      - dependency-name: python
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+    groups:
+      services:
+        patterns: ['*']
+    ignore:
+      # A new PostgreSQL major needs the data moved. Never automatic.
+      - dependency-name: postgres
+        update-types: ['version-update:semver-major']

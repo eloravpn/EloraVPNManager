@@ -1,0 +1,5 @@
+# Addresses come from ELORA_SITES in compose.env, separated by commas.
+# http:// in front of an address turns HTTPS off for it.
+{$ELORA_SITES} {
+	reverse_proxy elora:8000
+}

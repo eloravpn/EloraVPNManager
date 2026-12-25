@@ -1,0 +1,7 @@
+# These run on Linux. Windows line endings break them.
+*.sh text eol=lf
+.dockerignore text eol=lf
+Caddyfile text eol=lf
+Dockerfile text eol=lf
+deploy/** text eol=lf
+docker/** text eol=lf

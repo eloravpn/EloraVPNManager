@@ -1,0 +1,23 @@
+# The database for development, on this computer only. See docs/development.md.
+name: elora-dev
+
+services:
+  postgres:
+    # the same image as compose.yaml
+    image: postgres:17-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    environment:
+      POSTGRES_USER: elora
+      POSTGRES_DB: elora_dev
+      POSTGRES_PASSWORD: elora
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, elora, -d, elora_dev]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres_data:

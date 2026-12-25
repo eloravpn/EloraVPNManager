@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import { DialogActions, Grid, Stack } from '@mui/material';
+import { Alert, DialogActions, Grid, Stack } from '@mui/material';
 import { Form, Formik } from 'formik';
 import TextField from 'components/formik/textfield';
 import * as yup from 'yup';
@@ -20,7 +20,15 @@ const isValidIP = (value) => {
   return specialCases.includes(value) || ipv4Regex.test(value) || ipv6Regex.test(value);
 };
 
-const validationSchema = yup.object({
+const linksSchema = yup.object({
+  SUBSCRIPTION_BASE_URL: yup
+    .string()
+    .required('Subscription Base URL is required')
+    .url('Must be a valid URL')
+    .matches(/\/api\/sub$/, 'URL must end with /api/sub')
+});
+
+const validationSchema = linksSchema.shape({
   UVICORN_HOST: yup
     .string()
     .required('Host is required')
@@ -32,12 +40,7 @@ const validationSchema = yup.object({
     .max(65535, 'Port must be less than 65536')
     .test('is-valid-port', 'Port 80 and 443 require root privileges', (value) => {
       return !(value === 80 || value === 443);
-    }),
-  SUBSCRIPTION_BASE_URL: yup
-    .string()
-    .required('Subscription Base URL is required')
-    .url('Must be a valid URL')
-    .matches(/\/api\/sub$/, 'URL must end with /api/sub')
+    })
 });
 
 // Every field of this tab: only these keys are loaded and saved.
@@ -49,14 +52,19 @@ const initialForm = {
 };
 
 const Basic = (props) => {
-  const { initial, onSaved } = props;
+  const { initial, onSaved, managedByDocker } = props;
   const [postDataLoading, setPostDataLoading] = useState(false);
 
   const handleUpdate = (values) => {
     setPostDataLoading(true);
     HttpService()
       .post(`${api.settings}/bulk`, {
-        settings: { ...values }
+        settings: managedByDocker
+          ? {
+              CUSTOM_BASE_URL: values.CUSTOM_BASE_URL,
+              SUBSCRIPTION_BASE_URL: values.SUBSCRIPTION_BASE_URL
+            }
+          : { ...values }
       })
       .then((res) => {
         Http.success(res);
@@ -72,7 +80,7 @@ const Basic = (props) => {
     <Formik
       enableReinitialize
       initialValues={formValues(initialForm, initial)}
-      validationSchema={validationSchema}
+      validationSchema={managedByDocker ? linksSchema : validationSchema}
       onSubmit={(values) => {
         handleUpdate(values);
       }}
@@ -82,20 +90,26 @@ const Basic = (props) => {
           <Grid container spacing={12} rowSpacing={2}>
             <Grid item xs={12} md={12}>
               <Stack spacing={4}>
-                <TextField
-                  id={'UVICORN_HOST'}
-                  name={'UVICORN_HOST'}
-                  label="Uvicorn host"
-                  type="text"
-                  placeholder="0.0.0.0"
-                />
+                {managedByDocker ? (
+                  <Alert severity="info">Port and address are managed by Docker.</Alert>
+                ) : (
+                  <>
+                    <TextField
+                      id={'UVICORN_HOST'}
+                      name={'UVICORN_HOST'}
+                      label="Uvicorn host"
+                      type="text"
+                      placeholder="0.0.0.0"
+                    />
 
-                <TextField
-                  id={'UVICORN_PORT'}
-                  name={'UVICORN_PORT'}
-                  label="Uvicorn port"
-                  type="text"
-                />
+                    <TextField
+                      id={'UVICORN_PORT'}
+                      name={'UVICORN_PORT'}
+                      label="Uvicorn port"
+                      type="text"
+                    />
+                  </>
+                )}
 
                 <TextField
                   id={'CUSTOM_BASE_URL'}
