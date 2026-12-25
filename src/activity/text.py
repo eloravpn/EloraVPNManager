@@ -5,7 +5,7 @@ from typing import List, Optional
 # forms of the same letter that Persian and Arabic keyboards type differently
 _SAME_LETTER = str.maketrans({"ي": "ی", "ى": "ی", "ك": "ک", "ة": "ه"})
 # "200,000" is the word 200000, as it is typed in the search
-_THOUSANDS = re.compile(r"(?<=\d)[,\u066c](?=\d{3}(?!\d))")
+_THOUSANDS = re.compile(r"(?<=\d)[,\u060c\u066c](?=\d{3}(?!\d))")
 
 
 def clean(value: Optional[str], limit: int) -> Optional[str]:

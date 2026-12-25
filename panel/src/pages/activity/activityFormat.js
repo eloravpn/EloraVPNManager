@@ -26,6 +26,7 @@ export const actorText = ({ actor_type: type, actor_name: name }) => {
 export const showValue = (name, value) => {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (['data_limit', 'ip_limit'].includes(name) && value === 0) return 'Unlimited';
   if (['data_limit', 'used_traffic'].includes(name))
     return `${convertByteToInt(value).toFixed(2)} GB`;
   if (Array.isArray(value)) return value.map((item) => showValue('', item)).join(', ') || '—';

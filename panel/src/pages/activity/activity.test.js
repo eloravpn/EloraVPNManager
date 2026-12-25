@@ -53,6 +53,8 @@ test('values of the details as the rest of the panel shows them', () => {
   expect(showValue('data_limit', 5 * 1024 ** 3)).toBe('5.00 GB');
   expect(showValue('used_traffic', 0)).toBe('0.00 GB');
   expect(showValue('ip_limit', 2)).toBe('2');
+  expect(showValue('data_limit', 0)).toBe('Unlimited');
+  expect(showValue('ip_limit', 0)).toBe('Unlimited');
   expect(showValue('data_limit', null)).toBe('—');
   expect(showValue('enable', false)).toBe('No');
 });

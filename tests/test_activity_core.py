@@ -155,7 +155,7 @@ class TextTest(unittest.TestCase):
         self.assertEqual(search_words("!!! & | :*"), [])
 
     def test_an_amount_with_or_without_commas(self):
-        for text in ("1,200,000", "1200000", "۱٬۲۰۰٬۰۰۰"):
+        for text in ("1,200,000", "1200000", "۱٬۲۰۰٬۰۰۰", "۱،۲۰۰،۰۰۰"):
             self.assertEqual(search_words(text), ["1200000"])
         self.assertEqual(search_words("5,12 a,100"), ["5", "12", "a", "100"])
 
