@@ -13,7 +13,7 @@ Let Elora send discount codes by itself: before a service ends, after a free tes
 2. Open **Auto Messages** and press **Edit** on the card you want.
 3. Choose the **Offer** and set **Days** and **Daily limit**. Start with a low limit.
 4. Read the **Message** and change it if you want. Keep `{discount_code}` in it.
-5. Press **Send test to me** and read the message in the admin chat. Then press **Save**.
+5. Press **Send test to me** and read the message in your own Telegram, which must be [linked](link-telegram.md) to your admin login. Then press **Save**.
 6. Turn on the switch of the card. A window shows what will happen. Press **Switch on**.
 
 ## Check that it worked

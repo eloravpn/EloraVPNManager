@@ -16,7 +16,8 @@ import Button from 'components/button';
 import { useState } from 'react';
 import { enumLabel } from 'components/variables';
 import { useParams } from 'react-router-dom';
-import { getDayPersian, parseServerTime, separateNum } from 'utils';
+import { separateNum } from 'utils';
+import { showMoment } from 'utils/moments';
 import PeriodView from './PeriodView';
 import { downloadCsv } from './periodUtils';
 
@@ -24,14 +25,15 @@ const PAGE = 50;
 const ALL_TIME = { start_date: null, end_date: null };
 const HEADERS = ['Date', 'Type', 'Reason', 'Plus', 'Minus', 'Balance', 'By'];
 const money = (value) => separateNum(value, ',', '');
-const localTime = (row) =>
-  parseServerTime(row.created_at)?.tz('Asia/Tehran').format('YYYY-MM-DD HH:mm') ?? '';
+// Excel sorts Gregorian dates, whatever calendar the admin reads.
+const fileTime = (row) =>
+  row.created_at ? showMoment(row.created_at, { calendar: 'gregorian' }) : '';
 
 export const statementCsv = ({ opening, rows, closing }) => [
   HEADERS,
   ['', '', 'Opening balance', '', '', opening, ''],
   ...rows.map((row) => [
-    localTime(row),
+    fileTime(row),
     row.type,
     row.reason,
     row.amount > 0 ? row.amount : '',
@@ -86,9 +88,7 @@ const Rows = ({ statement }) => {
               {page === 0 && edge('Opening balance', opening)}
               {rows.slice(page * PAGE, (page + 1) * PAGE).map((row) => (
                 <TableRow key={row.id}>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                    {getDayPersian(localTime(row))}
-                  </TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{showMoment(row.created_at)}</TableCell>
                   <TableCell>{enumLabel(row.type)}</TableCell>
                   <TableCell dir="auto" sx={{ minWidth: 200 }}>
                     {row.reason}

@@ -26,7 +26,7 @@ Each card also shows how many customers match now, and for the last 30 days and 
 
 ## Actions
 
-The switch on each card turns the message on or off. **Edit** opens the settings, where **Send test to me** sends the message to the admin chat and **Save** keeps your changes.
+The switch on each card turns the message on or off. **Edit** opens the settings, where **Send test to me** sends the message to your own linked Telegram and **Save** keeps your changes.
 
 ## Rules and limits
 

@@ -4,6 +4,7 @@ Connect a new server, so that customers of a zone can use it.
 
 ## Before you start
 
+- Only owners can add a server.
 - Install the 3x-ui panel on the server and create an inbound in it. Write down the ID of the inbound.
 - Use a new inbound. If the inbound already has clients with names like `3_ali`, for example from another Elora, this Elora deletes every one it does not know, about a minute after you turn the host on. Never connect one inbound to two Elora panels.
 - Know the domain, port, username and password of that 3x-ui panel.

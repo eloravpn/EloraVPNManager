@@ -9,6 +9,7 @@ from src.commerce.models import PaymentAccount
 from src.topup import admin as topup_admin, flow, service
 from src.topup.receipt import receipt_ref_from_message
 from src.users.models import User
+from tests.admin_db import fixed_access
 from tests.topup_db import make_engine
 
 
@@ -82,7 +83,7 @@ class TestAdminFlow(unittest.TestCase):
         self.admin_msg = FakeMessenger()
         self.admin = topup_admin.TopupAdmin(
             lambda: contextlib.nullcontext(self.db),
-            [999],
+            fixed_access([999]),
             self.customer,
             self.admin_msg,
         )
@@ -210,7 +211,7 @@ class TestPendingList(unittest.TestCase):
         self.admin_msg = FakeMessenger()
         self.admin = topup_admin.TopupAdmin(
             lambda: contextlib.nullcontext(self.db),
-            [999],
+            fixed_access([999]),
             self.customer,
             self.admin_msg,
         )

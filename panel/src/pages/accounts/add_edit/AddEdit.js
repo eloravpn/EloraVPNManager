@@ -28,11 +28,11 @@ import { memo, useEffect, useMemo, useState } from 'react';
 import {
   convertToByte,
   emailGenerator,
-  getDayPersian,
   getExpireTime,
   parseServerTime,
   uuidGenerator
 } from 'utils';
+import { showMoment } from 'utils/moments';
 import * as yup from 'yup';
 import useHostZones from '../../../hooks/useHostZones';
 
@@ -166,13 +166,12 @@ const AddEdit = (props) => {
     >
       {({ values, setFieldValue }) => {
         const expiry = dayjs(values.expired_at);
-        const jalaliExpiry = expiry.isValid() ? getDayPersian(expiry.toISOString()) : null;
         const daysLeft = expiry.diff(dayjs(), 'day');
         const expiryCaption = !expiry.isValid()
           ? 'Never'
           : daysLeft < 0
             ? 'Expired'
-            : `Expires in ${daysLeft} days · ${jalaliExpiry} (${expiry.format('YYYY-MM-DD')})`;
+            : `Expires in ${daysLeft} days · ${showMoment(expiry)}`;
 
         return (
           // noValidate: yup owns the messages, not the browser's native bubbles.

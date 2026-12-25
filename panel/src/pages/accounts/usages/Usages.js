@@ -3,20 +3,15 @@ import { Box, Grid, IconButton, Skeleton, Typography } from '@mui/material';
 import Mixed from 'components/chart/Mixed';
 import SelectBadge from 'components/formik/badge';
 import FormObserver from 'components/formik/observer';
-import dayjs from 'dayjs';
 import { Form, Formik } from 'formik';
 import useUsers from 'hooks/useUsers';
 import UserInfo from 'pages/components/user_info';
 import { buildRange } from 'pages/dashboard/range';
 import { memo, useEffect, useRef, useState } from 'react';
 import { getReportAccount } from 'services/reportService';
-import { convertByteToInt, exportAsImage, getDayPersian } from 'utils';
+import { convertByteToInt, exportAsImage } from 'utils';
+import { showClock, showDay, showMoment } from 'utils/moments';
 import TableUsage from './Table';
-
-var utc = require('dayjs/plugin/utc');
-var timezone = require('dayjs/plugin/timezone');
-dayjs.extend(utc);
-dayjs.extend(timezone);
 
 const Usages = (props) => {
   const { initial } = props;
@@ -43,14 +38,8 @@ const Usages = (props) => {
       setReportHosts(
         (data ?? []).map((i) => ({
           ...i,
-          when:
-            range.trunc === 'hour'
-              ? getDayPersian(i.date)
-              : getDayPersian(i.date.slice(0, 10), 'jYYYY/jM/jD'),
-          label:
-            range.trunc === 'hour'
-              ? dayjs.utc(i.date).tz('Asia/Tehran').format('HH:mm')
-              : getDayPersian(i.date.slice(0, 10), 'jYYYY/jM/jD')
+          when: range.trunc === 'hour' ? showMoment(i.date) : showDay(i.date.slice(0, 10)),
+          label: range.trunc === 'hour' ? showClock(i.date) : showDay(i.date.slice(0, 10))
         }))
       );
 
@@ -170,7 +159,7 @@ const Usages = (props) => {
             <Box display={'flex'} alignItems={'center'}>
               <Typography variant="h6" component={'div'}>
                 Expire Date:{' '}
-                {initial?.expired_at && getDayPersian(initial.expired_at, 'jYYYY/jM/jD')}
+                {initial?.expired_at && showMoment(initial.expired_at, { time: false })}
               </Typography>
               {!initial?.expired_at && <AllInclusiveOutlined fontSize="large" />}
             </Box>

@@ -1,6 +1,6 @@
 # Settings
 
-The **Settings** page holds the setup of the panel, the bots, the bank accounts and the invites. It has five tabs.
+The **Settings** page holds the setup of the panel, the bots, the bank accounts and the invites. It has five tabs. Only owners can open it.
 
 After a change in **Basic** or **Telegram Bot**, press **Save** and then **Restart server**. The change works only after the restart. **Commerce** and **Invite Friends** work at once.
 
@@ -45,7 +45,6 @@ A bank account that has payments cannot be deleted. Turn it off instead.
 |---|---|
 | **Telgeram API Token** | The token of the customer bot |
 | **Telgeram Payment API Token** | The token of the payment bot. It must be a different bot |
-| **Telgeram Admin ID** | Your numeric Telegram ID. Only this person can use the admin commands and decide payments in the bot |
 | **Telgeram Admin User Name** | Your user name without `@`. Customers see it as support |
 | **Telgeram Bot User Name** | The user name of the customer bot without `@`. Invite links and code links need it |
 | **Telgeram Channel** | The user name of your channel without `@`. Customers can be asked to join it. The bot must be an admin there |
@@ -55,6 +54,8 @@ A bank account that has payments cannot be deleted. Turn it off instead.
 | **Test service ID** | The ID of the plan given as a free test. 0 means no free test |
 
 All links must start with `https://`.
+
+There is no field for the admin's Telegram account. Each admin [links their own](../how-to/link-telegram.md).
 
 ## Invite Friends
 
@@ -70,7 +71,8 @@ There is one exception: a server that was moved from the old installation and is
 
 - A value saved here wins over the same value in the file `/opt/elora/.env`. If the field here is empty, the value in the file is used.
 - During a restart the panel and the bots stop for a few seconds.
-- Timings, limits and the admin password are not on this page. They are in the file `/opt/elora/.env` on the server. After a change there, run `sudo docker restart elora-elora-1` on the server.
+- Timings and limits are not on this page. They are in the file `/opt/elora/.env` on the server. After a change there, run `sudo docker restart elora-elora-1` on the server.
+- The password of an admin is not here either. Each admin changes it in their own profile.
 
 ## Related pages
 

@@ -3,7 +3,6 @@ import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
 import html2canvas from 'html2canvas';
 import { round, forEach } from 'lodash';
-import Moment from 'moment-jalaali';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -21,21 +20,6 @@ const formValues = (obj, values) => {
 export const parseServerTime = (value) => {
   if (!value) return null;
   return dayjs(/(Z|[+-]\d\d:?\d\d)$/.test(value) ? value : `${value}Z`);
-};
-
-// Server times (they carry a "T") are shown in Tehran time, whatever zone the browser is in.
-// Anything else was already converted by the caller.
-const getDayPersian = (date, format = 'jYYYY/jM/jD HH:mm') => {
-  if (!date) return 'No Date';
-  if (date === 'Invalid Date') {
-    return false;
-  }
-  Moment.loadPersian({ usePersianDigits: false });
-
-  const local = /T/.test(date)
-    ? parseServerTime(date).tz('Asia/Tehran').format('YYYY-MM-DD HH:mm')
-    : date;
-  return Moment(local, 'YYYY-MM-D HH:mm').format(format);
 };
 
 // Same answer for the table and the phone card.
@@ -250,7 +234,6 @@ export {
   formValues,
   separateNum,
   uuidGenerator,
-  getDayPersian,
   stringAvatar,
   dataForm,
   getExpireTime,

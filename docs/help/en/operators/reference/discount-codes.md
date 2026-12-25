@@ -18,7 +18,7 @@ A discount code lowers the price when a customer pays for a service in the bot. 
 
 | Field | Meaning |
 |---|---|
-| **Starts**, **Ends** | The time the offer is valid, in the local time of your computer. Both can be empty |
+| **Starts**, **Ends** | The time the offer is valid, in the time zone of your profile. The form shows which one. Both can be empty |
 | **Each code works for (days)** | Only for personal codes: how many days a code works after it is sent. Empty means until the offer ends |
 
 ### Which services

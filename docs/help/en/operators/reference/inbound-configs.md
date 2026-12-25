@@ -33,6 +33,7 @@ An inbound config is one line in the customer's app: an address and the settings
 
 ## Rules and limits
 
+- Only owners can open this page.
 - A customer gets a config only if the config, its inbound and its host are on, **Develop** is off and the host is in the zone of the account.
 - The values must match the inbound in 3x-ui. Elora does not check them.
 - Links are made for VLESS only. A config for a VMESS, Trojan or Shadowsocks inbound does not work.

@@ -11,7 +11,7 @@ A payment is money a customer sent you. A paid payment adds its amount to the ba
 | **Order** | The order the payment is linked to, if any |
 | **Bank account** | The account that received the money |
 | **Status** | The status, and under it the method |
-| **Verified by** | Who checked that the money arrived, and when |
+| **Verified by** | Who approved or rejected the payment, for example **Approved by sara**. If that is not known, who marked it as verified, and when |
 | **Paid** | The payment date, and under it when the row last changed |
 
 The tabs are **Pending**, **Canceled** and **Paid**. The search box finds a payment by its ID only. The **Filters** icon has the method, the verification, the bank account, the customer and the payment date.
@@ -51,6 +51,7 @@ The method is only a label. Choosing **Online** does not start an online payment
 
 - A paid or canceled payment cannot be edited or deleted. To undo a paid one, reverse it.
 - Reversing takes the amount and its top-up bonus off the balance, which may go below zero. The status becomes **Canceled**. An order bought with that money stays as it is.
+- After a reversal, **Verified by** shows **Rejected by** with the name of the person who approved the payment, not of the person who reversed it.
 - When a payment is added or reversed, the customer gets a message. The reason you write for a reversal is in it.
 - To pay an open order, use **Take payment** on the **Orders** page, not this page.
 - A payment recorded here gets no top-up bonus. Only requests from the bot do.

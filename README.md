@@ -191,6 +191,10 @@ HTTPS certificates are requested and renewed automatically. The installation pri
 
 Most settings are in the panel, under Settings. The others are in `/opt/elora/.env`; after a change, run `sudo docker restart elora-elora-1`.
 
+### Admins
+
+`SUDO_USERNAME` and `SUDO_PASSWORD` in that file only create the first owner, at the first start. After that, change your password under **My profile** and add more people on the **Admins** page. If no owner can sign in, run `sudo elora reset-owner <username>`. More: [Manage admins](docs/help/en/operators/how-to/manage-admins.md).
+
 ## 📖 Usage Guidelines
 
 ### Administrator Tasks

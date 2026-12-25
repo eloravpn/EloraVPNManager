@@ -17,6 +17,7 @@ A zone is a group of servers. Each account belongs to one zone and works on all 
 
 ## Rules and limits
 
+- Only owners can open this page.
 - A new account from an order goes to a zone of the plan that has fewer active accounts than **Max Account**. If all zones of the plan are full, the paid order waits until there is room.
 - A renewal stays in the same zone, even when that zone is full.
 - An account you make by hand on the **Accounts** page is not checked against **Max Account**.
