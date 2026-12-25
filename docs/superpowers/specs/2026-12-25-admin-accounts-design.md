@@ -88,7 +88,7 @@ One new Alembic revision. No existing revision changes.
 | `telegram_id` | BigInteger, unique, null when not linked. Check: greater than 0. |
 | `telegram_username` | shown in the panel only, never used for a decision |
 | `time_zone` | IANA name, default `Asia/Tehran` |
-| `date_format` | `gregorian` or `jalali`, default `gregorian` as today |
+| `date_format` | `gregorian` or `jalali`, default `jalali`, because the main tables show Jalali dates today |
 | `language` | `en` or `fa`, default `fa`, the default of the help pages today |
 | `start_page` | a page of the menu, default `dashboard` |
 | `rows_per_page` | one of the sizes the tables already offer, default 10 |
@@ -101,6 +101,8 @@ There is no delete, in the API or the panel. Admins are disabled. Payments, tran
 
 **`admin_link_code`**: `id`, `admin_id`, `code_hash` (SHA-256), `expires_at`, `used_at`.
 
+**Existing tables.** `payment` gets `reviewed_by` (username, up to 128, nullable), written on approval and rejection from the panel and the bot. `bonus_audit_log` gets `admin_username`, nullable. Old rows stay as they are.
+
 **`admin_audit_log`**: `id`, `created_at`, `actor_id` (null for the server command and for unknown usernames), `target_id`, `action`, `details` (JSON with old and new values), `ip`. It records:
 
 - sign-in, and the moment a login becomes throttled
@@ -108,6 +110,8 @@ There is no delete, in the API or the panel. Admins are disabled. Payments, tran
 - password changed or reset (never the password or its hash)
 - Telegram linked or unlinked, with the Telegram ID. Old top-ups store only that ID, so this keeps them traceable.
 - settings changed, by key name only, because values include bot tokens
+- payment account created, edited or deleted, with the old and new card or account number
+- order edited, with the old and new values. Today `PUT /orders/{id}` can change a price and drops the admin's name.
 
 Rows are never changed or deleted by the app.
 
@@ -122,20 +126,27 @@ Rows are never changed or deleted by the app.
 - `Admin.get_current` stays the dependency of existing routes and still offers `.username`. `Admin.get_owner` is new and answers 403 for an admin.
 - While `must_change_password` is set, every route except reading one's own profile and changing one's own password answers 403 with the code `password_change_required`. The panel then shows only the change-password screen.
 
-**Guessing passwords.** After 5 wrong passwords for one username from one address, further tries wait 30 seconds, doubling up to 15 minutes. A second, higher limit counts one username across all addresses (50 in 15 minutes), because on an install without a proxy the caller can forge the forwarded address. The answer is 429 with `Retry-After`, and it is the same for usernames that do not exist. A correct sign-in clears the counter for that username and address. Counters live in memory with a size limit: the app runs as one process (`workers=1`), and a restart clearing them is acceptable. The same limits apply wherever the current password is asked again.
+**Guessing passwords.** After 5 wrong passwords for one username from one address, further tries wait 30 seconds, doubling up to 15 minutes. A second, higher limit counts one username across all addresses (50 in 15 minutes), because on an install without a proxy the caller can forge the forwarded address. So that a stranger cannot use it to keep an owner out, this second limit does not apply:
+
+- to an address from which that admin signed in during the last 30 days (from the activity log)
+- while the admin has a temporary password (`must_change_password`), which is random and cannot be guessed. This is what makes recovery work during an attack.
+- to someone already signed in who is asked for their password again
+
+The first limit always applies. The answer is 429 with `Retry-After`, and it is the same for usernames that do not exist. A correct sign-in clears the counter for that username and address. Counters live in memory with a size limit: the app runs as one process (`workers=1`), and a restart clearing them is acceptable. Asking for the current password again uses the first limit only.
 
 **Passwords.** 12 to 72 bytes (bcrypt ignores the rest, so longer ones are refused with a clear message), not equal to the username, and not in a short built-in list of common passwords. No forced mixture of character types and no expiry.
 
-**Ask for the current password again** for: changing one's own password, creating a Telegram link code, creating an admin, resetting someone's password, changing a role.
+**Ask for the current password again** for: changing one's own password, creating a Telegram link code (one's own or another admin's), creating an admin, resetting someone's password, changing a role.
 
 ## First owner and recovery
 
 - At startup, before the bots start, if the `admin` table is empty and `SUDO_PASSWORD` is valid under today's rule, create an owner from `SUDO_USERNAME` and `SUDO_PASSWORD`. Take `telegram_id` from the `TELEGRAM_ADMIN_ID` setting when it is above 0. Two starts at once must not create two owners.
 - This also runs in check mode (`ELORA_CHECK_MODE`), because the update command checks a new version that way.
 - The password length rule is not applied to this copy. A password over 72 bytes cannot be copied: startup logs what to do and creates nobody.
+- If no owner can be created (login disabled, or the password is too long), the bot keeps treating `TELEGRAM_ADMIN_ID` as an owner while the `admin` table is empty, so receipts still arrive. Panel sign-in stays disabled, as today.
 - Once any admin exists, `SUDO_USERNAME` and `SUDO_PASSWORD` are ignored for ever. If they are still set, the log says at startup that they can be removed. `.env` files are never edited by the app.
 - The `TELEGRAM_ADMIN_ID` setting is ignored after that too. Its field leaves Settings > Telegram Bot, which points to the profile instead, and the settings API refuses the key.
-- **Recovery**, run on the server: `elora reset-owner <username>` for Docker, `python -m src.admins.reset_owner <username>` for installs made by `install.sh`. For an existing admin it sets a random temporary password, makes them an enabled owner, signs out all their sessions and removes their Telegram link. Without any admin of that name it creates the owner. It prints the password once and writes an audit row. Failed-login counters do not block it, because the new password is accepted once the wait ends, or after a restart.
+- **Recovery**, run on the server: `elora reset-owner <username>` for Docker, `python -m src.admins.reset_owner <username>` for installs made by `install.sh`. For an existing admin it sets a random temporary password, makes them an enabled owner, signs out all their sessions and removes their Telegram link. Without any admin of that name it creates the owner. If the table was empty, it also copies `TELEGRAM_ADMIN_ID`, so the bot keeps its admin. It prints the password once and writes an audit row. The limit across all addresses does not block the temporary password (see Guessing passwords).
 - The command must not start the web app, the jobs or the bots.
 - Restoring a backup also restores the admins and passwords of that time. `docs/deployment/backups.md` says so.
 
@@ -175,12 +186,13 @@ A duplicate username, email or Telegram ID answers 409. Note that the app's 404 
 - The bot accepts the code only in a private chat, and before the channel-membership check, so that an admin does not have to join the customer channel.
 - The Telegram account that opens the link becomes that admin's `telegram_id`. An account that is already linked to another admin is refused.
 - The bot confirms and names the admin. It also tells them to open the payment bot once, because a bot cannot write to someone who never started it. The profile page shows that link too.
+- After a link is made or removed, that admin (on the old account too) and all linked owners get a bot message about it. This alert cannot be switched off.
 - Wrong, used and expired codes get the same answer. Codes never appear in logs.
 - No bot configured: the page says so and offers no code.
 
 This replaces typing a number. A mistyped number would give a stranger the power to approve payments.
 
-**Who is an admin.** Every check asks the database for an enabled admin with that `telegram_id`. These places copy the ID at import today and all change: `src/telegram/admin/admin_handlers.py`, `src/telegram/topup/handlers.py` (`ADMIN_IDS`), `src/topup/admin.py`, `src/topup/accounts.py`, `src/telegram/utils.py`, `src/campaign/service.py`, `src/jobs/topup_jobs.py`. `src/topup` stays free of Telegram and database lookups of its own: it gets functions in place of the fixed set. An ID of 0 or nothing never matches.
+**Who is an admin.** Every check asks the database for an enabled admin with that `telegram_id`. The only exception is the empty table described under First owner. These places copy the ID at import today and all change: `src/telegram/admin/admin_handlers.py`, `src/telegram/topup/handlers.py` (`ADMIN_IDS`), `src/topup/admin.py`, `src/topup/accounts.py`, `src/telegram/utils.py`, `src/campaign/service.py`, `src/jobs/topup_jobs.py`. `src/topup` stays free of Telegram and database lookups of its own: it gets functions in place of the fixed set. An ID of 0 or nothing never matches.
 
 **Alerts.** Each message to "the admin" goes to every enabled, linked admin who has that kind switched on:
 
@@ -196,9 +208,9 @@ This replaces typing a number. A mistyped number would give a stranger the power
 - The campaign and auto-message test goes to the admin who pressed the button. Without a link it says to link Telegram in the profile first.
 - The command menus of the payment bot are updated when an admin is linked, unlinked, enabled or disabled, not only at startup. A failure there must not undo the change.
 
-**Two admins, one button.** A top-up can be approved once: the claim is a single conditional update, and the second admin's card changes to "already handled". Approving a customer notification has no such guard and could send it twice. It gets the same kind of claim, for approve and for decline, before anything is sent.
+**Two admins, one button.** A top-up can be approved once: the claim is a single conditional update, and the second admin's card changes to "already handled". Approving a customer notification has no such guard. Nothing sends those cards any more (the only call is commented out), so this only concerns old cards still in the chat. Approve and decline get the same kind of claim: only a pending notification can be decided. Sending such cards is not brought back.
 
-**Who approved.** Bot approvals and rejections also store the admin's username. Approval passes it as `created_by`; the reviewer's Telegram ID stays stored as today. Old rows still show `Telegram <id>`.
+**Who approved.** Approvals and rejections, in the bot and the panel, store the admin's username in `payment.reviewed_by`. Approval also passes it as `created_by` to the transaction; the reviewer's Telegram ID stays stored as today. Old rows still show `Telegram <id>`.
 
 ## Panel
 
@@ -210,7 +222,7 @@ My profile
 
 Preferences
   Time zone         [ Asia/Tehran            v ]
-  Dates             (o) Gregorian  ( ) Jalali
+  Dates             ( ) Gregorian  (o) Jalali
   Help language     (o) فارسی  ( ) English
   First page        [ Dashboard              v ]
   Rows per table    [ 10 v ]
@@ -244,6 +256,7 @@ tabs: Admins | Activity
 
 - The preference changes how single moments are shown: created, paid, expires, last sign-in. The fixed `Asia/Tehran` in `panel/src/utils/index.js`, `pages/campaigns/columns.js`, `pages/reports/Statement.js`, `pages/accounts/usages/Usages.js` and the "Updated" time on the dashboard use it through one shared helper.
 - Days stay Tehran days for everyone: dashboard ranges and charts, reports, day filters. Otherwise two admins would see different totals for the same day. **[call]** The day filters use the browser's zone today. They move to Tehran days, with "Tehran days" shown next to them.
+- **[call]** A date an admin enters for one moment (paid date, account expiry, discount dates) is read in that admin's zone, so the table shows the day they picked. Today it is read in the browser's zone. The picker keeps its Gregorian calendar.
 - When the zone is not Tehran, times carry a short zone label.
 - Customer messages, subscription pages and scheduled sending hours do not change.
 - The list of zones comes from the browser, and the server checks the name with `pytz`.
@@ -263,7 +276,9 @@ Backend, with in-memory SQLite and only the needed tables:
 
 - first owner: created once, not in a table with admins, invalid passwords, Telegram ID copied
 - old `.env` password refused after a change; old tokens refused; sessions end on password change, reset and disable
-- throttling, including unknown usernames and forged addresses
+- throttling, including unknown usernames and forged addresses; an attacked owner can still sign in from a known address and after recovery
+- the bot keeps `TELEGRAM_ADMIN_ID` while no admin exists, and only then
+- rejections, payment account changes and order edits name the admin
 - the route list described under Roles; each owner-only route answers 403 to an admin
 - no answer contains a hash, and no admin answer contains host credentials
 - last-owner rule, also with two requests at once (on PostgreSQL in CI)
@@ -273,7 +288,7 @@ Backend, with in-memory SQLite and only the needed tables:
 - notification approved twice sends once
 - recovery command, and that it starts no bots or jobs
 
-Panel: profile forms, forced password change, owner pages hidden and refused, time helper in two zones and both calendars, day filters staying on Tehran days.
+Panel: profile forms, forced password change, owner pages hidden and refused, time helper in two zones and both calendars, day filters staying on Tehran days, a picked date showing as the same day.
 
 The migration is checked by the existing CI on PostgreSQL. As `CLAUDE.md` requires, the change gets a security review before merging.
 
