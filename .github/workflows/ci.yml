@@ -126,6 +126,8 @@ jobs:
 
       - name: Build
         run: |
+          # smoke.sh checks that a server's private settings stay out of the image
+          touch deploy/.env deploy/compose.env
           docker build --tag "$IMAGE" \
             --build-arg VERSION="ci-$GITHUB_RUN_NUMBER" \
             --build-arg BUILD_DATE="$(date -u '+%Y-%m-%d %H:%M:%S UTC')" .
@@ -146,6 +148,7 @@ jobs:
           report=$(docker run --rm --volume "$RUNNER_TEMP/image.tar:/image.tar:ro" \
             anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77 \
             docker-archive:/image.tar --only-fixed --output table) || true
+          echo "$report"
           {
             echo '## Image: serious vulnerabilities that have a fix'
             echo '```'

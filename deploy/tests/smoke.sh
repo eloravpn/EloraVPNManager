@@ -7,7 +7,15 @@ set -euo pipefail
 image=${1:?usage: smoke.sh <image>}
 work=$(mktemp -d)
 project="elora-smoke-$$"
-port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("", 0)); print(s.getsockname()[1])')
+read -r port tls_port < <(python3 - <<'EOF'
+import socket
+
+sockets = [socket.socket() for _ in range(2)]
+for s in sockets:
+    s.bind(("", 0))
+print(*(s.getsockname()[1] for s in sockets))
+EOF
+)
 url="http://localhost:$port"
 
 compose() {
@@ -58,14 +66,16 @@ done
 cat >"$work/compose.env" <<EOF
 ELORA_IMAGE=$image
 ELORA_VERSION=smoke
-ELORA_SITES=http://:$port
+ELORA_SITES=http://:$port, https://localhost:$tls_port
 ELORA_PORT=$port
 ELORA_TZ=Asia/Tehran
 POSTGRES_PASSWORD=smoke
 EOF
 
-cat >"$work/check.yaml" <<'EOF'
+cat >"$work/check.yaml" <<EOF
 services:
+  caddy:
+    ports: ["$tls_port:$tls_port"]
   elora:
     environment:
       ELORA_CHECK_MODE: "1"
@@ -90,7 +100,11 @@ EOF
 
 # --- the image itself
 docker run --rm --entrypoint sh "$image" -c 'test ! -e /app/.env' || fail "the image contains /app/.env"
-echo "ok: no .env in the image"
+# CI puts these two files next to the server files before it builds
+docker run --rm --entrypoint sh "$image" -c \
+  'test ! -e server-files/.env && test ! -e server-files/compose.env' ||
+  fail "the image contains a server's private settings"
+echo "ok: no private settings in the image"
 
 # --- first start
 compose run --rm elora migrate
@@ -109,6 +123,10 @@ script=$(curl -fsS "$url/static/asset-manifest.json" | python3 -c 'import json, 
 curl -fsS "$url$script" -o /dev/null || fail "panel file $script does not load"
 echo "ok: the panel loads"
 same "API address" "$(curl -fsS "$url/static/config.json" | field BASE_URL)" "$url/api/"
+# Caddy signs a certificate for localhost by itself
+same "API address over HTTPS" \
+  "$(curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors "https://localhost:$tls_port/static/config.json" | field BASE_URL)" \
+  "https://localhost:$tls_port/api/"
 
 elora=$(compose ps -q elora)
 postgres=$(compose ps -q postgres)
@@ -131,6 +149,9 @@ assert config.AVAILABLE_SERVICES == [
 EOF
 echo "ok: .env values"
 
+# running sync jobs get as long to finish as systemd gave them
+same "seconds to stop" "$(docker inspect -f '{{.Config.StopTimeout}}' "$elora")" 90
+
 # --- the panel's restart button sends SIGTERM to the app
 compose exec -T elora python -c 'import os, signal; os.kill(1, signal.SIGTERM)'
 for _ in $(seq 30); do
@@ -140,8 +161,17 @@ done
 same "restarts after SIGTERM" "$(docker inspect -f '{{.RestartCount}}' "$elora")" 1
 wait_healthy "restart button"
 
-# --- a server reboot starts both at once
-docker restart --time 5 "$postgres" "$elora" >/dev/null
+# --- after a server reboot Elora can be up before the database
+docker stop "$elora" "$postgres" >/dev/null
+docker start "$elora" >/dev/null
+sleep 3
+SECONDS=0
+docker stop --time 30 "$elora" >/dev/null
+[ "$SECONDS" -lt 15 ] || fail "Elora ignores a stop while it waits for the database"
+echo "ok: stops while it waits for the database"
+docker start "$elora" >/dev/null
+sleep 3
+docker start "$postgres" >/dev/null
 wait_healthy "reboot"
 echo "ok: healthy after a reboot"
 
