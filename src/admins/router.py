@@ -1,10 +1,20 @@
+from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Query,
+    Request,
+    status,
+)
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
-from src.admins import service
+from src.admins import link, service
+from src.admins.models import AdminAccount
 from src.admins.schemas import (
     ActivityList,
     Admin,
@@ -17,6 +27,7 @@ from src.admins.schemas import (
     PasswordChange,
     PasswordConfirmation,
     ProfileUpdate,
+    TelegramLink,
     Token,
 )
 from src.database import get_db
@@ -26,6 +37,61 @@ router = APIRouter()
 
 def client_address(request: Request) -> str:
     return request.client.host[:64] if request.client else "unknown"
+
+
+# The bots import the app, so everything about them is imported when it is needed.
+
+
+def _bot_name(db: Session) -> str:
+    """Empty when the bot is not set up."""
+    from src import telegram
+    from src.campaign.invite import bot_user_name
+
+    return bot_user_name(db) if telegram.bot is not None else ""
+
+
+def _me(db: Session, admin_id: int) -> MeResponse:
+    from src.telegram.topup import command_menu
+
+    me = MeResponse.from_orm(service.get_admin(db, admin_id))
+    me.telegram_available = bool(_bot_name(db))
+    me.payment_bot_url = command_menu.payment_bot_url()
+    return me
+
+
+def _telegram_changed(change: link.LinkChange) -> None:
+    from src.telegram.admin import link_notice
+    from src.telegram.topup import command_menu
+
+    link_notice.link_changed(change)
+    command_menu.refresh_one(change.old_id)
+
+
+def _refresh_menu(telegram_id: int) -> None:
+    from src.telegram.topup import command_menu
+
+    command_menu.refresh_one(telegram_id)
+
+
+def _create_link(
+    db: Session, target: AdminAccount, admin: Admin, password: str, ip: str
+) -> TelegramLink:
+    bot_name = _bot_name(db)
+    if not bot_name:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The Telegram bot is not set up",
+        )
+    if not target.enable:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="This admin is disabled"
+        )
+    service.confirm_password(db, admin.id, password, ip)
+    expires_at = datetime.utcnow() + link.CODE_LIFETIME
+    code = link.create_code(db, target.id)
+    return TelegramLink(
+        url=f"https://t.me/{bot_name}?start=link_{code}", expires_at=expires_at
+    )
 
 
 @router.post("/admin/token", tags=["Admin"], response_model=Token)
@@ -44,7 +110,7 @@ def login_for_access_token(
 def get_own_profile(
     db: Session = Depends(get_db), admin: Admin = Depends(Admin.get_signed_in)
 ):
-    return service.get_admin(db, admin.id)
+    return _me(db, admin.id)
 
 
 @router.put("/admin/me", tags=["Admin"], response_model=MeResponse)
@@ -54,9 +120,10 @@ def update_own_profile(
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_current),
 ):
-    return service.update_profile(
+    service.update_profile(
         db, admin.id, body.dict(exclude_unset=True), ip=client_address(request)
     )
+    return _me(db, admin.id)
 
 
 @router.post("/admin/me/password", tags=["Admin"], response_model=Token)
@@ -84,6 +151,31 @@ def sign_out_everywhere(
 ):
     service.sign_out_everywhere(db, admin.id, ip=client_address(request))
     return {}
+
+
+@router.post("/admin/me/telegram-link", tags=["Admin"], response_model=TelegramLink)
+def create_own_telegram_link(
+    body: PasswordConfirmation,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    target = service.get_admin(db, admin.id)
+    return _create_link(
+        db, target, admin, body.current_password, client_address(request)
+    )
+
+
+@router.delete("/admin/me/telegram-link", tags=["Admin"], response_model=MeResponse)
+def remove_own_telegram_link(
+    request: Request,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_current),
+):
+    change = link.unlink(db, admin.id, actor_id=admin.id, ip=client_address(request))
+    background.add_task(_telegram_changed, change)
+    return _me(db, admin.id)
 
 
 @router.get("/admins/", tags=["Admin"], response_model=AdminList)
@@ -136,6 +228,7 @@ def update_admin(
     admin_id: int,
     body: AdminUpdate,
     request: Request,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_owner),
 ):
@@ -146,7 +239,11 @@ def update_admin(
             del fields["role"]
         else:
             service.confirm_password(db, admin.id, body.current_password or "", ip)
-    return service.change_admin(db, admin_id, fields, actor_id=admin.id, ip=ip)
+    was_enabled = service.get_admin(db, admin_id).enable
+    row = service.change_admin(db, admin_id, fields, actor_id=admin.id, ip=ip)
+    if row.enable != was_enabled and row.telegram_id is not None:
+        background.add_task(_refresh_menu, row.telegram_id)
+    return row
 
 
 @router.post(
@@ -165,3 +262,34 @@ def reset_password(
     service.confirm_password(db, admin.id, body.current_password, ip)
     row, password = service.reset_password(db, admin_id, actor_id=admin.id, ip=ip)
     return {"admin": row, "temporary_password": password}
+
+
+@router.post(
+    "/admins/{admin_id}/telegram-link", tags=["Admin"], response_model=TelegramLink
+)
+def create_telegram_link(
+    admin_id: int,
+    body: PasswordConfirmation,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_owner),
+):
+    target = service.get_admin(db, admin_id)
+    return _create_link(
+        db, target, admin, body.current_password, client_address(request)
+    )
+
+
+@router.delete(
+    "/admins/{admin_id}/telegram-link", tags=["Admin"], response_model=AdminResponse
+)
+def remove_telegram_link(
+    admin_id: int,
+    request: Request,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_owner),
+):
+    change = link.unlink(db, admin_id, actor_id=admin.id, ip=client_address(request))
+    background.add_task(_telegram_changed, change)
+    return service.get_admin(db, admin_id)

@@ -256,6 +256,13 @@ class MeResponse(AdminResponse):
     alert_messages: bool
     alert_system: bool
     modified_at: datetime
+    telegram_available: bool = False
+    payment_bot_url: Optional[str]
+
+
+class TelegramLink(BaseModel):
+    url: str
+    expires_at: datetime
 
 
 class AdminWithPassword(BaseModel):

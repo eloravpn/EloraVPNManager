@@ -163,6 +163,9 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
 
     @staticmethod
     def get_referral_user(message_text) -> User:
+        # the secret of an admin, sent in a group for example: keep it out of the log
+        if re.match(r"/start\S*\s+link_", message_text):
+            return None
         user = None
         try:
             if message_text.startswith("/start") and not (

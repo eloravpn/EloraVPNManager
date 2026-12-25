@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 from datetime import timezone
 
-from telebot import types
 
 from src import config
 from src.admins import directory
@@ -11,6 +10,7 @@ from src.admins.directory import AlertKind
 from src.logger import logger
 from src.database import GetDB
 from src.telegram import bot, payment_bot, utils
+from src.telegram.topup import command_menu
 from src.telegram.topup.messenger import TelebotMessenger
 from src.telegram.user import captions, discount_messages, purchase
 from src.telegram.user import messages as user_messages
@@ -472,25 +472,6 @@ def topup_admin_help(message):
     accounts.help(message.from_user.id, message.chat.id)
 
 
-def register_payment_bot_commands():
-    """Fill the Telegram command menu: full list for admins, start/help for everyone else."""
-
-    def to_commands(pairs):
-        return [types.BotCommand(name, description) for name, description in pairs]
-
-    try:
-        payment_bot.set_my_commands(
-            to_commands(messages.PUBLIC_COMMANDS), scope=types.BotCommandScopeDefault()
-        )
-        for admin_id in directory.recipients(AlertKind.receipts):
-            payment_bot.set_my_commands(
-                to_commands(messages.ADMIN_COMMANDS),
-                scope=types.BotCommandScopeChat(admin_id),
-            )
-    except Exception:
-        logger.exception("could not set payment bot command menu")
-
-
 def topup_account_callback(call):
     if call.data == "ta:pend":
         admin.list_pending(call.from_user.id, call.message.chat.id)
@@ -537,4 +518,4 @@ if payment_bot is not None and admin is not None:
         func=lambda m: _admin_step(m.chat.id) in topup_accounts.EDIT_STEPS
         and (m.text or "")[:1] != "/"
     )(topup_account_text)
-    register_payment_bot_commands()
+    command_menu.refresh_all()

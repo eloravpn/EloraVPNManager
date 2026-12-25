@@ -70,16 +70,32 @@ def _linked(db: Session) -> List[AdminAccount]:
     )
 
 
+def _setting_ids(db: Session) -> List[int]:
+    setting = config.TELEGRAM_ADMIN_ID
+    if setting and setting > 0 and _is_setting_admin(db, setting):
+        return [setting]
+    return []
+
+
+def linked_ids(owners_only: bool = False) -> List[int]:
+    with GetDB() as db:
+        linked = _linked(db)
+        if not linked:
+            return _setting_ids(db)
+        return [
+            r.telegram_id
+            for r in linked
+            if not owners_only or r.role == AdminRole.owner.value
+        ]
+
+
 def recipients(kind: AlertKind) -> List[int]:
     """Who gets this kind of alert. A payment or a failure must not wait unseen, so
     owners get those when nobody wants them."""
     with GetDB() as db:
         linked = _linked(db)
         if not linked:
-            setting = config.TELEGRAM_ADMIN_ID
-            if setting and setting > 0 and _is_setting_admin(db, setting):
-                return [setting]
-            return []
+            return _setting_ids(db)
         wanted = [r.telegram_id for r in linked if getattr(r, f"alert_{kind.value}")]
         if wanted or kind == AlertKind.messages:
             return wanted

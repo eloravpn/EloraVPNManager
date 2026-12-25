@@ -1,5 +1,5 @@
-"""Two owners demoting each other at the same moment. Needs a migrated, throwaway
-PostgreSQL in TEST_POSTGRES_URL: SQLite has no row locks."""
+"""Two admins at the same moment: owners demoting each other, one link code used twice.
+Needs a migrated, throwaway PostgreSQL in TEST_POSTGRES_URL: SQLite has no row locks."""
 
 import os
 import threading
@@ -9,8 +9,8 @@ from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from src.admins import service
-from src.admins.models import AdminAccount, AdminAuditLog
+from src.admins import link, service
+from src.admins.models import AdminAccount, AdminAuditLog, AdminLinkCode
 from tests.admin_db import make_admin
 
 URL = os.environ.get("TEST_POSTGRES_URL")
@@ -65,6 +65,47 @@ class LastOwnerRaceTest(unittest.TestCase):
             thread.start()
         for thread in threads:
             thread.join(30)
+
+
+@unittest.skipUnless(URL, "TEST_POSTGRES_URL is not set")
+class LinkCodeRaceTest(unittest.TestCase):
+    def test_one_code_links_one_account(self):
+        engine = create_engine(URL)
+        self.addCleanup(engine.dispose)
+        new_session = sessionmaker(bind=engine, expire_on_commit=False)
+        with new_session() as db:
+            self.assertEqual(db.query(AdminAccount).count(), 0, "not a throwaway one")
+        for _ in range(10):
+            with new_session() as db:
+                admin_id = make_admin(db, "one").id
+                code = link.create_code(db, admin_id)
+            linked, refused = [], []
+            barrier = threading.Barrier(2)
+
+            def redeem(telegram_id):
+                with new_session() as db:
+                    barrier.wait()
+                    try:
+                        linked.append(link.redeem(db, code, telegram_id, None).new_id)
+                    except link.BadCode:
+                        refused.append(telegram_id)
+
+            threads = [threading.Thread(target=redeem, args=(n,)) for n in (20, 30)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(30)
+            with new_session() as db:
+                saved = db.get(AdminAccount, admin_id).telegram_id
+                make_admin(db, "two", telegram_id=40)
+                code = link.create_code(db, admin_id)
+                with self.assertRaises(link.AlreadyLinked):
+                    link.redeem(db, code, 40, None)
+                for model in (AdminAuditLog, AdminLinkCode, AdminAccount):
+                    db.query(model).delete()
+                db.commit()
+            self.assertEqual((len(linked), len(refused)), (1, 1))
+            self.assertEqual([saved], linked)
 
 
 if __name__ == "__main__":

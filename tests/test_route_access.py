@@ -26,6 +26,8 @@ PUBLIC = {
 }
 
 ANY_ADMIN = {
+    "POST /api/admin/me/telegram-link",
+    "DELETE /api/admin/me/telegram-link",
     "GET /api/accounts/",
     "POST /api/accounts/",
     "PUT /api/accounts/bulk_extend",
@@ -112,6 +114,8 @@ ANY_ADMIN = {
 }
 
 OWNER = {
+    "POST /api/admins/{admin_id}/telegram-link",
+    "DELETE /api/admins/{admin_id}/telegram-link",
     "GET /api/admins/",
     "POST /api/admins/",
     "GET /api/admins/activity",
