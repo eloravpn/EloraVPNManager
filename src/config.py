@@ -16,6 +16,9 @@ requests.packages.urllib3.util.connection.HAS_IPV6 = False
 DEBUG = config("DEBUG", default=False, cast=bool)
 # set in the image: Caddy and Compose own the address, the port and HTTPS there
 IN_DOCKER = config("ELORA_DOCKER", default=False, cast=bool)
+# only from the environment, never saved: for tests and for a second copy of the
+# app next to the live one. No scheduled jobs and no bots, whatever tokens it has.
+CHECK_MODE = config("ELORA_CHECK_MODE", default=False, cast=bool)
 DOCS = config("DOCS", default=False, cast=bool)
 # Set log level based on python logging module
 LOG_LEVEL = config("LOG_LEVEL", default=logging.INFO, cast=int)
