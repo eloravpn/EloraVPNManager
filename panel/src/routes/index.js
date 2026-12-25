@@ -6,7 +6,6 @@ import LazyHelp from 'pages/help/LazyHelp';
 import { useCallback } from 'react';
 import Dashboard from '../pages/dashboard';
 import Inbounds from '../pages/inbounds';
-import InboundConfigs from 'pages/inbounds_configs';
 import Accounts from 'pages/accounts';
 import config from 'config';
 import Users from '../pages/users';
@@ -91,14 +90,8 @@ const Routerr = () => {
             </PrivateRoute>
           }
         />
-        <Route
-          path="inbounds/configs"
-          element={
-            <PrivateRoute>
-              <InboundConfigs />
-            </PrivateRoute>
-          }
-        />
+        {/* the old page of the links */}
+        <Route path="inbounds/configs" element={<Navigate to="/inbounds" replace />} />
         <Route
           path="accounts"
           element={

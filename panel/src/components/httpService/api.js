@@ -15,7 +15,7 @@ const api = {
   resetTraffic: 'reset_traffic',
   reportsAccount: 'accounts/report',
   accounts: 'accounts',
-  inboundConfigs: 'inbound-configs',
+  inboundLinks: 'inbound-links',
   inbounds: 'inbounds',
   hosts: 'hosts',
   middleware: 'middleware',

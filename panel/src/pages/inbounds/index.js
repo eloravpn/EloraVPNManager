@@ -5,12 +5,14 @@ import { Add } from '@mui/icons-material';
 import columns from './columns';
 import HttpService from 'components/httpService';
 import AddEdit from './add_edit';
+import Links from './links';
 import FilterDrawer from 'components/filter_drawer';
 import PageHeader from 'components/page_header';
 import { Form, Formik } from 'formik';
 import api from 'components/httpService/api';
 import { Danger } from '../components/alert';
 import Http from 'components/httpService/Http';
+import Notification from 'components/toast';
 import Button from 'components/button';
 import SelectBadge from 'components/formik/badge';
 import useHosts from 'hooks/useHosts';
@@ -27,6 +29,7 @@ const Inbounds = () => {
   const filterRef = useRef();
   const deleteRef = useRef();
   const deleteClientsRef = useRef();
+  const linksRef = useRef();
 
   const { getHosts, hosts, isLoading } = useHosts();
 
@@ -83,7 +86,12 @@ const Inbounds = () => {
     setIsLoadingDelete(true);
     HttpService()
       .post(`${api.middleware}/inbounds/${item?.id}/delete-all-clients`)
-      .then(() => {
+      .then(({ data }) => {
+        // the server answers 200 also when x-ui refused
+        if (data.result !== 'SUCCESS') {
+          Notification.danger(data.message || 'The clients could not be deleted');
+          return;
+        }
         deleteClientsRef.current.close();
       })
       .catch((err) => {
@@ -118,6 +126,7 @@ const Inbounds = () => {
         createRow={createRow}
         editRow={editRow}
       />
+      <Links ref={linksRef} onChange={(row) => gridRef.current.editRow(row)} />
       <Box>
         <PageHeader title={pageName}>
           <Button
@@ -158,36 +167,40 @@ const Inbounds = () => {
           columns={columns}
           moreActions={[
             {
-              onClick: handleAlert,
-              icon: 'delete',
-              color: 'red',
-              name: 'Delete'
-            },
-            {
-              onClick: handleDeleteClientsAlert,
-              icon: 'delete',
-              color: 'red',
-              name: 'Delete Clients'
+              onClick: ({ row }) => linksRef.current.open(row),
+              icon: 'link',
+              color: 'primary',
+              name: 'Links'
             },
             {
               onClick: handleEdit,
               icon: 'edit',
               color: 'primary',
               name: 'Edit'
+            },
+            {
+              onClick: handleDeleteClientsAlert,
+              icon: 'delete_sweep',
+              color: 'red',
+              name: 'Delete clients'
+            },
+            {
+              onClick: handleAlert,
+              icon: 'delete',
+              color: 'red',
+              name: 'Delete'
             }
           ]}
-          paginateServ={false}
+          // a phone loads 30 rows at a time, and more only with this
+          paginateServ
           // refresh={}
           showFilter={() => filterRef.current.onChange()}
           sortItem={[
+            { id: 'remark', name: 'Name' },
             { id: 'created', name: 'Created' },
-            { id: 'modified', name: 'Modified' },
-            { id: 'remark', name: 'Remark' },
-            { id: 'address', name: 'Address' },
-            { id: 'sni', name: 'SNI' },
-            { id: 'request_host', name: 'Request Host' }
+            { id: 'modified', name: 'Modified' }
           ]}
-          defaultSort={{ value: 'created', ASC: false, host_id: 0 }}
+          defaultSort={{ value: 'created', ASC: false }}
         />
       </Box>
     </>

@@ -192,10 +192,6 @@
       "page": "operators/reference/inbounds"
     },
     {
-      "path": "panel/src/pages/inbounds_configs/",
-      "page": "operators/reference/inbound-configs"
-    },
-    {
       "path": "src/config.py",
       "page": "operators/reference/settings"
     },

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import toast from 'react-hot-toast';
 import CustomGrid from 'components/grid_data';
 import { Add } from '@mui/icons-material';
 import { Box } from '@mui/material';
@@ -12,6 +13,7 @@ import { Form, Formik } from 'formik';
 import api from 'components/httpService/api';
 import { Alert, Danger } from 'pages/components/alert';
 import Http from 'components/httpService/Http';
+import Notification from 'components/toast';
 import Button from 'components/button';
 import SelectBadge from 'components/formik/badge';
 import GLOBAL from 'components/variables';
@@ -97,6 +99,21 @@ const Hosts = () => {
     checkRef.current.run(`${api.middleware}/hosts/${row.id}/test-connection`, undefined, row.name);
   };
 
+  const handleRefresh = ({ row }) => {
+    // an unreachable host takes seconds to fail
+    const waiting = toast.loading(`Refreshing ${row.name}...`);
+    HttpService()
+      .post(`${api.middleware}/hosts/${row.id}/refresh`)
+      .then(({ data }) => {
+        // not this page's editRow: that would empty a form opened meanwhile
+        gridRef.current.editRow(data);
+        if (data.last_error) Notification.danger(data.last_error);
+        else Notification.success(`${row.name} was refreshed`);
+      })
+      .catch((err) => Http.error(err))
+      .finally(() => toast.dismiss(waiting));
+  };
+
   return (
     <>
       <FilterDrawer ref={filterRef} gridRef={gridRef} initialValues={EMPTY_FILTERS}>
@@ -166,6 +183,12 @@ const Hosts = () => {
               icon: 'info',
               color: 'green',
               name: 'Test'
+            },
+            {
+              onClick: handleRefresh,
+              icon: 'refresh',
+              color: 'primary',
+              name: 'Refresh'
             },
             {
               onClick: (data) => handleAlert(data, deleteRef),

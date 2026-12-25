@@ -31,8 +31,7 @@ const groups = [
     items: [
       { title: 'Zones', icon: 'public', page: 'zones' },
       { title: 'Hosts', icon: 'dns', page: 'hosts' },
-      { title: 'Inbounds', icon: 'input', page: 'inbounds' },
-      { title: 'Inbound Configs', icon: 'tune', page: 'inbounds/configs' }
+      { title: 'Inbounds', icon: 'input', page: 'inbounds' }
     ]
   },
   {
@@ -45,12 +44,10 @@ const groups = [
 
 const pages = groups.flatMap((group) => group.items.map((item) => item.page));
 
-/** The menu page a path belongs to: /orders/1 is Orders, /inbounds/configs is not Inbounds. */
+/** The menu page a path belongs to: /orders/1 is Orders. */
 export const activePage = (pathname) => {
   if (pathname === '/') return 'dashboard';
-  return pages
-    .filter((page) => `${pathname}/`.startsWith(`/${page}/`))
-    .sort((a, b) => b.length - a.length)[0];
+  return pages.find((page) => `${pathname}/`.startsWith(`/${page}/`));
 };
 
 export default groups;

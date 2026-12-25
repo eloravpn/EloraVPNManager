@@ -8,7 +8,7 @@ web
 
 ## Users
 
-- **VPN Service Admins / Owners:** Configure and monitor multi-zone infrastructure (`Zones`, `Hosts`), X-UI synchronization (`Inbounds`, `Inbound Configs`), subscription plans (`Services`), payment accounts, SSL, and Telegram bot settings across both desktop and mobile browsers.
+- **VPN Service Admins / Owners:** Configure and monitor multi-zone infrastructure (`Zones`, `Hosts`), X-UI synchronization (`Inbounds`), subscription plans (`Services`), payment accounts, SSL, and Telegram bot settings across both desktop and mobile browsers.
 - **Support & Sales Operators:** Handle day-to-day customer management (`Users`), VPN subscription provisioning and troubleshooting (`Accounts`, data limits, durations, bandwidth usage logs), `Orders`, `Payments` (verifying transfers, discounts, and balances), `Transactions`, and single or bulk customer `Notifications` across desktop and mobile browsers.
 
 ## Product Purpose
@@ -27,7 +27,7 @@ Used continuously throughout the day on both desktop workstations (`GridDesktop`
 
 - **Application Architecture:** React 18 single-page application (`react-scripts`, React Router v6, Redux + Thunk, Formik + Yup, MUI v5, `@mui/x-data-grid`, `@mui/x-date-pickers`, ApexCharts) served from `/static/` and communicating with the `EloraVPNManager` REST API (`window.appConfig.BASE_URL` / `REACT_APP_BASE_URL`).
 - **Language & Regional Conventions:** Keep an **English LTR** interface while preserving **Iran/Tehran operational conventions**, including `Asia/Tehran` timestamps, Jalali/Persian date helpers (`moment-jalaali`, `getDayPersian`), grouped numeric formatting (`separateNum`), and local manual/payment-account commerce workflows.
-- **Core Domain Terminology:** Preserve established domain terms across routes and forms: `Users`, `Accounts`, `Zones`, `Hosts`, `Inbounds`, `Inbound Configs`, `Services`, `Orders`, `Payments`, `Transactions`, `Payment Accounts`, and `Notifications`.
+- **Core Domain Terminology:** Preserve established domain terms across routes and forms: `Users`, `Accounts`, `Zones`, `Hosts`, `Inbounds`, `Services`, `Orders`, `Payments`, `Transactions`, `Payment Accounts`, and `Notifications`.
 - **Open Product Decisions:** Granular client-side role visibility between full infrastructure admins and support/sales operators is not yet separated in panel routing (currently token-gated via `PrivateRoute`); treat per-role UI restrictions as undecided until explicitly scoped.
 
 ## Brand Commitments
@@ -36,7 +36,7 @@ Used continuously throughout the day on both desktop workstations (`GridDesktop`
 
 ## Evidence on Hand
 
-- Production React codebase spanning `src/pages/` (`dashboard`, `users`, `accounts`, `notifications`, `zones`, `hosts`, `inbounds`, `inbounds_configs`, `orders`, `services`, `payments`, `transactions`, `settings`) and brand icon assets (`public/favicon.ico`, `public/logo96.png`, `public/logo192.png`, `public/logo512.png`).
+- Production React codebase spanning `src/pages/` (`dashboard`, `users`, `accounts`, `notifications`, `zones`, `hosts`, `inbounds`, `orders`, `services`, `payments`, `transactions`, `settings`) and brand icon assets (`public/favicon.ico`, `public/logo96.png`, `public/logo192.png`, `public/logo512.png`).
 - No external customer testimonials, SLA guarantees, or public marketing claims are present in the repository; future surfaces must not fabricate them.
 
 ## Product Principles
