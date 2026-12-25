@@ -29,7 +29,8 @@ COPY --chmod=755 docker/entrypoint.sh docker/entrypoint.sh
 COPY docker/wait_for_db.py docker/wait_for_db.py
 # by name: deploy/ can also hold a server's private settings
 COPY deploy/Caddyfile deploy/compose.env.example deploy/compose.yaml \
-  deploy/compose.https.yaml deploy/compose.port.yaml server-files/
+  deploy/compose.config.yaml deploy/compose.https.yaml deploy/compose.port.yaml \
+  deploy/migrate.sh server-files/
 COPY --chmod=755 deploy/elora deploy/elora-deploy server-files/
 COPY main.py alembic.ini ./
 COPY src/ src/

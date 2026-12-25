@@ -290,6 +290,13 @@ docker stop "$(container caddy)" "$(container elora)" >/dev/null
 migrate "finish the switch" 0 switch
 switched "finish the switch"
 same "HTTPS after finishing" "$(http "https://$domain:$port/api/health")" 200
+
+# --- links without a port: HTTP must not be redirected
+migrate "go back again" 0 go-back
+old_sql "UPDATE config_settings SET value = 'http://$domain/api/sub' WHERE key = 'SUBSCRIPTION_BASE_URL'"
+migrate "switch with links on port 80" 0 switch
+same "HTTP on port 80" "$(http "http://$domain/api/health")" 200
+same "HTTPS next to it" "$(http "https://$domain/api/health")" 200
 "$elora" backup >"$work/output" 2>&1 || fail "backup after the switch"
 [ ! -e "$(tail -n 1 "$work/output")/files/migrate.state" ] || fail "the state of the move is in a backup"
 
