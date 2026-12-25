@@ -26,6 +26,8 @@ Image (Linux, macOS or WSL, with Docker running; otherwise report it as not run)
 - `scripts/tests/release_image_test.sh`
 - `shellcheck docker/*.sh deploy/*.sh deploy/elora deploy/elora-deploy deploy/tests/*.sh scripts/*.sh scripts/tests/*.sh`
 
+The CI job `audit` only reports known vulnerabilities and never fails: nothing to run here.
+
 Release steps (Bash; needs no Docker): `scripts/tests/release_test.sh`. After a change to `.github/workflows`: `actionlint`.
 
 Panel (inside `panel/`; run `yarn install --frozen-lockfile` first if `node_modules` is missing):

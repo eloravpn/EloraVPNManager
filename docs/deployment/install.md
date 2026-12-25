@@ -60,9 +60,11 @@ Everything is in `/opt/elora`.
 | File | What it is |
 |---|---|
 | `.env` | Elora's settings. Settings saved in the panel win over these. After a change: `sudo docker restart elora-elora-1` |
-| `compose.env` | Version, domain, port, time zone and database password. `compose.env.example` explains each line. Do not change the time zone later: expiry dates are stored in local time |
+| `compose.env` | Version, domain, port, time zone and database password. `compose.env.example` explains each line. Do not change the time zone later: expiry dates are stored in local time. `docker restart` does not apply a change in this file |
 | `backups/` | See [Backups](backups.md) |
 | `last-run.log` | Details of the last updates and restores |
+| `certificate/`, `config.json` | Only on some servers that were moved into Docker: the certificate for a CDN, and changes to the web panel's own configuration. Updates keep them |
+| `migrate.state`, `old-version-off` | Only on servers that were moved. They keep the old version off: do not delete them before the [clean-up](migrate-to-docker.md#7-clean-up-after-two-weeks-or-more) |
 | the rest | Belongs to Elora. Every update replaces it |
 
 ## Useful commands
