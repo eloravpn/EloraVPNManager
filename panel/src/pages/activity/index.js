@@ -290,7 +290,7 @@ const Activity = () => {
           renderInput={(params) => <MuiTextField {...params} label="Event" />}
           sx={{ flex: '1 1 180px', maxWidth: { sm: 260 } }}
         />
-        <Box ml="auto">
+        <Box ml="auto" display="flex">
           <Tooltip title="Refresh">
             <IconButton onClick={start} aria-label="Refresh">
               <Refresh />
