@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs Elora on this server. `elora help` lists the commands.
 # Everything is in functions and main exits, so this file can be replaced while it runs.
-# shellcheck disable=SC2329 # some functions are called through `trap` and $undo
+# shellcheck disable=SC2317,SC2329 # some functions are called through `trap` and $undo
 set -euo pipefail
 
 home=${ELORA_HOME:-/opt/elora}
@@ -76,8 +76,7 @@ start() { compose up -d --remove-orphans --wait --wait-timeout 240 >&2; }
 admin_sql() {
   # shellcheck disable=SC2016 # expanded in the container
   compose exec -T postgres sh -c \
-    'exec psql -q -v ON_ERROR_STOP=1 -v password="$POSTGRES_PASSWORD" -v zone="$TZ" -U elora -d postgres "$@"' \
-    sh "$@" >&2
+    'exec psql -q -v ON_ERROR_STOP=1 -v password="$POSTGRES_PASSWORD" -v zone="$TZ" -U elora -d postgres' >&2
 }
 
 lock() {
@@ -320,9 +319,11 @@ SQL
   # From here it goes on even when the terminal is gone.
   trap '' HUP INT TERM
   echo 'DROP DATABASE IF EXISTS elora_old' | admin_sql
-  admin_sql --single-transaction <<'SQL'
+  admin_sql <<'SQL'
+BEGIN;
 ALTER DATABASE elora_db RENAME TO elora_old;
 ALTER DATABASE elora_restore RENAME TO elora_db;
+COMMIT;
 SQL
   undo=restore_unfinished
   # hard links: new files, so this script can go on, and no more disk space

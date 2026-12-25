@@ -120,8 +120,10 @@ run restore "$backup" || fail "restore"
 same "user after the restore" "$(users)" kept
 same "healthy after the restore" "$(health "$url")" '{"status":"ok"}'
 same "databases" "$(sql "SELECT string_agg(datname, ',' ORDER BY datname) FROM pg_database WHERE NOT datistemplate")" elora_db,postgres
-# the state before the restore was saved
-run restore "$(backups | tail -n 1)" || fail "restore the saved state"
+# The state before the restore was saved. The connection to the server drops as soon
+# as Elora is stopped: the restore still finishes.
+"$elora" restore "$(backups | tail -n 1)" 2>&1 | sed '/present state is saved/q' >"$work/output" ||
+  fail "restore the saved state without a terminal"
 same "undo a restore" "$(users)" later
 
 # --- a damaged backup changes nothing
