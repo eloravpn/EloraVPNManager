@@ -33,7 +33,12 @@ class ActivityLog(Base):
             )
             for name in ("order_id", "payment_id", "account_id")
         ),
-        # ix_activity_log_search (full text) is only in the migration: SQLite has none
+        # src/activity/service.py searches with this same expression
+        Index(
+            "ix_activity_log_search",
+            text("to_tsvector('simple'::regconfig, search_text)"),
+            postgresql_using="gin",
+        ).ddl_if(dialect="postgresql"),
     )
 
     # a plain BigInteger key does not count up on SQLite
