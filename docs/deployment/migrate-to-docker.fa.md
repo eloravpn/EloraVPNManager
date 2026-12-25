@@ -168,10 +168,10 @@ sudo systemctl disable --now certbot.timer
 
 ## اسکریپت قدیمی `install.sh`
 
-برای مواقع اضطراری روی سروری که منتقل نشده است، این دستور نسخهٔ 1.27.3 را دوباره نصب می‌کند و تنظیمات و داده‌ها را نگه می‌دارد. **هرگز `--update` را حذف نکنید:** بدون آن، اسکریپت یک نصب تازه را جایگزین نصب فعلی می‌کند.
+نسخه‌های جدید دیگر این اسکریپت را ندارند. برای مواقع اضطراری روی سروری که منتقل نشده است، این دستور نسخهٔ 1.27.3 را دوباره نصب می‌کند و تنظیمات و داده‌ها را نگه می‌دارد. **هرگز `--update` را حذف نکنید:** بدون آن، اسکریپت یک نصب تازه را جایگزین نصب فعلی می‌کند.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/NaderJafari/EloraVPNManager/main/install.sh | sudo bash -s -- --update --version v1.27.3
+curl -fsSL https://raw.githubusercontent.com/NaderJafari/EloraVPNManager/v1.28.0/install.sh | sudo bash -s -- --update --version v1.27.3
 ```
 
 نسخه‌ای که داخل v1.27.3 است، مخزن را زیر نام مالک قبلی جست‌وجو می‌کند و متوقف می‌شود.
