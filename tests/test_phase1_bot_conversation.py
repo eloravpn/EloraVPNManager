@@ -89,7 +89,6 @@ class BotCase(unittest.TestCase):
             (self.user, "GetDB", scope),
             (utils, "bot", self.bot),
             (self.topup.directory, "recipients", lambda kind: [ADMIN]),
-            (utils, "TELEGRAM_ADMIN_ID", ADMIN),
             (self.user.config, "TELEGRAM_CHANNEL", ""),
             (self.user.config, "TELEGRAM_ADMIN_USER_NAME", "support_admin"),
             (self.topup.config, "TELEGRAM_ADMIN_USER_NAME", "support_admin"),

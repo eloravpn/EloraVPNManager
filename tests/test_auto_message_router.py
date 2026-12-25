@@ -412,7 +412,7 @@ class TestSendTest(RouterCase):
     def send(self, kind=RENEW, message=GOOD, offer_id=None, error=None):
         sent = []
 
-        def deliver(text, markup, photo_url=None):
+        def deliver(chat_id, text, markup, photo_url=None):
             sent.append((text, markup))
             return error
 

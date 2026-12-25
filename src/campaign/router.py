@@ -54,7 +54,7 @@ def test_send(
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_current),
 ):
-    error: Optional[str] = send_test(data, db)
+    error: Optional[str] = send_test(data, db, chat_id=admin.telegram_id)
     return {"ok": error is None, "error": error}
 
 
