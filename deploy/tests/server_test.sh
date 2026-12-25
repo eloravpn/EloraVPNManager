@@ -70,7 +70,7 @@ server_files
 
 # --- wrong input
 refuses "an IP address needs --http" "\-\-http" install --image "$image" --domain 192.0.2.1
-refuses "a domain is checked" "not a valid" install --image "$image" --domain 'a b$(id)'
+refuses "a domain is checked" "not a valid" install --image "$image" --domain 'a b;id'
 refuses "a port is checked" "not a valid" install --image "$image" --domain localhost --http --port 99999
 refuses "nothing to back up yet" "not installed" backup
 
