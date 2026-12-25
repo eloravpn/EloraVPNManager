@@ -151,12 +151,13 @@ will_stop() { # systemd unit
 # that the switch does not stop. It connects to the old version's own port over HTTPS.
 https_in_front() {
   local at
+  one_address=
   [ "$scheme" = https ] && [ -n "$listen" ] && [ "$listen" != "$port" ] || return 1
   ! will_stop "$(port_owner "$port" '')" || return 1
   # a port for this server only must not become public
   at=$(ss -Hltn "sport = :$listen" | awk '$4 !~ /^(127\.|\[::1\])/ { print $4 }' | sed -n 1p)
   [ -n "$at" ] || return 1
-  [[ ! $at =~ ^(\*|0\.0\.0\.0|\[::\]): ]] || at=localhost:$listen
+  if [[ $at =~ ^(\*|0\.0\.0\.0|\[::\]): ]]; then at=localhost:$listen; else one_address=${at%:*}; fi
   # asked, not read from the settings: with a bad certificate, the old version uses HTTP
   curl -ks --max-time 10 -o /dev/null "https://$at/"
 }
@@ -193,6 +194,10 @@ plan_address() {
   in_front=
   [ "$scheme" != https ] || port=${port:-443}
   if https_in_front; then
+    if [ -n "$one_address" ]; then
+      problem "Something in front of the old version, such as a CDN, connects to it, and it listens only on $one_address. Docker would open port $listen on every address of this server. If that is acceptable, set UVICORN_HOST to 0.0.0.0 in the old panel's settings or $from/.env, and restart $service."
+      return 1
+    fi
     # any name, as before
     in_front=1
     https=
