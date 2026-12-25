@@ -39,6 +39,8 @@ services:
     environment:
       # these win over the same names in .env
       SQLALCHEMY_DATABASE_URL: postgresql://elora:${POSTGRES_PASSWORD:?set it in compose.env}@postgres:5432/elora_db
+      # `elora update` turns it on while it tries a new version
+      ELORA_CHECK_MODE: ${ELORA_CHECK_MODE:-0}
       # expiry dates are stored in local time
       TZ: ${ELORA_TZ:-UTC}
     volumes:
