@@ -59,17 +59,17 @@
   - `is_shown(link: InboundLink, develop: bool = False) -> bool` — link, inbound and host on, and `develop is not True` unless asked. Same truth rules as today.
   - `get_links_of_zone(db: Session, host_zone_id: int, q: Optional[str] = None) -> List[InboundLink]` — same joins and same five `ilike` fields as `get_inbound_configs`; no zone filter when `host_zone_id` is not above 0, as today; order `remark, id`; loads inbound and host in the same query.
 
-- [ ] **Step 1: Migration test.** `tests/test_inbound_link_migration.py`: build the *old* `host_zone`, `host`, `inbound` and `inbound_config` with their own `sa.Table` definitions (native `sa.Enum` with the member names, so PostgreSQL uses real enum types), insert rows, run only this revision's `upgrade()` as `tests/test_referral_unseed_migration.py` does, then assert:
+- [x] **Step 1: Migration test.** `tests/test_inbound_link_migration.py`: build the *old* `host_zone`, `host`, `inbound` and `inbound_config` with their own `sa.Table` definitions (native `sa.Enum` with the member names, so PostgreSQL uses real enum types), insert rows, run only this revision's `upgrade()` as `tests/test_referral_unseed_migration.py` does, then assert:
   - every enum name becomes its value: security `default`→`tls`, `none`, `tls`, `reality`; fingerprint `default`→`none`, `none`, `chrome`, `firefox`; type `default`→`vless`, `VMess`→`vmess`, `VLESS`→`vless`, `Trojan`→`trojan`, `Shadowsocks`→`shadowsocks`; all seven networks unchanged;
   - every other column is equal, NULL stays NULL and `''` stays `''`, `alpn` is the same text, both timestamps are kept, `pinned` is true;
   - new ids rise in the order of the old ids; a row without an inbound is not copied, and the log says how many were left out;
   - `inbound_config` is unchanged; deleting an inbound (after its old config rows) with plain SQL deletes its links (SQLite needs `PRAGMA foreign_keys=ON`).
   Engine: `os.environ.get("MIGRATION_TEST_URL", "sqlite://")`.
-- [ ] **Step 2: Writer test.** `tests/test_inbound_links.py` keeps a frozen copy of today's `_build_inbound_links` and calls `generate_vless_config`. For rows covering all networks, securities and fingerprints, flow set and not set, ALPN, Persian names, NULL and empty `host`/`sni`/`pbk`/`sid`/`spx`, NULL `enable`, NULL `develop`, and link, inbound and host off, assert `sub()` equals the frozen output for `plain`, base64, `develop`, `address`, `resolve` (patch `socket.gethostbyname`), `q` on each of the five fields, and `info` true and false. Two links with equal names come in id order.
-- [ ] **Step 3: Run both** — `python -m unittest tests.test_inbound_links tests.test_inbound_link_migration -v` — expected: FAIL, nothing exists yet.
-- [ ] **Step 4: Implement.** `down_revision = "b7d2f4a9c6e1"`. One `INSERT ... SELECT ... WHERE inbound_id IS NOT NULL ORDER BY id`, without ids. Cast the enum column to text *before* the `CASE` or `lower()`. Downgrade drops the table and columns (`batch_alter_table`). `sub()` uses `get_links_of_zone`, `is_shown` and `write_link`; `customer_addresses` uses `inbound.links` and `is_shown`. Text columns hold values, never enum members: `"%s"` of a member prints its name.
-- [ ] **Step 5: CI.** In the `migrations` job add a step that creates a database `links` and runs `MIGRATION_TEST_URL="$SERVER/links" python -m unittest tests.test_inbound_link_migration -v`.
-- [ ] **Step 6: Run** the two modules plus `tests.test_subscription tests.test_subscription_fingerprint tests.test_host_check tests.test_migration_heads` — expected: PASS. `black`. Commit.
+- [x] **Step 2: Writer test.** `tests/test_inbound_links.py` keeps a frozen copy of today's `_build_inbound_links` and calls `generate_vless_config`. For rows covering all networks, securities and fingerprints, flow set and not set, ALPN, Persian names, NULL and empty `host`/`sni`/`pbk`/`sid`/`spx`, NULL `enable`, NULL `develop`, and link, inbound and host off, assert `sub()` equals the frozen output for `plain`, base64, `develop`, `address`, `resolve` (patch `socket.gethostbyname`), `q` on each of the five fields, and `info` true and false. Two links with equal names come in id order.
+- [x] **Step 3: Run both** — `python -m unittest tests.test_inbound_links tests.test_inbound_link_migration -v` — expected: FAIL, nothing exists yet.
+- [x] **Step 4: Implement.** `down_revision = "b7d2f4a9c6e1"`. One `INSERT ... SELECT ... WHERE inbound_id IS NOT NULL ORDER BY id`, without ids. Cast the enum column to text *before* the `CASE` or `lower()`. Downgrade drops the table and columns (`batch_alter_table`). `sub()` uses `get_links_of_zone`, `is_shown` and `write_link`; `customer_addresses` uses `inbound.links` and `is_shown`. Text columns hold values, never enum members: `"%s"` of a member prints its name.
+- [x] **Step 5: CI.** In the `migrations` job add a step that creates a database `links` and runs `MIGRATION_TEST_URL="$SERVER/links" python -m unittest tests.test_inbound_link_migration -v`.
+- [x] **Step 6: Run** the two modules plus `tests.test_subscription tests.test_subscription_fingerprint tests.test_host_check tests.test_migration_heads` — expected: PASS. `black`. Commit.
 
 ### Task 2: One API
 
@@ -88,7 +88,7 @@
 - `HostResponse` gains `last_contact_at`, `last_error`.
 - Routes: `/inbounds/` as today; `POST /inbound-links/`, `PUT /inbound-links/{link_id}`, `POST /inbound-links/{link_id}/copy`, `DELETE /inbound-links/{link_id}`. `/inbound-configs/` is gone.
 
-- [ ] **Step 1: Tests** (`tests/test_inbounds_api.py`, calling the route functions as the other tests do):
+- [x] **Step 1: Tests** (`tests/test_inbounds_api.py`, calling the route functions as the other tests do):
   - a new inbound fills the old columns: `port 0`, `domain`, `request_host`, `sni`, `address`, `path` `""`, `develop` False, `security` tls; editing an old row leaves its old columns alone;
   - changing `key` or `host_id` clears `settings`, `missing_since`, `other_protocol`; changing only the name does not;
   - the same x-ui id twice on a host gives 409 on create *and* on edit, and the session still works afterwards; an unknown host gives 404 on both;
@@ -98,9 +98,9 @@
   - `q` finds an inbound by its name, its host's name, and each of a link's five searched fields, once each; `enable` and `host_id` filter; sorts `created`, `modified`, `remark` both ways, others give 400;
   - the list makes the same number of queries for 2 and for 20 inbounds (`selectinload`/`joinedload`);
   - deleting an inbound or a host deletes its links and old configs; copying a host copies its inbounds without links, as today.
-- [ ] **Step 2: Run** `python -m unittest tests.test_inbounds_api tests.test_hosts -v` — expected: FAIL.
-- [ ] **Step 3: Implement**, then `git grep -n "inbound_configs\|InboundConfig"`: only the model, its relationship, the migration tests and old revisions remain.
-- [ ] **Step 4: Run** the tests again, plus `python scripts/check_help.py --base origin/main` — expected: PASS. `black`. Commit.
+- [x] **Step 2: Run** `python -m unittest tests.test_inbounds_api tests.test_hosts -v` — expected: FAIL.
+- [x] **Step 3: Implement**, then `git grep -n "inbound_configs\|InboundConfig"`: only the model, its relationship, the migration tests and old revisions remain.
+- [x] **Step 4: Run** the tests again, plus `python scripts/check_help.py --base origin/main` — expected: PASS. `black`. Commit.
 
 ### Task 3: Refresh from x-ui, and pause
 
@@ -125,7 +125,7 @@ Rules of `apply_reply`:
 - An unreadable reply or a failed save changes nothing, is logged without its content (inbound id and error class), rolls back, and returns the decision so far (`not paused` when unreadable).
 - The write is one UPDATE with `WHERE id, key, host_id` that sets `modified_at` to its own column. No row matched (edited or deleted meanwhile): return False.
 
-- [ ] **Step 1: Tests** (`tests/test_inbound_refresh.py`):
+- [x] **Step 1: Tests** (`tests/test_inbound_refresh.py`):
   - refresh: settings saved; a second equal reply sends no UPDATE; changed port is saved; `modified_at` of inbound and host never moves; a reply with `privateKey`, `clients` and `decryption` saves none of them;
   - protocol: typed `vless` and x-ui `trojan` on the first read gives True and `protocol == "trojan"`; a later `vmess` gives False, keeps the saved copy, sets `other_protocol`; back to `trojan` clears it; after a change of `key` the next reply is a first read;
   - `sync_new_accounts`: adds with x-ui's protocol; other protocol adds nothing; get fails and the list lacks the id: marked missing, nothing added; the list has the id, or fails: not marked; at most one list request per host and run, also when it fails; one inbound's broken reply or failed save does not stop the next inbound;
@@ -134,9 +134,9 @@ Rules of `apply_reply`:
   - last contact: set when any inbound or the list was read; a refused sign-in saves its fixed text; any other error saves "x-ui did not answer." and never the exception's text (test with a token in the text); an off host is not contacted by the jobs;
   - `refresh_host`: off inbounds are refreshed too; an empty list marks all missing; a failed list changes no inbound;
   - routes: refresh gives 404 for an unknown host; the saved-host check refreshes, the unsaved-host check writes nothing; saving a host answers without waiting (a `BackgroundTasks` task with its own session, only when the host is on) and a failing refresh does not fail the save.
-- [ ] **Step 2: Run** `python -m unittest tests.test_inbound_refresh -v` — expected: FAIL.
-- [ ] **Step 3: Implement.** Jobs pass `inbound.protocol` where they passed `inbound.type`.
-- [ ] **Step 4: Run** that module plus `tests.test_x_ui_api tests.test_host_check tests.test_hosts tests.test_phase3_jobs` and every other test that touches `account_jobs` — expected: PASS. `black`. Commit.
+- [x] **Step 2: Run** `python -m unittest tests.test_inbound_refresh -v` — expected: FAIL.
+- [x] **Step 3: Implement.** Jobs pass `inbound.protocol` where they passed `inbound.type`.
+- [x] **Step 4: Run** that module plus `tests.test_x_ui_api tests.test_host_check tests.test_hosts tests.test_phase3_jobs` and every other test that touches `account_jobs` — expected: PASS. `black`. Commit.
 
 ### Task 4: One page
 
@@ -169,16 +169,44 @@ Rules of `apply_reply`:
 - Hosts: a "Last contact" column and a "Refresh" action; a failed refresh shows `last_error`.
 - `/inbounds/configs` redirects to `/inbounds`; the menu has only Inbounds.
 
-- [ ] **Step 1: Tests** (`inbounds.test.js`, in the style of `hosts.test.js`): every row of the state table; `hostContact` for never, now, an hour ago, error; the inbound form sends exactly its own fields; type is hidden after the first read; link create, edit (exactly its own fields), copy, delete; copying the preview; the VLESS warning; the row's link count after a change; delete clients with an ERROR answer; host refresh with and without an error; the redirect and the menu.
-- [ ] **Step 2: Run** (in `panel/`) `CI=true npx react-scripts test --watchAll=false --testMatch "**/src/**/*.test.js"` — expected: the new tests FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** the tests and `node scripts/copy-help.js && CI=true npx react-scripts build` — expected: PASS, no warnings. Commit.
+- [x] **Step 1: Tests** (`inbounds.test.js`, in the style of `hosts.test.js`): every row of the state table; `hostContact` for never, now, an hour ago, error; the inbound form sends exactly its own fields; type is hidden after the first read; link create, edit (exactly its own fields), copy, delete; copying the preview; the VLESS warning; the row's link count after a change; delete clients with an ERROR answer; host refresh with and without an error; the redirect and the menu.
+- [x] **Step 2: Run** (in `panel/`) `CI=true npx react-scripts test --watchAll=false --testMatch "**/src/**/*.test.js"` — expected: the new tests FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** the tests and `node scripts/copy-help.js && CI=true npx react-scripts build` — expected: PASS, no warnings. Commit.
 
 ### Task 5: Proof and records
 
-- [ ] **Step 1: Old answers.** From an export of `1ead9cf`, fill a SQLite file with the old schema and record the real `/sub` answer (body and headers) of every zone for all options, link states and two user agents. Run only the new revision on it, then ask the new code for the same answers. Expected: identical.
-- [ ] **Step 2:** Merge `origin/main`. Run every backend and panel test, the build, `black --check`, the help check. Look at the page in a browser on desktop and phone widths, with made-up data.
-- [ ] **Step 3:** Security review of the whole branch.
-- [ ] **Step 4:** Update `docs/ROADMAP.md` (phase 2) and add "Notes for later phases" here. Commit.
+- [x] **Step 1: Old answers.** From an export of `1ead9cf`, fill a SQLite file with the old schema and record the real `/sub` answer (body and headers) of every zone for all options, link states and two user agents. Run only the new revision on it, then ask the new code for the same answers. Expected: identical.
+- [x] **Step 2:** Merge `origin/main`. Run every backend and panel test, the build, `black --check`, the help check. Look at the page in a browser on desktop and phone widths, with made-up data.
+- [x] **Step 3:** Security review of the whole branch.
+- [x] **Step 4:** Update `docs/ROADMAP.md` (phase 2) and add "Notes for later phases" here. Commit.
 
 **Not verified locally:** PostgreSQL. The new CI step converts real enum rows there; until it has run, the upgrade is not proven on PostgreSQL.
+
+## Release notes
+
+- Compare `scripts/subscription_fingerprint.py` before and after the upgrade. Links with exactly the same name had no fixed order; they are now ordered by id, so these may change places once.
+- `install.sh --update` stops the service during the database change. If the change fails, do not start the service before it succeeds.
+- Inbound Configs are now "Links" inside Inbounds; the old address redirects. Reload panel tabs that were open during the update.
+- API: `/api/inbound-configs/` is replaced by `/api/inbound-links/`. `/api/inbounds/` no longer takes or returns `domain`, `address`, `sni`, `request_host`, `path` and `develop`; `port`, `network` and `security` come from x-ui.
+- Configs without an inbound are not copied. The migration logs their number; the old rows stay in the old table.
+- Accounts of an inbound that x-ui no longer has, or that has another type there, are not changed until it is back. Customers keep its links.
+- Going back a version: links added or edited in the new version are missing or old there, and configs edited there are not copied when upgrading again.
+
+## Notes for later phases
+
+**Before phase 3 is released**
+- Owner decision: the jobs, a host refresh and saving a host follow up to three redirects of an x-ui server, so a hostile server can steer requests to an internal address.
+- The traffic job finds an account by email only: check that its zone is the host's zone. Its `except` needs a rollback.
+- The jobs' x-ui client has no total time or size limit, so one slow server can hold up all hosts.
+- `/sub/{uuid}?resolve=true&address=` resolves any name a caller gives.
+- Older log lines in `x_ui.py` and `sync_accounts_traffic` print raw errors.
+
+**Phase 3**
+- The notes of phase 1 about x-ui's normalisation, `/inbounds/options` and mixed sign-ins still apply; no link reads the saved settings yet.
+- Check whether `/inbounds/list` and `/inbounds/get/{id}` both give `fallbackParent`; if not, `internal_only` is rewritten on each refresh.
+- Settings hold the passwords that later links need (Shadowsocks 2022, Hysteria, HTTP, Mixed). Never return or log them.
+
+**Phase 4**
+- "Delete clients" also works on a paused inbound; decide whether the new host page should refuse it.
+- A link saved while its inbound is deleted gives a 500.
