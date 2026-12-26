@@ -1,7 +1,7 @@
 import json
 import urllib.parse
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 import urllib3
@@ -47,6 +47,27 @@ class XUIAuthenticationError(RuntimeError):
         self.kind = kind
 
 
+class _PanelSession(requests.Session):
+    """Follows a redirect only on the same server: the password goes with it."""
+
+    def get_redirect_target(self, resp: requests.Response) -> Optional[str]:
+        try:
+            target = super().get_redirect_target(resp)
+            if not target or self._origin(resp.url) == self._origin(
+                urllib.parse.urljoin(resp.url, target)
+            ):
+                return target
+        except ValueError:
+            pass  # an address that cannot be read
+        raise XUIAuthenticationError(SIGN_IN_MESSAGES["redirect"], "redirect")
+
+    @staticmethod
+    def _origin(url: str) -> Tuple[str, Optional[str], Optional[int]]:
+        parts = urllib.parse.urlsplit(url)
+        default = {"http": 80, "https": 443}.get(parts.scheme)
+        return parts.scheme, parts.hostname, parts.port or default
+
+
 class XUI:
     def __init__(
         self,
@@ -86,7 +107,7 @@ class MHSANAEI:
         self._timeout: float = (
             config.X_UI_REQUEST_TIMEOUT if timeout is None else timeout
         )
-        self._session = requests.Session()
+        self._session = _PanelSession()
         self._session.verify = self._verify_ssl
         self._bounded = timeout is not None
         self.redirects: List[int] = []  # status codes, only for the bounded client
@@ -231,7 +252,7 @@ class MHSANAEI:
             )
             body = response.json()
             return isinstance(body, dict) and body.get("obj") is True
-        except (OSError, ValueError):
+        except (OSError, ValueError, XUIAuthenticationError):
             return False
 
     def _fetch_csrf_from_session(self, stage: str) -> Optional[str]:

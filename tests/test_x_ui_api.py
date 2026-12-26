@@ -7,11 +7,14 @@ import requests
 from fastapi import HTTPException
 
 from src import config
+from src.hosts.check import check_host
 from src.hosts.schemas import HostConnection, HostType
+from src.inbounds.refresh import contact_error
 from src.inbounds.schemas import InboundFlow, InboundType
 from src.jobs import account_jobs
 from src.middleware import router as middleware_router
-from src.middleware.x_ui import MHSANAEI, XUI, XUIAuthenticationError
+from src.middleware.x_ui import MHSANAEI, XUI, XUIAuthenticationError, _PanelSession
+from tests import test_host_check
 
 
 def _make_db_host(**overrides) -> SimpleNamespace:
@@ -38,6 +41,97 @@ def _make_connection(**overrides) -> HostConnection:
     return HostConnection.from_orm(_make_db_host(**overrides))
 
 
+class TestRedirectsOfARealServer(test_host_check.CheckCase):
+    panel = test_host_check.RealClientTest.panel
+    old_path = test_host_check.RealClientTest.old_path
+    assert_sign_in = test_host_check.RealClientTest.assert_sign_in
+
+    def test_a_redirect_to_another_server_is_refused(self):
+        seen = []
+        other = self.panel(seen=seen)
+        for code in (302, 307):
+            for target in (
+                f"http://127.0.0.1:{other}",  # another port
+                f"http://localhost:{other}",
+                f"https://127.0.0.1:{other}",
+            ):
+                port = self.panel(redirect=(code, target))
+                for login in ({}, {"username": "bearer"}):
+                    conn = self.old_path(port, **login)
+                    with self.subTest(code=code, target=target, login=login):
+                        for timeout in (None, 4):  # the jobs' client, the bounded one
+                            with self.assertRaises(XUIAuthenticationError) as raised:
+                                MHSANAEI(host=conn, timeout=timeout)
+                            self.assertEqual(raised.exception.kind, "redirect")
+                            self.assertEqual(
+                                contact_error(raised.exception),
+                                test_host_check.REDIRECT_MESSAGE,
+                            )
+                        self.assert_sign_in(check_host(conn), "fail")
+        self.assertEqual(seen, [])
+
+    def test_a_later_redirect_to_another_server_is_no_answer(self):
+        seen = []
+        other = self.panel(seen=seen)
+        port = self.panel()
+        for login in ({}, {"username": "bearer"}):
+            for timeout in (None, 4):
+                client = MHSANAEI(host=self.conn(port=port, **login), timeout=timeout)
+                self.addCleanup(client.close)
+                moved = self.panel(redirect=(307, f"http://127.0.0.1:{other}"))
+                client._base_api_url = f"http://127.0.0.1:{moved}/old/p/panel/api"
+                self.assertIsNone(client.list_inbounds())
+                self.assertIsNone(client.get_inbound(1))
+                self.assertFalse(client.bulk_delete_clients(["1_bob"]))
+        self.assertEqual(seen, [])
+
+    def test_a_redirect_on_the_same_server_still_works(self):
+        port = self.panel(redirect=(307, ""))
+        for timeout in (None, 4):
+            for login in ({}, {"username": "bearer"}):
+                client = MHSANAEI(host=self.old_path(port, **login), timeout=timeout)
+                self.addCleanup(client.close)
+                self.assertEqual(client.list_inbounds(), [test_host_check.inbound(1)])
+
+
+class TestRedirectTarget(unittest.TestCase):
+    def target(self, url, location):
+        response = requests.Response()
+        response.url, response.status_code = url, 302
+        response.headers["Location"] = location
+        return _PanelSession().get_redirect_target(response)
+
+    def test_the_same_server(self):
+        for url, location in (
+            ("http://p.example.com/a", "/b"),
+            ("http://p.example.com/a", "b"),
+            ("http://p.example.com/a", "//P.example.com/b"),
+            ("http://p.example.com/a", "http://p.example.com:80/b"),
+            ("https://p.example.com:443/a", "https://p.example.com/b"),
+            ("https://[2001:db8::1]:2053/a", "https://[2001:db8::1]:2053/b"),
+        ):
+            with self.subTest(url=url, location=location):
+                self.assertEqual(self.target(url, location), location)
+
+    def test_another_server(self):
+        for url, location in (
+            ("http://p.example.com/a", "https://p.example.com/a"),
+            ("https://p.example.com/a", "http://p.example.com/a"),
+            ("http://p.example.com:2053/a", "https://p.example.com:2053/a"),
+            ("https://p.example.com:2053/a", "https://p.example.com/a"),
+            ("https://p.example.com/a", "https://q.example.com/a"),
+            ("https://p.example.com/a", "//q.example.com/a"),
+            ("https://p.example.com/a", "https://p.example.com@q.example.com/a"),
+            ("https://p.example.com/a", "https://p.example.com:x/a"),
+            ("https://p.example.com/a", "https://[p.example.com/a"),
+        ):
+            with self.subTest(url=url, location=location):
+                with self.assertRaises(XUIAuthenticationError) as raised:
+                    self.target(url, location)
+                self.assertEqual(raised.exception.kind, "redirect")
+                self.assertNotIn("example.com", str(raised.exception))
+
+
 def _json_response(status_code: int = 200, payload=None, text: str = ""):
     resp = MagicMock()
     resp.status_code = status_code
@@ -51,7 +145,7 @@ def _json_response(status_code: int = 200, payload=None, text: str = ""):
 
 
 class TestMHSANAEIAuthAndSession(unittest.TestCase):
-    @patch("src.middleware.x_ui.requests.Session")
+    @patch("src.middleware.x_ui._PanelSession")
     def test_cookie_login_uses_json_csrf_and_normalizes_trailing_slash(
         self, mock_session_cls
     ):
@@ -91,7 +185,7 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
         self.assertEqual(login_call.kwargs["headers"]["X-CSRF-Token"], "pre-csrf-123")
         self.assertEqual(session.get.call_count, 2)
 
-    @patch("src.middleware.x_ui.requests.Session")
+    @patch("src.middleware.x_ui._PanelSession")
     def test_a_refused_login_says_why_without_the_reply(self, mock_session_cls):
         refused = {"success": False, "msg": "planted secret"}
         session = mock_session_cls.return_value
@@ -104,6 +198,13 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
             ("credentials", [_json_response(400, refused), two_factor_off]),
             ("credentials", [_json_response(200, refused), requests.Timeout()]),
             ("credentials", [_json_response(200, refused), _json_response(403)]),
+            (
+                "credentials",
+                [
+                    _json_response(200, refused),
+                    XUIAuthenticationError("planted secret", "redirect"),
+                ],
+            ),
             ("two_factor", [_json_response(200, refused), two_factor_on]),
             ("path", [_json_response(404, text="planted secret")]),
             ("path", [_json_response(404, refused)]),
@@ -135,7 +236,7 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
         headers = session.post.call_args.kwargs["headers"]
         self.assertEqual(headers["X-CSRF-Token"], "t1")
 
-    @patch("src.middleware.x_ui.requests.Session")
+    @patch("src.middleware.x_ui._PanelSession")
     def test_a_refused_token_is_not_a_wrong_path(self, mock_session_cls):
         session = mock_session_cls.return_value
         host = _make_connection(username="bearer", password="scoped-token-xyz")
@@ -157,7 +258,7 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
         headers = session.request.call_args.kwargs["headers"]
         self.assertEqual(headers["X-Requested-With"], "XMLHttpRequest")
 
-    @patch("src.middleware.x_ui.requests.Session")
+    @patch("src.middleware.x_ui._PanelSession")
     def test_a_lost_connection_is_not_a_refused_sign_in(self, mock_session_cls):
         session = mock_session_cls.return_value
         session.get.side_effect = requests.ConnectionError("planted reply")
@@ -171,7 +272,7 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
         with self.assertRaises(requests.Timeout):
             MHSANAEI(host=_make_connection(username="bearer"))
 
-    @patch("src.middleware.x_ui.requests.Session")
+    @patch("src.middleware.x_ui._PanelSession")
     def test_every_request_uses_the_given_timeout(self, mock_session_cls):
         session = mock_session_cls.return_value
         ok = _json_response(200, {"success": True, "obj": "t1"})
@@ -192,7 +293,7 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
             xui.api.list_inbounds(timeout=9)
             self.assertEqual(session.request.call_args.kwargs["timeout"], 9)
 
-    @patch("src.middleware.x_ui.requests.Session")
+    @patch("src.middleware.x_ui._PanelSession")
     def test_bearer_token_skips_login_and_csrf_and_verifies_status(
         self, mock_session_cls
     ):
@@ -224,7 +325,7 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
 
 class TestMHSANAEIEndpoints(unittest.TestCase):
     def setUp(self):
-        patcher = patch("src.middleware.x_ui.requests.Session")
+        patcher = patch("src.middleware.x_ui._PanelSession")
         self.addCleanup(patcher.stop)
         mock_session_cls = patcher.start()
         self.session = MagicMock()
