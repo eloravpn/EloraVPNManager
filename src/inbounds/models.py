@@ -187,7 +187,7 @@ class InboundLink(Base):
             return write_link(
                 self, PREVIEW_UUID, values_of(self).address, name_of(self)
             )
-        except (AttributeError, TypeError, ValueError):
+        except Exception:  # one bad link must not break the list
             return None
 
     @property

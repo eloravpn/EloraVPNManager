@@ -501,22 +501,29 @@ def _xhttp_extra(xhttp: Dict[str, Any]) -> Dict[str, Any]:
     return _filled(extra)
 
 
+MAX_DOWNLOADS = 4  # inside each other: every level copies all that is below it
+
+
 # Not called from _shared: fastapi_responses follows the calls from an endpoint and
 # never ends when two functions call each other, only when one calls itself.
-def _clean_downloads(value: Any) -> Any:
+def _clean_downloads(value: Any, depth: int = 0) -> Any:
     """Cleans the masks of each downloadSettings, which can hold another one."""
     if isinstance(value, list):
-        return [_clean_downloads(item) for item in value]
+        return [_clean_downloads(item, depth) for item in value]
     if not isinstance(value, dict):
         return value
     cleaned = {}
     for name, item in value.items():
+        inside = depth
         if name.lower() == "downloadsettings":
+            inside += 1
+            if inside > MAX_DOWNLOADS:
+                raise UnreadableInbound("The inbound is nested too deeply")
             masks = _finalmask(_dict(item))
             item = {k: v for k, v in _dict(item).items() if k.lower() != "finalmask"}
             if masks:
                 item["finalmask"] = masks
-        cleaned[name] = _clean_downloads(item)
+        cleaned[name] = _clean_downloads(item, inside)
     return cleaned
 
 

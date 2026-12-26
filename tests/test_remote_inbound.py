@@ -968,6 +968,9 @@ class ReadInboundTests(unittest.TestCase):
         deep = {}
         for _ in range(2000):
             deep = {"a": deep}
+        downloads = {}
+        for _ in range(5):  # each level would copy all levels below it
+            downloads = {"finalmask": {"quicParams": {"downloadSettings": downloads}}}
         cases = (
             None,
             [],
@@ -985,6 +988,13 @@ class ReadInboundTests(unittest.TestCase):
             {**good, "streamSettings": "[]"},
             {**good, "settings": 5},
             {**good, "streamSettings": {"finalmask": {"quicParams": deep}}},
+            {
+                **good,
+                "streamSettings": {
+                    "network": "xhttp",
+                    "xhttpSettings": {"downloadSettings": downloads},
+                },
+            },
         )
         for number, bad in enumerate(cases):
             with self.subTest(number), self.assertRaises(UnreadableInbound):

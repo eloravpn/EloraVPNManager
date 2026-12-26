@@ -123,6 +123,13 @@ def link_search(q: str):
             func.coalesce(column, "") == "", InboundLink.inbound.has(or_(*found))
         )
 
+    # x-ui's value is in the link only when the link has not left x-ui's kind
+    def as_in_x_ui(column, name):
+        return or_(
+            func.coalesce(column, "") == "",
+            column == Inbound.settings[name].as_string(),
+        )
+
     return or_(
         InboundLink.remark.ilike(text),
         InboundLink.domain.ilike(text),
@@ -135,19 +142,35 @@ def link_search(q: str):
                 blank(InboundLink.remark, Inbound.remark.ilike(text)),
                 blank(
                     InboundLink.address,
-                    in_x_ui("address"),
                     and_(
-                        Inbound.settings[("address",)].as_string().is_(None),
-                        Inbound.host.has(
-                            func.coalesce(func.nullif(Host.domain, ""), Host.ip).ilike(
-                                text
-                            )
+                        # its own link has no address then
+                        Inbound.settings["internal_only"].as_boolean().is_not(True),
+                        or_(
+                            in_x_ui("address"),
+                            and_(
+                                Inbound.settings[("address",)].as_string().is_(None),
+                                Inbound.host.has(
+                                    func.coalesce(
+                                        func.nullif(Host.domain, ""), Host.ip
+                                    ).ilike(text)
+                                ),
+                            ),
                         ),
                     ),
                 ),
-                blank(InboundLink.host, in_x_ui("transport", "host")),
                 blank(
-                    InboundLink.sni, in_x_ui("tls", "sni"), in_x_ui("reality", "sni")
+                    InboundLink.host,
+                    and_(
+                        as_in_x_ui(InboundLink.network, "network"),
+                        in_x_ui("transport", "host"),
+                    ),
+                ),
+                blank(
+                    InboundLink.sni,
+                    and_(
+                        as_in_x_ui(InboundLink.security, "security"),
+                        or_(in_x_ui("tls", "sni"), in_x_ui("reality", "sni")),
+                    ),
                 ),
             ),
         ),

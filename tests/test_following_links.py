@@ -182,6 +182,19 @@ class SubscriptionTest(FollowingCase):
             self.assertEqual(self.links(q=q), [])
         self.assertEqual(self.names(q="front.example"), ["Paris WS"])
 
+    def test_q_never_confirms_a_value_that_is_not_in_the_link(self):
+        self.add(security="none", network="tcp", port=443)
+        self.read(internal_only=True, address="inside.example.com")
+        for q in ("sni.example", "front.example", "inside"):
+            links = self.links(q=q, address="cdn.example.com")
+            self.assertEqual(links, [], q)
+        self.read(internal_only=True)
+        links = self.links(q=self.host.domain, address="cdn.example.com")
+        self.assertEqual(links, [])
+        self.add(security="tls", network="ws", port=443, address="a.example.com")
+        for q in ("sni.example", "front.example"):
+            self.assertEqual(len(self.links(q=q, address="cdn.example.com")), 1, q)
+
 
 class ApiTest(FollowingCase):
     def edit(self, link, **values):
