@@ -20,7 +20,7 @@ from src.hosts.schemas import (
     HostModify,
     HostResponse,
 )
-from src.inbounds import refresh
+from src.inbounds import accounts, refresh
 from src.inbounds.models import Inbound, InboundLink
 from src.inbounds.refresh import apply_list, apply_reply, record_contact, refresh_host
 from src.inbounds.schemas import InboundModify, InboundType
@@ -195,7 +195,7 @@ class RefreshCase(unittest.TestCase):
         with (
             patch.object(account_jobs, "GetDB", _Db(self.db)),
             patch.object(
-                account_jobs,
+                accounts,
                 "XUI",
                 side_effect=error,
                 return_value=SimpleNamespace(api=self.api),
@@ -270,26 +270,24 @@ class ApplyReplyTest(RefreshCase):
         self.assertEqual(self.saved().protocol, "vmess")
 
     def test_a_first_read_during_an_edit_does_not_survive_a_change_of_target(self):
-        self.add_host(2)
-        for target in ({"key": 7, "host_id": 1}, {"key": 1, "host_id": 2}):
-            self.db.query(Inbound).delete()
-            self.db.expunge_all()
-            self.add_inbound()
-            admin = self.session()
-            row = admin.get(Inbound, 1000)  # nothing is saved yet
-            job_row = self.db.get(Inbound, 1000)
-            apply_reply(self.db, job_row, reply(protocol="trojan"))
-            apply_reply(self.db, job_row, reply(protocol="vless"))
-            apply_list(self.db, [job_row], [])
-            update_inbound(admin, row, InboundModify(id=1000, remark="in", **target))
-            saved = self.saved()
-            self.assertEqual(
-                (saved.settings, saved.missing_since, saved.other_protocol),
-                (None, None, None),
-            )
-            key = target["key"]
-            self.assertTrue(apply_reply(admin, row, reply(key, protocol="vmess")))
-            self.assertEqual(self.saved().x_ui_state, "ok")
+        self.db.expunge_all()
+        self.add_inbound()
+        admin = self.session()
+        row = admin.get(Inbound, 1000)  # nothing is saved yet
+        job_row = self.db.get(Inbound, 1000)
+        apply_reply(self.db, job_row, reply(protocol="trojan"))
+        apply_reply(self.db, job_row, reply(protocol="vless"))
+        apply_list(self.db, [job_row], [])
+        update_inbound(
+            admin, row, InboundModify(id=1000, remark="in", key=7, host_id=1)
+        )
+        saved = self.saved()
+        self.assertEqual(
+            (saved.settings, saved.missing_since, saved.other_protocol),
+            (None, None, None),
+        )
+        self.assertTrue(apply_reply(admin, row, reply(7, protocol="vmess")))
+        self.assertEqual(self.saved().x_ui_state, "ok")
 
     def test_an_inbound_that_is_off_in_x_ui_is_not_paused(self):
         inbound = self.add_inbound()
@@ -838,6 +836,38 @@ class RefreshHostTest(RefreshCase):
         self.refresh()
         self.assertIsNone(self.saved(5000).missing_since)
 
+    def test_an_answer_of_the_old_address_says_nothing_about_the_new_one(self):
+        self.add_inbound(1)
+        self.db.expunge_all()
+        self.host = self.db.get(Host, 1)
+
+        def move(timeout=None):
+            with Session(self.engine) as other:
+                other.query(Host).update({"port": 2054, "modified_at": OLD})
+                other.commit()
+            return []
+
+        self.api.list_inbounds.side_effect = move
+        with patch.object(
+            refresh, "XUI", return_value=MagicMock(api=self.api)
+        ) as xui_class:
+            xui_class.return_value.__enter__.return_value = xui_class.return_value
+            refresh_host(self.db, self.host)
+        self.assertIsNone(self.saved().missing_since)
+        self.assertIsNone(self.saved_host().last_contact_at)
+
+        # the host is at 2054 now: the check of a saved host does the same
+        def check_host(*args, on_list):
+            with Session(self.engine) as other:
+                other.query(Host).update({"port": 2055})
+                other.commit()
+            on_list([])
+
+        with patch.object(middleware_router, "check_host", check_host):
+            middleware_router.test_host_connection(1, db=self.db, admin=None)
+        self.assertIsNone(self.saved().missing_since)
+        self.assertIsNone(self.saved_host().last_contact_at)
+
     def test_a_failed_save_and_a_deleted_inbound_do_not_stop_the_others(self):
         for key in (1, 2, 3):
             self.add_inbound(key)
@@ -967,9 +997,10 @@ class RoutesTest(RefreshCase):
         (endpoint,) = [
             route.endpoint
             for route in hosts_router.host_router.routes
-            if method in route.methods and "copy" not in route.path
+            if method in route.methods
         ]
-        saved = {name: getattr(self.host, name) for name in HostModify.__fields__}
+        fields = HostModify.__fields__.keys() & Host.__table__.columns.keys()
+        saved = {name: getattr(self.host, name) for name in fields}
         body = schema(**{**saved, **changes})
         tasks = BackgroundTasks()
         endpoint(*args, body, tasks, db=self.db, admin=None)
@@ -979,8 +1010,9 @@ class RoutesTest(RefreshCase):
     def test_saving_a_host_that_is_on_refreshes_it_in_its_own_session(self):
         self.add_inbound()
         self.api.list_inbounds.return_value = [reply()]
-        (task,) = self.save("PUT", HostModify, 1, name="New")
+        end, task = self.save("PUT", HostModify, 1, name="New")
         self.assertEqual((self.saved_host().name, task.args), ("New", (1,)))
+        self.assertEqual(end.func, self.db.commit)  # before x-ui is asked
         with patch.object(refresh, "GetDB", _Db(self.session())):
             task.func(*task.args)
         self.assertEqual(self.saved().x_ui_state, "ok")
@@ -988,7 +1020,7 @@ class RoutesTest(RefreshCase):
 
     def test_a_new_host_is_refreshed_and_one_that_is_off_is_not(self):
         new = dict(name="N", domain="n.example.com", ip="192.0.2.99", password="p")
-        self.assertEqual(len(self.save("POST", HostCreate, **new)), 1)
+        self.assertEqual(len(self.save("POST", HostCreate, **new)), 2)
         new = dict(name="O", domain="o.example.com", ip="192.0.2.98", password="p")
         self.assertEqual(self.save("POST", HostCreate, enable=False, **new), [])
         self.assertEqual(self.save("PUT", HostModify, 1, enable=False), [])
@@ -1001,6 +1033,19 @@ class RoutesTest(RefreshCase):
             refresh.refresh_saved_host(1)
         self.assertIn("RuntimeError", logs.output[0])
         self.assertNotIn("pl4nted", logs.output[0])
+
+    def test_no_transaction_is_open_while_x_ui_is_asked(self):
+        self.add_inbound()
+        open_ = []
+
+        def sign_in(**values):
+            open_.append(self.db.in_transaction())
+            return self.xui
+
+        self.xui_class.side_effect = sign_in
+        with patch.object(refresh, "GetDB", _Db(self.db)):
+            refresh.refresh_saved_host(1)
+        self.assertEqual(open_, [False])
 
     def test_a_host_deleted_before_its_refresh_is_not_contacted(self):
         with patch.object(refresh, "GetDB", _Db(self.db)):

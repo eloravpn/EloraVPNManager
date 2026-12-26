@@ -52,7 +52,6 @@ test('editing an inbound sends its own fields, with the hidden type', async () =
   put.mockResolvedValue({ data: { ...inbound, remark: 'Renamed' } });
   await action(3, 'Edit');
   await screen.findByText('Edit inbound');
-  await waitFor(() => expect(field('host_id')).toBeInTheDocument());
   expect(field('type')).toBeNull();
   fill('remark', 'Renamed');
   await click('Save');
@@ -73,33 +72,39 @@ test('editing an inbound sends its own fields, with the hidden type', async () =
   expect(await screen.findByText('Renamed')).toBeInTheDocument();
 });
 
-test('the type can be changed until x-ui has been read', async () => {
+test('a changed flow warns about the connections', async () => {
+  await openPage([inbound]);
+  await action(3, 'Edit');
+  await screen.findByText('Edit inbound');
+  const text = 'The flow changes: connections on these inbounds may drop for a few minutes.';
+  expect(screen.queryByText(text)).not.toBeInTheDocument();
+  await choose('flow', 'None');
+  expect(screen.getByText(text)).toBeInTheDocument();
+  await choose('flow', 'xtls-rprx-vision');
+  expect(screen.queryByText(text)).not.toBeInTheDocument();
+});
+
+test.each([
+  ['VLESS', { flow: null }, true],
+  ['another type', { flow: null, protocol: 'trojan' }, false],
+  ['another type with a saved flow', { protocol: 'trojan' }, true],
+  ['a type that was never read', { flow: null, protocol: 'trojan', port: null }, true]
+])('the flow of %s', async (_, values, shown) => {
+  await openPage([{ ...inbound, ...values }]);
+  await action(3, 'Edit');
+  await screen.findByText('Edit inbound');
+  expect(Boolean(field('flow'))).toBe(shown);
+});
+
+test('the type is x-ui’s to say, also before the first read', async () => {
   const { put } = await openPage([{ ...inbound, x_ui_state: 'not_read', flow: null }]);
   await action(3, 'Edit');
-  await waitFor(() => expect(field('host_id')).toBeInTheDocument());
-  await choose('type', 'VMESS');
+  await screen.findByText('Edit inbound');
+  expect(field('type')).toBeNull();
   await click('Save');
 
   await waitFor(() => expect(put).toHaveBeenCalled());
-  expect(put.mock.calls[0][1]).toMatchObject({ type: 'vmess', flow: null });
-});
-
-test('a new inbound', async () => {
-  const { post } = await openPage([inbound]);
-  post.mockResolvedValue({ data: { ...second, remark: 'New' } });
-  await click('New inbound');
-  await waitFor(() => expect(field('host_id')).toBeInTheDocument());
-  fill('remark', 'New');
-  fill('key', '9');
-  await choose('host_id', 'Germany');
-  await click('Save');
-
-  await waitFor(() => expect(post).toHaveBeenCalled());
-  expect(post.mock.calls[0]).toEqual([
-    'inbounds',
-    { remark: 'New', host_id: 1, key: '9', type: 'vless', flow: null, enable: true }
-  ]);
-  expect(await screen.findByText('New')).toBeInTheDocument();
+  expect(put.mock.calls[0][1]).toMatchObject({ type: 'trojan', flow: null });
 });
 
 test.each([
@@ -135,14 +140,14 @@ test('the dialog closes when the clients were deleted', async () => {
 });
 
 test.each([
-  [0, 'Delete "Main"? This can\'t be undone.'],
+  [0, 'Delete "Main"? Elora\'s accounts on it are deleted on the server. This can\'t be undone.'],
   [
     1,
-    'Delete "Main"? Its link is deleted too, and customers no longer get it. This can\'t be undone.'
+    'Delete "Main"? Its link is deleted too, and customers no longer get it. Elora\'s accounts on it are deleted on the server. This can\'t be undone.'
   ],
   [
     2,
-    'Delete "Main"? Its 2 links are deleted too, and customers no longer get them. This can\'t be undone.'
+    'Delete "Main"? Its 2 links are deleted too, and customers no longer get them. Elora\'s accounts on it are deleted on the server. This can\'t be undone.'
   ]
 ])('deleting an inbound with %i links says what customers lose', async (count, text) => {
   const { delete: remove } = await openPage([

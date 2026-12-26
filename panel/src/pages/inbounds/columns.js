@@ -1,6 +1,6 @@
 import { Stack } from '@mui/material';
 import Chip from 'components/chip';
-import { inboundState, linkState, StateCell } from './state';
+import { accountsState, inboundState, linkState, StateCell } from './state';
 
 const shownLinks = (row) => {
   const shown = row.links.filter((link) => linkState(link, row).text === 'Shown').length;
@@ -41,10 +41,10 @@ const columns = [
     width: 70
   },
   {
-    headerName: 'Accounts on',
+    headerName: 'Accounts',
     field: 'enable',
-    renderCell: 'status',
-    width: 100
+    renderCell: ({ row }) => <StateCell {...accountsState(row)} />,
+    minWidth: 290
   },
   {
     headerName: 'x-ui state',

@@ -17,23 +17,25 @@ const Modal = forwardRef(({ title, children, onBackClose, maxWidth, popup, icon 
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('md'));
 
+  // opened again while it fades out, the old content is still there: start with a new one
+  const [opening, setOpening] = useState(0);
+
+  // not the toggle: a second call while it fades out would open it again
+  const close = () => setOpen(false);
+
   useImperativeHandle(ref, () => ({
     changeStatus() {
-      handleChangeStatus();
-    }
+      if (!open) setOpening((number) => number + 1);
+      setOpen(!open);
+    },
+    close
   }));
-
-  const handleChangeStatus = () => {
-    setOpen(!open);
-  };
 
   return (
     <Dialog
       open={open}
       // onBackClose only guards the backdrop; Escape always closes, like the close button.
-      onClose={(e, reason) =>
-        onBackClose || reason === 'escapeKeyDown' ? handleChangeStatus() : false
-      }
+      onClose={(e, reason) => (onBackClose || reason === 'escapeKeyDown' ? close() : false)}
       maxWidth={maxWidth || 'md'}
       fullScreen={popup ? false : fullScreen}
       fullWidth
@@ -56,12 +58,14 @@ const Modal = forwardRef(({ title, children, onBackClose, maxWidth, popup, icon 
               {title}
             </Typography>
           </Grid>
-          <IconButton aria-label="close" onClick={handleChangeStatus}>
+          <IconButton aria-label="close" onClick={close}>
             <Close />
           </IconButton>
         </DialogTitle>
       )}
-      <DialogContent dividers>{children}</DialogContent>
+      <DialogContent key={opening} dividers>
+        {children}
+      </DialogContent>
     </Dialog>
   );
 });

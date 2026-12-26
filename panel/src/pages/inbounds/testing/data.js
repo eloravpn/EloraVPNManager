@@ -3,7 +3,9 @@ export const host = {
   name: 'Germany',
   enable: true,
   last_contact_at: '2026-12-24T10:00:00',
-  last_error: null
+  last_error: null,
+  inbounds_on: 1,
+  accounts_off: null
 };
 export const texts = {
   domain: 'label',
@@ -76,6 +78,7 @@ export const inbound = {
   x_ui_state: 'ok',
   off_in_x_ui: false,
   missing_since: null,
+  accounts_off: null,
   other_protocol: null,
   link_defaults: linkDefaults,
   links: [link],

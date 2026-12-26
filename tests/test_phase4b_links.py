@@ -27,6 +27,8 @@ def run_cleanup(clients, accounts_by_email, zone=1, uuid_match=(), update_ok=Tru
         host_id=1,
         enable=True,
         flow=None,
+        flow_pending=None,
+        settings=None,
         protocol="trojan",
         host=SimpleNamespace(id=1, name="DE", enable=True, host_zone_id=zone),
     )
@@ -68,7 +70,7 @@ def run_cleanup(clients, accounts_by_email, zone=1, uuid_match=(), update_ok=Tru
 
 def acc(uuid_=NEW, enable=True, zone=1, ip_limit=2):
     return SimpleNamespace(
-        uuid=uuid_, enable=enable, host_zone_id=zone, ip_limit=ip_limit
+        id=5, uuid=uuid_, enable=enable, host_zone_id=zone, ip_limit=ip_limit
     )
 
 

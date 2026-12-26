@@ -15,10 +15,16 @@ from pydantic import BaseModel
 from urllib3.util.connection import allowed_gai_family
 
 from src.hosts.models import Host
-from src.hosts.schemas import HostConnection, HostType
+from src.hosts.schemas import MAX_INBOUNDS, HostConnection, HostType
 from src.inbounds.links import is_shown, name_of, values_of
-from src.inbounds.remote import UnreadableInbound, read_inbound
+from src.inbounds.remote import (
+    UnreadableInbound,
+    default_flow,
+    is_available,
+    read_inbound,
+)
 from src.inbounds.schemas import InboundNetwork
+from src.inbounds.writer import UNSAFE_TEXT, has_flow
 from src.logger import logger
 from src.middleware.bounded import Cutter, connect
 from src.middleware.x_ui import (
@@ -68,6 +74,12 @@ class CheckedInbound(BaseModel):
     protocol: str
     port: int
     enable: bool
+    network: Optional[str]
+    security: str
+    flow: Optional[str]  # what a new inbound gets
+    can_flow: bool
+    internal_only: bool
+    available: bool
 
 
 class HostCheck(BaseModel):
@@ -118,7 +130,7 @@ def check_host(
     return HostCheck(
         ok=all(step.status != "fail" for step in steps),
         steps=steps,
-        inbounds=check.found,
+        inbounds=check.found[:MAX_INBOUNDS],
     )
 
 
@@ -370,7 +382,30 @@ class _Check:
             except UnreadableInbound:
                 unreadable += 1
                 continue
-            self.found.append(CheckedInbound(key=key, remark=remark, **params))
+            network, security = params["network"], params["security"]
+            texts = {
+                "remark": remark,
+                "protocol": params["protocol"],
+                "network": network,
+                "security": security,
+            }
+            self.found.append(
+                CheckedInbound(
+                    key=key,
+                    port=params["port"],
+                    enable=params["enable"],
+                    internal_only=params["internal_only"],
+                    flow=default_flow(params),
+                    can_flow=has_flow(params, network, security),
+                    # the ids that PickedInbound takes
+                    available=0 <= key <= 2147483647 and is_available(params),
+                    # x-ui's texts, and a name that can be saved
+                    **{
+                        name: text and UNSAFE_TEXT.sub("", text)[:128]
+                        for name, text in texts.items()
+                    },
+                )
+            )
 
         # an inbound that cannot be read is still there
         ids = [item.get("id") for item in items if isinstance(item, dict)]

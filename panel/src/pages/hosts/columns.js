@@ -1,4 +1,4 @@
-import { hostContact, StateCell } from 'pages/inbounds/state';
+import { hostAccounts, hostContact, StateCell } from 'pages/inbounds/state';
 
 const columns = [
   {
@@ -6,7 +6,7 @@ const columns = [
     field: 'name'
   },
   {
-    headerName: 'Domain',
+    headerName: 'Panel address',
     field: 'domain'
   },
 
@@ -15,15 +15,16 @@ const columns = [
     field: 'ip'
   },
   {
-    headerName: 'Master',
+    headerName: 'HTTPS',
     field: 'master',
     renderCell: 'status'
   },
 
   {
-    headerName: 'Enabled',
+    headerName: 'Accounts',
     field: 'enable',
-    renderCell: 'status'
+    renderCell: ({ row }) => <StateCell {...hostAccounts(row)} />,
+    minWidth: 290
   },
   {
     headerName: 'Last contact',

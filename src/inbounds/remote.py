@@ -11,6 +11,8 @@ import json
 import re
 from typing import Any, Dict, List, NamedTuple, Optional
 
+from src.inbounds import writer
+
 STREAM_PROTOCOLS = ("vmess", "vless", "trojan", "shadowsocks")
 # x-ui writes these links with TLS whatever the security field says
 TLS_ONLY_PROTOCOLS = ("hysteria", "masque")
@@ -161,6 +163,25 @@ def read_inbound(
             **groups,
         },
     )
+
+
+def is_available(params: Dict[str, Any]) -> bool:
+    """Elora can add an inbound of this type."""
+    method = (params.get("settings") or {}).get("method") or ""
+    return params["protocol"] in writer.TYPES and not (
+        params["protocol"] == "shadowsocks" and method.startswith("2022-")
+    )
+
+
+def default_flow(params: Dict[str, Any]) -> Optional[str]:
+    """What a new inbound gets."""
+    vision = (
+        params["protocol"] == "vless"
+        and params["network"] == "tcp"
+        and params["security"] in ("tls", "reality")
+        and not params["disable_flow"]
+    )
+    return "xtls-rprx-vision" if vision else None
 
 
 def _groups(protocol, network, security, settings, stream, option):

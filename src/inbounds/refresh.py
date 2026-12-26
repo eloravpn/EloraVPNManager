@@ -1,8 +1,10 @@
 """Saves what x-ui says about each inbound, and tells the jobs when to keep off."""
 
 import json
+import math
+import time
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Collection, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
@@ -33,6 +35,35 @@ def on_node(obj: Optional[Dict[str, Any]]) -> bool:
     return bool(obj and obj.get("nodeId"))
 
 
+def read_lists(
+    xui: XUI, keys: Collection[int], until: float = math.inf
+) -> Tuple[Optional[List[Any]], Optional[List[Any]]]:
+    """x-ui's inbounds, and its options when one of `keys` is on a node, else [].
+    None is no answer. `until`: the monotonic time when both must have ended."""
+
+    def seconds() -> float:
+        return min(LIST_SECONDS, max(1, until - time.monotonic()))
+
+    items = xui.api.list_inbounds(timeout=seconds())
+    if any(on_node(find_row(items, key)) for key in keys):
+        return items, xui.api.list_options(timeout=seconds())
+    return items, []
+
+
+def settings_of(
+    obj: Dict[str, Any], option: Optional[Dict[str, Any]] = None
+) -> Dict[str, Any]:
+    """The copy to save. Raises when the inbound cannot be read or saved."""
+    params = read_inbound(obj, option).params
+    text = json.dumps(params, ensure_ascii=False, allow_nan=False)
+    if len(text.encode("utf-8")) > MAX_SETTINGS_BYTES:
+        raise ValueError("The inbound's settings are too long")
+    if "\\u0000" in text:
+        # PostgreSQL stores it, but then every search in the column fails
+        raise ValueError("The inbound's settings hold a NUL")
+    return params
+
+
 def apply_reply(
     db: Session,
     db_inbound: Inbound,
@@ -61,13 +92,7 @@ def apply_reply(
         option = {**(option or {}), "nodeAddress": saved.get("address")}
 
     try:
-        params = read_inbound(obj, option).params
-        text = json.dumps(params, ensure_ascii=False, allow_nan=False)
-        if len(text.encode("utf-8")) > MAX_SETTINGS_BYTES:
-            raise ValueError("The inbound's settings are too long")
-        if "\\u0000" in text:
-            # PostgreSQL stores it, but then every search in the column fails
-            raise ValueError("The inbound's settings hold a NUL")
+        params = settings_of(obj, option)
     except Exception as error:
         logger.warning(
             f"Inbound {db_inbound.id} could not be read: {type(error).__name__}"
@@ -146,6 +171,19 @@ def record_contact(db: Session, host_id: int, error: Optional[str]) -> None:
         )
 
 
+def still_at(db: Session, conn: HostConnection) -> bool:
+    """Ask it after x-ui answered: False when the host was moved or deleted meanwhile,
+    then the answer of `conn` says nothing about it. Commits."""
+    query = db.query(Host).filter(Host.id == conn.id).populate_existing()
+    db_host = query.first()
+    now = db_host and HostConnection.from_orm(db_host)
+    db.commit()
+    return bool(now) and all(
+        getattr(now, name) == getattr(conn, name)
+        for name in ("domain", "ip", "port", "api_path", "master")
+    )
+
+
 def detached_inbounds(db: Session, db_host: Host) -> List[Inbound]:
     """Call it before asking x-ui: one that is added meanwhile is not in its list."""
     db_inbounds = list(db_host.inbounds)
@@ -159,15 +197,17 @@ def detached_inbounds(db: Session, db_host: Host) -> List[Inbound]:
 def refresh_host(db: Session, db_host: Host) -> Optional[str]:
     """Returns the error text, or None when x-ui answered."""
     host_id, db_inbounds = db_host.id, detached_inbounds(db, db_host)
-    items, options, error = None, None, NO_ANSWER
+    conn, items, options, error = None, None, None, NO_ANSWER
     try:
-        with XUI(host=HostConnection.from_orm(db_host), timeout=STEP_SECONDS) as xui:
-            items = xui.api.list_inbounds(timeout=LIST_SECONDS)
-            if any(on_node(find_row(items, i.key)) for i in db_inbounds):
-                options = xui.api.list_options(timeout=LIST_SECONDS)
+        conn = HostConnection.from_orm(db_host)
+        db.commit()  # no transaction stays open while x-ui is asked
+        with XUI(host=conn, timeout=STEP_SECONDS) as xui:
+            items, options = read_lists(xui, [i.key for i in db_inbounds])
     except Exception as failure:
         logger.warning(f"Host {host_id} was not refreshed: {type(failure).__name__}")
         error = contact_error(failure)
+    if conn and not still_at(db, conn):
+        return error
     if items is not None:
         error = None
         apply_list(db, db_inbounds, items, options)

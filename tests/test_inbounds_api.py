@@ -2,7 +2,7 @@ import json
 import unittest
 from datetime import datetime
 
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from sqlalchemy import create_engine, event, text
@@ -142,7 +142,10 @@ class InboundsApiCase(unittest.TestCase):
 class InboundTest(InboundsApiCase):
     def create(self, **values):
         values = {"remark": "New", "host_id": self.host.id, "key": 5, **values}
-        return router.add_inbound(InboundCreate(**values), db=self.db, admin=None)
+        host = self.db.get(Host, values["host_id"])
+        inbound = router.service.create_inbound(self.db, host, InboundCreate(**values))
+        self.db.commit()
+        return inbound
 
     def modify(self, inbound, **changes):
         fields = ("id", "remark", "host_id", "key", "type", "flow", "enable")
@@ -151,7 +154,11 @@ class InboundTest(InboundsApiCase):
 
     def edit(self, inbound, **changes):
         return router.modify_inbound(
-            inbound.id, self.modify(inbound, **changes), db=self.db, admin=None
+            inbound.id,
+            self.modify(inbound, **changes),
+            BackgroundTasks(),
+            db=self.db,
+            admin=None,
         )
 
     def test_every_route_needs_an_owner(self):
@@ -192,43 +199,53 @@ class InboundTest(InboundsApiCase):
         )
 
     def test_a_new_target_forgets_what_x_ui_said(self):
-        for n, change in enumerate(({"key": 50}, {"host_id": self.other_host.id})):
-            with self.subTest(change):
-                inbound = self.add_inbound(
-                    10 + n,
-                    settings=SAVED,
-                    missing_since=datetime(2026, 1, 1),
-                    other_protocol="vmess",
-                )
-                self.edit(inbound, remark="Renamed")
-                self.assertEqual(inbound.settings, SAVED)
-                self.assertTrue(inbound.missing_since and inbound.other_protocol)
-                self.edit(inbound, **change)
-                self.assertEqual(
-                    self.rows(
-                        "SELECT settings, missing_since, other_protocol FROM inbound"
-                        f" WHERE id = {inbound.id}"
-                    ),
-                    [(None, None, None)],
-                )
+        inbound = self.add_inbound(
+            settings=SAVED,
+            missing_since=datetime(2026, 1, 1),
+            other_protocol="vmess",
+        )
+        self.edit(inbound, remark="Renamed")
+        self.assertEqual(inbound.settings, SAVED)
+        self.assertTrue(inbound.missing_since and inbound.other_protocol)
+        self.edit(inbound, key=50)
+        self.assertEqual(
+            self.rows("SELECT settings, missing_since, other_protocol FROM inbound"),
+            [(None, None, None)],
+        )
+
+    def test_the_x_ui_id_changes_only_while_x_ui_does_not_have_it(self):
+        off = {**SAVED, "enable": False}
+        for key, (allowed, values) in enumerate(
+            (
+                (False, dict(settings=SAVED)),
+                (False, dict(settings=off)),
+                (True, dict()),
+                (True, dict(settings=SAVED, missing_since=datetime(2026, 1, 1))),
+                (True, dict(settings=SAVED, other_protocol="vmess")),
+            )
+        ):
+            with self.subTest(values):
+                inbound = self.add_inbound(key, **values)
+                if allowed:
+                    self.assertEqual(self.edit(inbound, key=key + 50).key, key + 50)
+                else:
+                    modify = self.modify(inbound, key=key + 50)
+                    self.refuses_edit(409, inbound.id, modify)
+
+    def refuses_edit(self, status, inbound_id, modify):
+        self.fails(status, router.modify_inbound, inbound_id, modify, BackgroundTasks())
 
     def test_the_same_x_ui_id_twice_on_a_host(self):
         first, second = self.add_inbound(1), self.add_inbound(2)
-        create = InboundCreate(remark="x", host_id=self.host.id, key=1)
-        self.fails(409, router.add_inbound, create)
-        self.fails(
-            409, router.modify_inbound, second.id, self.modify(second, key=first.key)
-        )
+        self.refuses_edit(409, second.id, self.modify(second, key=first.key))
         self.create(key=1, host_id=self.other_host.id)
         self.assertEqual(self.listed().total, 3)
 
     def test_unknown_ids(self):
         inbound = self.add_inbound()
-        create = InboundCreate(remark="x", host_id=99, key=1)
-        self.fails(404, router.add_inbound, create)
-        modify = self.modify(inbound, host_id=99)
-        self.fails(404, router.modify_inbound, inbound.id, modify)
-        self.fails(404, router.modify_inbound, 99, self.modify(inbound))
+        self.refuses_edit(404, 99, self.modify(inbound))
+        for host_id in (99, self.other_host.id):  # it never moves
+            self.refuses_edit(409, inbound.id, self.modify(inbound, host_id=host_id))
         self.fails(404, router.get_inbound, 99)
         self.fails(404, router.delete_inbound, 99)
 
@@ -297,7 +314,7 @@ class InboundTest(InboundsApiCase):
                 set(json.loads(body.json())),
                 set(
                     "id remark host_id host key type protocol flow enable port network"
-                    " security x_ui_state off_in_x_ui missing_since other_protocol links"
+                    " security x_ui_state off_in_x_ui missing_since other_protocol links accounts_off"
                     " link_defaults"
                     " created_at modified_at".split()
                 ),
@@ -396,7 +413,9 @@ class InboundTest(InboundsApiCase):
 
     def test_deleting_removes_the_links_and_the_old_configs(self):
         for delete in (
-            lambda i: router.delete_inbound(i.id, db=self.db, admin=None),
+            lambda i: router.delete_inbound(
+                i.id, elora_only=True, db=self.db, admin=None
+            ),
             lambda i: host_service.remove_host(self.db, i.host),
         ):
             inbound = self.add_inbound()

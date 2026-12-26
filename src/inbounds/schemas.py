@@ -5,8 +5,12 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field, validator
 from pydantic.utils import GetterDict
 
-from src.hosts.schemas import HostResponse
+from src.hosts.schemas import HostResponse, InboundFlow, SafeTexts
 from src.inbounds.writer import FINGERPRINTS, NETWORKS, SECURITIES, UNSAFE_TEXT
+
+# Inbound.accounts_off: turning off the accounts in x-ui
+ACCOUNTS_OFF_PENDING = "pending"
+ACCOUNTS_OFF_DONE = "done"
 
 
 class InboundType(str, Enum):
@@ -48,20 +52,6 @@ class InboundFingerPrint(str, Enum):
     none = "none"
     chrome = "chrome"
     firefox = "firefox"
-
-
-class InboundFlow(str, Enum):
-    xtls_rprx_vision = "xtls-rprx-vision"
-    xtls_rprx_vision_udp443 = "xtls-rprx-vision-udp443"
-
-
-class SafeTexts(BaseModel):
-    @validator("*")
-    def refuse_unsafe_text(cls, value):
-        if isinstance(value, str) and UNSAFE_TEXT.search(value):
-            raise ValueError("Control characters are not allowed")
-
-        return value
 
 
 class InboundCreate(SafeTexts):
@@ -285,6 +275,7 @@ class InboundResponse(BaseModel):
     off_in_x_ui: bool
     missing_since: Optional[datetime]
     other_protocol: Optional[str]
+    accounts_off: Optional[str]
     link_defaults: Optional[LinkDefaults]
     links: List[InboundLinkResponse]
     created_at: datetime

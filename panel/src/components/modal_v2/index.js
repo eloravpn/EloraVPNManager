@@ -14,7 +14,7 @@ import { useTheme } from '@mui/material/styles';
 import Icon from '../icon';
 
 const Modal = forwardRef(
-  ({ title, children, onBackClose, maxWidth, popup, icon, dialogActions }, ref) => {
+  ({ title, children, onBackClose, maxWidth, popup, icon, dialogActions, locked }, ref) => {
     const [open, setOpen] = useState(false);
     const theme = useTheme();
     const fullScreen = useMediaQuery(theme.breakpoints.down('md'));
@@ -38,7 +38,7 @@ const Modal = forwardRef(
     return (
       <Dialog
         open={open}
-        onClose={() => (onBackClose ? handleClose() : false)}
+        onClose={() => (onBackClose && !locked ? handleClose() : false)}
         maxWidth={maxWidth || 'md'}
         fullScreen={popup ? false : fullScreen}
         fullWidth
@@ -61,7 +61,7 @@ const Modal = forwardRef(
                 {title}
               </Typography>
             </Grid>
-            <IconButton aria-label="close" onClick={handleClose}>
+            <IconButton aria-label="close" disabled={locked} onClick={handleClose}>
               <Close />
             </IconButton>
           </DialogTitle>

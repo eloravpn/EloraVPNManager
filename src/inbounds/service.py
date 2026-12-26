@@ -1,5 +1,6 @@
+from datetime import datetime
 from enum import Enum
-from typing import List, Tuple, Optional, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -8,9 +9,12 @@ from sqlalchemy.orm.attributes import flag_modified
 from src.activity.changes import diff, snapshot
 from src.activity.service import record
 from src.hosts.models import Host
+from src.hosts.schemas import PickedInbound
+from src.inbounds.accounts import is_on, switched
 from src.inbounds.links import link_search, name_of
 from src.inbounds.models import Inbound, InboundLink
 from src.inbounds.schemas import (
+    ACCOUNTS_OFF_PENDING,
     InboundCreate,
     InboundLinkCreate,
     InboundModify,
@@ -54,8 +58,15 @@ def record_link(
 
 
 def create_inbound(
-    db: Session, db_host: Host, inbound: InboundCreate, with_link: bool = True
+    db: Session,
+    db_host: Host,
+    inbound: InboundCreate,
+    settings: Optional[Dict[str, Any]] = None,
+    links: Sequence[InboundLink] = (),
 ):
+    """`settings` as read from x-ui. The caller commits."""
+    # customers cannot reach one that listens only on its own server
+    shown = not (settings or {}).get("internal_only")
     db_inbound = Inbound(
         remark=inbound.remark,
         host_id=db_host.id,
@@ -63,6 +74,12 @@ def create_inbound(
         enable=inbound.enable,
         flow=inbound.flow,
         type=inbound.type,
+        settings=settings,
+        # x-ui may hold accounts from before, on and with another flow
+        accounts_off=(
+            None if db_host.enable and inbound.enable else ACCOUNTS_OFF_PENDING
+        ),
+        flow_pending=True,
         # unused, but the previous version cannot show a row without them
         port=0,
         domain="",
@@ -72,33 +89,57 @@ def create_inbound(
         path="",
         develop=False,
         security=InboundSecurity.tls,
-        # every field as in x-ui
-        links=[InboundLink(pinned=False)] if with_link else [],
+        # one with every field as in x-ui
+        links=list(links) or [InboundLink(pinned=False, enable=shown)],
     )
 
     db.add(db_inbound)
     db.flush()
     _record_inbound(db, "inbound.created", db_inbound)
-    db.commit()
-    db.refresh(db_inbound)
     return db_inbound
 
 
-def update_inbound(db: Session, db_inbound: Inbound, modify: InboundModify):
+def ask_flow(db_inbound: Inbound) -> None:
+    db_inbound.flow_pending = True  # the cleanup job gives it to the accounts
+    # written also when it was set here: the job may have cleared it since
+    flag_modified(db_inbound, "flow_pending")
+
+
+def _set_flow(db_inbound: Inbound, flow: Optional[str]) -> None:
+    if (db_inbound.flow or None) != (flow or None):
+        ask_flow(db_inbound)
+    db_inbound.flow = flow
+
+
+def edit_picked(db: Session, db_inbound: Inbound, picked: PickedInbound) -> None:
+    """The caller commits."""
     before = snapshot("inbound", db_inbound)
-    if (db_inbound.host_id, db_inbound.key) != (modify.host_id, modify.key):
+    db_inbound.remark = picked.remark
+    _set_flow(db_inbound, picked.flow)
+    changes = diff("inbound", before, db_inbound)
+    if changes:
+        # an edit of its host may have asked to keep the old time
+        db_inbound.modified_at = datetime.utcnow()
+        _record_inbound(db, "inbound.edited", db_inbound, changes)
+
+
+def update_inbound(db: Session, db_inbound: Inbound, modify: InboundModify):
+    before, was_on = snapshot("inbound", db_inbound), is_on(db_inbound)
+    moved = db_inbound.key != modify.key
+    if moved:
         # these describe another x-ui inbound
         for name in ("settings", "missing_since", "other_protocol"):
             setattr(db_inbound, name, None)
             # written also when it was empty here: a job may have filled it since
             flag_modified(db_inbound, name)
+        ask_flow(db_inbound)
 
-    db_inbound.host_id = modify.host_id
     db_inbound.remark = modify.remark
     db_inbound.key = modify.key
     db_inbound.enable = modify.enable
-    db_inbound.flow = modify.flow
+    _set_flow(db_inbound, modify.flow)
     db_inbound.type = modify.type
+    switched(db_inbound, was_on, moved)
     changes = diff("inbound", before, db_inbound)
     if changes:
         _record_inbound(db, "inbound.edited", db_inbound, changes)
@@ -106,6 +147,11 @@ def update_inbound(db: Session, db_inbound: Inbound, modify: InboundModify):
     db.refresh(db_inbound)
 
     return db_inbound
+
+
+def switches_only(inbounds):
+    """What a host shows of its inbounds, without their large settings."""
+    return inbounds.load_only(Inbound.host_id, Inbound.enable, Inbound.accounts_off)
 
 
 def get_inbounds(
@@ -120,6 +166,7 @@ def get_inbounds(
 ) -> Tuple[List[Inbound], int]:
     query = db.query(Inbound).options(
         joinedload(Inbound.host).joinedload(Host.host_zone),
+        switches_only(joinedload(Inbound.host).selectinload(Host.inbounds)),
         selectinload(Inbound.links),
     )
 
@@ -154,15 +201,21 @@ def get_inbounds(
         return query.all()
 
 
-def remove_inbound(db: Session, db_inbound: Inbound):
-    _record_inbound(db, "inbound.deleted", db_inbound)
+def remove_inbound(db: Session, db_inbound: Inbound, elora_only: bool = False):
+    """The caller commits."""
+    details = {"elora_only": True} if elora_only else None
+    _record_inbound(db, "inbound.deleted", db_inbound, details)
     db.delete(db_inbound)
-    db.commit()
-    return db_inbound
 
 
-def get_inbound(db: Session, inbound_id: int):
-    return db.query(Inbound).filter(Inbound.id == inbound_id).first()
+def get_inbound(db: Session, inbound_id: int, lock: bool = False):
+    """`lock`: as in the hosts' get_host, for the host of this inbound."""
+    if lock:
+        # the host first, as everywhere, so that two requests never wait for each other
+        host = db.query(Host).filter(Host.inbounds.any(Inbound.id == inbound_id))
+        host.with_for_update().populate_existing().first()
+    query = db.query(Inbound).filter(Inbound.id == inbound_id)
+    return (query.populate_existing() if lock else query).first()
 
 
 LinkSchema = Union[InboundLinkCreate, PinnedLink]

@@ -18,6 +18,7 @@ const RadioWrapper = ({ name, label, labelName, options, legend, row, ...otherPr
   const configRadioGroup = {
     ...field,
     row: row,
+    'aria-label': label,
     onChange: handleChange
   };
 

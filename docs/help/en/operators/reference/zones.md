@@ -23,7 +23,8 @@ A zone is a group of servers. Each account belongs to one zone and works on all 
 - An account you make by hand on the **Accounts** page is not checked against **Max Account**.
 - Turning **Enable** off does not stop sales or connections in the zone. To stop new accounts, set **Max Account** to 0, or remove the zone from the plans on the **Services** page.
 - A zone that has accounts or orders cannot be deleted.
-- Deleting an empty zone also deletes its hosts, inbounds and links from the panel. It cannot be undone.
+- A zone that still has hosts cannot be deleted. First move its hosts to another zone or delete them on the **Hosts** page.
+- When you move a host to another zone, the accounts of the old zone are removed from that server and those of the new zone are created there within a few minutes. This is not possible while the host or one of its inbounds says **Turning off**, or in the same save that turns the host off.
 - In the sort list use **Created** or **Modified**. The other choices show an error on this page.
 
 ## Related pages

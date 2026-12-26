@@ -7,6 +7,26 @@ import { showMoment } from 'utils/moments';
 
 const state = (text, color, note = '') => ({ text, color, note });
 
+export const MAY_WORK = 'Off, accounts may still work on the server';
+const turningOff = state('Turning off', 'warning');
+const mayWork = state(MAY_WORK, 'warning');
+
+/** Whether the accounts of an inbound are on; `accounts_off` is what x-ui still has to do. */
+export const accountsState = ({ enable, accounts_off, host }) => {
+  if (enable && host.enable) return state('On', 'success');
+  if (accounts_off === 'pending') return turningOff;
+  if (accounts_off !== 'done') return mayWork;
+  // its own switch is on: it comes back with the host
+  return state(enable ? 'Off: host is off' : 'Off', 'default');
+};
+
+/** The same for a host, by its own switch: an on host may have an inbound still turning off. */
+export const hostAccounts = ({ enable, accounts_off }) => {
+  if (enable) return state('On', 'success');
+  if (accounts_off === 'pending') return turningOff;
+  return accounts_off === 'unknown' ? mayWork : state('Off', 'default');
+};
+
 /** What x-ui says about an inbound. */
 export const inboundState = (row) => {
   const { host, x_ui_state, missing_since, other_protocol, type, protocol } = row;

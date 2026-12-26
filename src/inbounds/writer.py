@@ -123,7 +123,7 @@ def write(
     values = _transport(network, transport)
     values.update(_security(kind, security, params, own, uuid))
     values["fm"] = _finalmask(params.get("finalmask") or {}, network)
-    if _has_flow(params, network, security):
+    if has_flow(params, network, security):
         values["flow"] = flow
     values = {key: value for key, value in values.items() if value not in (None, "")}
     # `fm` is JSON text by now, where such characters are escaped: a mask may need them
@@ -245,7 +245,7 @@ def _spider_path(seed: str, uuid: str) -> str:
     return f"/{digest}?{query}" if query else f"/{digest}"
 
 
-def _has_flow(params: Dict[str, Any], network: str, security: str) -> bool:
+def has_flow(params: Dict[str, Any], network: Optional[str], security: str) -> bool:
     """x-ui removes the flow from its users where these say no: a link with it fails."""
     if params["protocol"] != "vless" or params.get("disable_flow"):
         return False

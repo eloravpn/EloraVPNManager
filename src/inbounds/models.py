@@ -73,6 +73,8 @@ class Inbound(Base):
     settings = Column(JSON(none_as_null=True))  # as read from x-ui
     missing_since = Column(DateTime)
     other_protocol = Column(String(64))
+    accounts_off = Column(String(16))  # ACCOUNTS_OFF_* in schemas.py
+    flow_pending = Column(Boolean)
 
     created_at = Column(DateTime, default=datetime.utcnow)
     modified_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -105,8 +107,10 @@ class Inbound(Base):
         """What a blank field of a link means now."""
         if not self.settings:
             return None
-        address = self.host.domain or self.host.ip or ""
-        values = defaults(self.settings, address)._asdict()
+        # that module imports this one
+        from src.inbounds.links import host_address
+
+        values = defaults(self.settings, host_address(self.host))._asdict()
         return {
             **values,
             "finger_print": values["fingerprint"],

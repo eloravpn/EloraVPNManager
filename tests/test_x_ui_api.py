@@ -7,10 +7,12 @@ import requests
 from fastapi import HTTPException
 
 from src import config
+from src.hosts.schemas import InboundFlow
 from src.hosts.check import check_host
 from src.hosts.schemas import HostConnection, HostType
 from src.inbounds.refresh import contact_error
 from src.inbounds.schemas import InboundFlow, InboundType
+from src.inbounds import accounts
 from src.jobs import account_jobs
 from src.middleware import router as middleware_router
 from src.middleware.x_ui import MHSANAEI, XUI, XUIAuthenticationError, _PanelSession
@@ -273,6 +275,19 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
             MHSANAEI(host=_make_connection(username="bearer"))
 
     @patch("src.middleware.x_ui._PanelSession")
+    def test_signing_in_logs_no_address(self, mock_session_cls):
+        session = mock_session_cls.return_value
+        ok = _json_response(200, {"success": True, "obj": "t1"})
+        session.get.return_value = session.post.return_value = ok
+        connection = _make_connection()
+        with self.assertLogs("uvicorn.default", "DEBUG") as logs:
+            xui = MHSANAEI(host=connection)
+        shown = "".join(logs.output)
+        self.assertNotIn(connection.domain, shown)
+        self.assertNotIn(xui._base_api_url, shown)
+        self.assertNotIn("://", shown)
+
+    @patch("src.middleware.x_ui._PanelSession")
     def test_every_request_uses_the_given_timeout(self, mock_session_cls):
         session = mock_session_cls.return_value
         ok = _json_response(200, {"success": True, "obj": "t1"})
@@ -292,6 +307,18 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
             self.assertEqual({c.kwargs["timeout"] for c in calls}, {used})
             xui.api.list_inbounds(timeout=9)
             self.assertEqual(session.request.call_args.kwargs["timeout"], 9)
+
+        for login in ({}, {"username": "bearer"}):
+            session.reset_mock()
+            xui = XUI(host=_make_connection(**login), timeout=20, sign_in_timeout=4)
+            calls = (
+                session.get.call_args_list
+                + session.post.call_args_list
+                + session.request.call_args_list
+            )
+            self.assertEqual({c.kwargs["timeout"] for c in calls}, {4})
+            xui.api.get_inbound(1)
+            self.assertEqual(session.request.call_args.kwargs["timeout"], 20)
 
     @patch("src.middleware.x_ui._PanelSession")
     def test_bearer_token_skips_login_and_csrf_and_verifies_status(
@@ -522,6 +549,21 @@ class TestMHSANAEIEndpoints(unittest.TestCase):
         )
         self.assertEqual(second_call["json"], {"emails": ["7_u1", "7_u2"]})
 
+    def test_bulk_set_flow_sends_none_to_clear_it(self):
+        self.session.request.return_value = _json_response(200, {"success": True})
+        for flow, value in (
+            (InboundFlow.xtls_rprx_vision, "xtls-rprx-vision"),
+            (None, "none"),
+            ("", "none"),
+        ):
+            self.assertTrue(self.client.bulk_set_flow(["1_a", "1_a", "1_b"], flow))
+            sent = self.session.request.call_args.kwargs
+            self.assertTrue(sent["url"].endswith("/panel/api/clients/bulkAdjust"))
+            self.assertEqual(sent["json"], {"emails": ["1_a", "1_b"], "flow": value})
+
+        self.session.request.return_value = _json_response(404, {})
+        self.assertFalse(self.client.bulk_set_flow(["1_a"], None))
+
     def test_get_inbound_clients_returns_empty_list_when_settings_empty_and_none_on_error(
         self,
     ):
@@ -677,8 +719,9 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
             protocol="trojan",
             host=_make_db_host(),
         )
-        accounts = [
+        active = [
             SimpleNamespace(
+                id=1,
                 email="acc1",
                 uuid="u-1",
                 enable=True,
@@ -687,6 +730,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
                 expired_at=None,
             ),
             SimpleNamespace(
+                id=2,
                 email="acc2",
                 uuid="u-2",
                 enable=True,
@@ -713,11 +757,11 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
 
         with (
             patch.object(account_jobs, "GetDB", return_value=fake_db_ctx),
-            patch.object(account_jobs, "get_accounts", return_value=accounts),
+            patch.object(account_jobs, "get_accounts", return_value=active),
             patch.object(account_jobs, "get_inbounds", return_value=([inb1, inb2], 2)),
             patch.object(account_jobs, "apply_reply", return_value=True),
             patch.object(account_jobs, "get_host", return_value=host_obj),
-            patch.object(account_jobs, "XUI", return_value=fake_xui) as mock_xui_cls,
+            patch.object(accounts, "XUI", return_value=fake_xui) as mock_xui_cls,
         ):
             account_jobs.sync_new_accounts()
 
@@ -744,6 +788,8 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
             host_id=1,
             enable=True,
             flow=None,
+            flow_pending=None,
+            settings=None,
             protocol="trojan",
             host=_make_db_host(),
         )
@@ -764,8 +810,8 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         fake_xui = SimpleNamespace(api=fake_api, close=MagicMock())
 
         db_accounts = {
-            ("u-1", "to_disable"): SimpleNamespace(enable=False, host_zone_id=1),
-            ("u-2", "to_enable"): SimpleNamespace(enable=True, host_zone_id=1),
+            ("u-1", "to_disable"): SimpleNamespace(id=1, enable=False, host_zone_id=1),
+            ("u-2", "to_enable"): SimpleNamespace(id=2, enable=True, host_zone_id=1),
             ("u-3", "wrong_zone"): SimpleNamespace(enable=False, host_zone_id=2),
         }
 
@@ -781,7 +827,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
             patch.object(account_jobs, "get_inbounds", return_value=([inb], 1)),
             patch.object(account_jobs, "apply_reply", return_value=True),
             patch.object(account_jobs, "get_host", return_value=host_obj),
-            patch.object(account_jobs, "XUI", return_value=fake_xui),
+            patch.object(accounts, "XUI", return_value=fake_xui),
             patch.object(
                 account_jobs, "get_account_by_uuid_and_email", side_effect=_lookup_acc
             ),
@@ -810,7 +856,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         self.assertIsNone(MHSANAEI.get_account_real_email(""))
 
     def test_get_xui_for_host_passes_the_stored_password(self):
-        with patch.object(account_jobs, "XUI") as mock_xui_cls:
+        with patch.object(accounts, "XUI") as mock_xui_cls:
             account_jobs._get_xui_for_host(MagicMock(), 1, {}, _make_db_host())
         self.assertEqual(mock_xui_cls.call_args.kwargs["host"].password, "secret")
 
@@ -828,7 +874,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
     def test_other_connection_errors_keep_their_message(self):
         with (
             patch.object(
-                account_jobs,
+                accounts,
                 "XUI",
                 side_effect=XUIAuthenticationError("Our words", "path"),
             ),
@@ -838,7 +884,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         self.assertIn("host DE-1: Our words", logs.output[0])
 
     def test_router_delete_all_clients_success_and_failure(self):
-        fake_inbound = SimpleNamespace(id=5, key=7, host_id=1, remark="r")
+        fake_inbound = SimpleNamespace(id=5, key=7, host_id=1, remark="r", paused=False)
         fake_host = _make_db_host()
         fake_api = MagicMock()
         fake_api.remove_inbound_clients.return_value = True
@@ -853,7 +899,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
                 return_value=fake_inbound,
             ),
             patch.object(middleware_router.service, "get_host", return_value=fake_host),
-            patch.object(middleware_router, "XUI", return_value=fake_xui),
+            patch.object(accounts, "XUI", return_value=fake_xui),
             patch.object(middleware_router, "record_now"),
         ):
             ok_res = middleware_router.delete_all_inbound_clients(

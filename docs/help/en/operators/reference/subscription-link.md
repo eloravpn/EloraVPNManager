@@ -16,7 +16,7 @@ Older apps cannot show the data and the end date by themselves. For them the fir
 A connection appears when all of these are true:
 
 - its link is enabled on the **Inbounds** page;
-- **Accounts on** is on for its inbound, and its host is enabled;
+- **Accounts on** is on for its inbound, and its host is on;
 - its host is in the zone of the account;
 - its inbound is on in x-ui, or the link has **Fixed values**;
 - the link has no problem. The list of links says what is wrong;

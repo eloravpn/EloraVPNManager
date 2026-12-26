@@ -1,10 +1,9 @@
 import { createRef } from 'react';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import HttpService from 'components/httpService';
-import AddEdit from './add_edit/AddEdit';
 import HostCheckDialog from './check';
 import Hosts from '.';
 
@@ -28,92 +27,16 @@ jest.mock('hooks/useHostZones', () => {
 // the grid only has to offer the row actions
 jest.mock('components/grid_data', () => ({
   __esModule: true,
-  default: ({ moreActions }) => (
-    <button onClick={() => moreActions.find((a) => a.name === 'Test').onClick({ row: mockRow })}>
-      Test
-    </button>
-  )
+  default: ({ moreActions }) =>
+    moreActions.map(({ name, onClick }) => (
+      <button key={name} onClick={() => onClick({ row: mockRow })}>
+        {name}
+      </button>
+    ))
 }));
-const mockRow = { id: 1, name: 'Old' };
-
-const saved = {
-  name: 'Old',
-  domain: 'panel.example.com',
-  port: 2053,
-  username: 'admin',
-  ip: '192.0.2.10',
-  api_path: '/s/panel/api',
-  enable: true,
-  master: true,
-  type: 'X-UI-MHSANAEI',
-  host_zone_id: 2
-};
-const row = { id: 1, has_password: true, created_at: '2026-05-01T10:00:00', ...saved };
-const HELPER = 'Leave empty to keep the saved password';
-
-const openForm = (initial) => {
-  const post = jest.fn().mockResolvedValue({ data: {} });
-  const put = jest.fn().mockResolvedValue({ data: {} });
-  HttpService.mockReturnValue({ post, put });
-  const refrence = { current: { changeStatus: jest.fn() } };
-  const { container } = render(
-    <AddEdit refrence={refrence} initial={initial} createRow={jest.fn()} editRow={jest.fn()} />
-  );
-  const field = (name) => container.querySelector(`input[name="${name}"]`);
-  return { post, put, field, refrence };
-};
+let mockRow = { id: 1, name: 'Old', enable: true, has_password: true };
 
 const click = (name) => userEvent.click(screen.getByRole('button', { name }));
-const save = () => click('Save');
-
-test('editing keeps the saved password unless a new one is typed', async () => {
-  const { put, field } = openForm(row);
-  expect(field('password')).toHaveValue('');
-  expect(screen.getByText(HELPER)).toBeInTheDocument();
-  await userEvent.clear(field('name'));
-  await userEvent.type(field('name'), 'New');
-  await save();
-
-  await waitFor(() => expect(put).toHaveBeenCalled());
-  // only the form's own fields, not the whole row
-  expect(put.mock.calls[0]).toEqual(['hosts/1', { ...saved, name: 'New', id: 1, password: '' }]);
-});
-
-test('a new host needs a password', async () => {
-  const { post, field } = openForm('');
-  expect(screen.queryByText(HELPER)).not.toBeInTheDocument();
-  await userEvent.type(field('name'), 'New');
-  await userEvent.type(field('domain'), 'new.example.com');
-  await userEvent.type(field('port'), '2053');
-  await userEvent.type(field('ip'), '192.0.2.11');
-  await save();
-
-  expect(await screen.findByText('password is a required field')).toBeInTheDocument();
-  expect(post).not.toHaveBeenCalled();
-});
-
-test('a host without a saved password says so and can still be renamed', async () => {
-  const { put, field } = openForm({ ...row, has_password: false });
-  expect(screen.getByText('No password saved')).toBeInTheDocument();
-  await userEvent.clear(field('name'));
-  await userEvent.type(field('name'), 'New');
-  await save();
-
-  await waitFor(() => expect(put).toHaveBeenCalled());
-});
-
-test.each(['0', '65536', '20.5', 'abc'])('port %s is refused', async (port) => {
-  const { put, field } = openForm(row);
-  await userEvent.clear(field('port'));
-  await userEvent.type(field('port'), port);
-  await save();
-
-  expect(
-    await screen.findByText('Port must be a whole number between 1 and 65535')
-  ).toBeInTheDocument();
-  expect(put).not.toHaveBeenCalled();
-});
-
 const answer = (message) => ({
   data: {
     ok: false,
@@ -138,6 +61,62 @@ const openList = (post) => {
   return click('Test');
 };
 
+test.each([
+  ['New host', 'New host', ''],
+  ['Edit', 'Edit host', 'Old'],
+  ['Copy', 'Copy host', 'Old copy']
+])('%s opens the form', async (action, title, name) => {
+  const get = jest.fn().mockResolvedValue({ data: { inbounds: [], total: 0 } });
+  HttpService.mockReturnValue({ get });
+  render(<Hosts />);
+  await click(action);
+
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText(title)).toBeInTheDocument();
+  expect(dialog.querySelector('input[name="name"]')).toHaveValue(name);
+  if (name) expect(get).toHaveBeenCalledWith('inbounds', { params: { host_id: 1 } });
+  expect(await within(dialog).findByText(/^Connect to see/)).toBeInTheDocument();
+});
+
+const saving = async () => {
+  let finish;
+  const put = jest.fn().mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  const get = jest.fn().mockResolvedValue({ data: { inbounds: [], total: 0 } });
+  HttpService.mockReturnValue({ get, put });
+  mockRow = { ...mockRow, domain: 'panel.example.com', port: 2053, host_zone_id: 2 };
+  render(<Hosts />);
+  await click('Edit');
+  await click('Save');
+  await waitFor(() => expect(put).toHaveBeenCalled());
+  return () => act(async () => finish({ data: mockRow }));
+};
+const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+test.each([
+  ['Cancel', () => click('Cancel')],
+  ['X', () => click('close')],
+  ['Escape', () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })]
+])('the answer to a save does not open the form that %s closes', async (_, close) => {
+  const finish = await saving();
+  await close();
+  // still fading out
+  expect(screen.getByRole('dialog', { hidden: true })).toBeInTheDocument();
+  await finish();
+  await closed();
+});
+
+test('a late answer leaves a form that was opened meanwhile as it is', async () => {
+  const finish = await saving();
+  await click('Cancel');
+  await closed();
+  await click('Copy');
+  await finish();
+
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByText('Copy host')).toBeInTheDocument();
+  expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Old copy');
+});
+
 test('Test on a saved host lists every step', async () => {
   const post = jest.fn().mockResolvedValue(answer(REFUSED));
   await openList(post);
@@ -161,61 +140,13 @@ test('Test on a saved host lists every step', async () => {
   ]);
 });
 
-test('Test connection in the form sends the unsaved values and saves nothing', async () => {
-  const { post, put, field } = openForm(row);
-  post.mockResolvedValue(answer(REFUSED));
-  // the name is not needed to check a connection
-  await userEvent.clear(field('name'));
-  await userEvent.clear(field('port'));
-  await userEvent.type(field('port'), '2096');
-  await click('Test connection');
-
-  expect(await screen.findByText(REFUSED)).toBeInTheDocument();
-  expect(post).toHaveBeenCalledTimes(1);
-  expect(post.mock.calls[0].slice(0, 2)).toEqual([
-    'middleware/hosts/test-connection',
-    { ...saved, name: '', port: '2096', id: 1, password: '' }
-  ]);
-  expect(put).not.toHaveBeenCalled();
-});
-
-test('the form stays open while and after a check', async () => {
-  const { post, put, field, refrence } = openForm(row);
-  let finish;
-  post.mockReturnValue(new Promise((resolve) => (finish = resolve)));
-  await userEvent.clear(field('name'));
-  await userEvent.type(field('name'), 'Typed');
-  await click('Test connection');
-
-  expect(await screen.findByRole('progressbar', { name: 'Checking' })).toBeInTheDocument();
-  expect(field('name')).toHaveValue('Typed');
-  await act(async () => finish(answer(REFUSED)));
-  expect(await screen.findByText(REFUSED)).toBeInTheDocument();
-  await click('close');
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-
-  expect(field('name')).toHaveValue('Typed');
-  expect(refrence.current.changeStatus).not.toHaveBeenCalled();
-  expect(put).not.toHaveBeenCalled();
-});
-
-test('Test connection marks the missing fields and does not send', async () => {
-  const { post, field } = openForm('');
-  await userEvent.type(field('domain'), 'new.example.com');
-  await click('Test connection');
-
-  expect(await screen.findByText('password is a required field')).toBeInTheDocument();
-  expect(screen.getByText('ip is a required field')).toBeInTheDocument();
-  expect(screen.queryByText('name is a required field')).not.toBeInTheDocument();
-  expect(post).not.toHaveBeenCalled();
-});
-
 test.each([
   [
     'Enter the password again: the address changed.',
     'Enter the password again: the address changed.'
   ],
-  [[{ loc: ['body', 'port'], msg: 'bad' }], 'The check could not run. Try again.']
+  [[{ loc: ['body', 'port'], msg: 'is bad' }], 'port is bad'],
+  [[], 'The check could not run. Try again.']
 ])('a refused request shows the reason from the server (%#)', async (detail, shown) => {
   await openList(jest.fn().mockRejectedValue({ response: { status: 400, data: { detail } } }));
 
