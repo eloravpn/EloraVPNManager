@@ -9,8 +9,7 @@ MAX_BYTES = 72  # bcrypt ignores the rest
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # Only those the length rule lets through, in lower case.
-COMMON = frozenset(
-    """
+COMMON = frozenset("""
     000000000000 111111111111 1111111111111111 121212121212 123123123123
     1234567890ab 1234567890abc 1234567890-= 123456123456 1234567891011
     12345678910111213 123456789012 1234567890123 12345678901234 123456789012345
@@ -38,8 +37,7 @@ COMMON = frozenset(
     sunshine1234 superman1234 temppassword temporary123 trustno1trustno1
     vpnadmin1234 welcome12345 welcome123456 zaq12wsxcde3 zaq1zaq1zaq1
     zxcvbnm12345 zxcvbnm123456 zxcvbnmasdfghjkl zxcvbnm,./12
-    """.split()
-)
+    """.split())
 
 
 def _size(password: str) -> Optional[int]:

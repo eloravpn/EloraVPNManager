@@ -2,7 +2,7 @@
 
 The database runs in Docker. The backend and the panel run directly, so they reload when you save a file.
 
-You need Docker Desktop, Python 3.9, Node.js 18 and yarn 1.
+You need Docker Desktop, Python 3.13, Node.js 18 and yarn 1.
 
 **Never use real bot tokens or a copy of live data here.** Elora would answer real customers and change accounts on real servers.
 
@@ -22,6 +22,8 @@ You need Docker Desktop, Python 3.9, Node.js 18 and yarn 1.
    source .venv/bin/activate       # Linux and macOS
    pip install -r requirements.txt
    ```
+
+   Use Python 3.13 for this: `python --version` shows yours. If your `.venv` is from an older Python, delete it and create it again.
 
    On Linux and macOS, `psycopg2` is compiled during the installation. It needs a C compiler and the PostgreSQL client headers (`libpq-dev` on Debian and Ubuntu).
 

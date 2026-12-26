@@ -44,7 +44,6 @@ from src.telegram.user import captions
 from src.users.models import User
 from src.users.schemas import UserCreate, UserResponse
 
-
 # from src.users.service import create_user, get_user_by_telegram_chat_id
 
 
