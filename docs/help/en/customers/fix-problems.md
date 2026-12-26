@@ -20,7 +20,7 @@ A package ends when its time or its data ends, whichever is first. The bot's mes
 
 ## You paid, but the balance did not change
 
-**If you have not sent the receipt yet, send it to the bot now, before you press any button.** Nobody sees your payment without it. If the bot says that no top-up waits for a receipt, do not pay again. Press «💰 افزایش موجودی» (top up balance), choose the same bank, enter the same amount and send the same receipt. You can also send it to support. See [Top up your balance](top-up.md).
+**If you have not sent the receipt yet, send it to the bot now.** Nobody sees your payment without it. If the bot says that no top-up waits for a receipt, do not pay again. Press «💰 افزایش موجودی» (top up balance), choose the same bank, enter the same amount and send the same receipt. You can also send it to support. See [Top up your balance](top-up.md).
 
 If you already sent the receipt:
 

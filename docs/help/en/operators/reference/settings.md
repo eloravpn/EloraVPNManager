@@ -4,8 +4,6 @@ The **Settings** page holds the setup of the panel, the bots, the bank accounts 
 
 After a change in **Basic** or **Telegram Bot**, press **Save** and then **Restart server**. The change works only after the restart. **Commerce** and **Invite Friends** work at once.
 
-Reload the page in the browser after each **Save** in these two tabs. Until you reload, a tab that you open again shows the old values, and **Save** puts them back.
-
 ## Basic
 
 | Field | Meaning |

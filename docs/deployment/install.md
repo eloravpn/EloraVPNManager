@@ -62,10 +62,30 @@ Everything is in `/opt/elora`.
 | File | What it is |
 |---|---|
 | `.env` | Elora's settings. Settings saved in the panel win over these. After a change: `sudo docker restart elora-elora-1` |
-| `compose.env` | Version, domain, port, time zone and database password. `compose.env.example` explains each line. Do not change the time zone later: expiry dates are stored in local time |
+| `compose.env` | Version, domain, port, time zone and database password. `compose.env.example` explains each line. Do not change the time zone later: expiry dates are stored in local time. A change needs [new containers](#apply-a-change-in-composeenv) |
 | `backups/` | See [Backups](backups.md) |
 | `last-run.log` | Details of the last updates and restores |
+| `certificate/`, `config.json` | Only on some servers that were moved into Docker: the certificate for a CDN, and changes to the web panel's own configuration. Updates keep them |
+| `migrate.state`, `old-version-off` | Only on servers that were moved. They keep the old version off: do not delete them before the [clean-up](migrate-to-docker.md#7-clean-up-after-two-weeks-or-more) |
 | the rest | Belongs to Elora. Every update replaces it |
+
+### Apply a change in `compose.env`
+
+`docker restart` does not apply it. This creates the containers again. Elora is offline for a moment, and the data stays.
+
+```bash
+cd /opt/elora
+sudo docker compose --env-file compose.env -f compose.yaml -f compose.https.yaml up -d --wait
+```
+
+Before `up`, name the files that fit this server. **If you leave one out, its port or certificate is gone until you repeat the command with it.**
+
+| File | When |
+|---|---|
+| `-f compose.https.yaml` | `ELORA_SITES` has a domain with automatic HTTPS. Leave it out when every address starts with `http://` or `https://:` |
+| `-f compose.port.yaml` | `ELORA_PORT` is not empty |
+| `-f compose.certificate.yaml` | `ELORA_SITES` has `https://:` and a port |
+| `-f compose.config.yaml` | `/opt/elora/config.json` exists |
 
 ## Useful commands
 
