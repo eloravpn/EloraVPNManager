@@ -65,6 +65,7 @@ ROUTES = {
     ("POST", "/api/inbound-links/"): ("inbound_link.created",),
     ("PUT", "/api/inbound-links/{link_id}"): ("inbound_link.edited",),
     ("DELETE", "/api/inbound-links/{link_id}"): ("inbound_link.deleted",),
+    ("POST", "/api/inbound-links/switch"): ("inbound_link.switched",),
     ("POST", "/api/inbound-links/{link_id}/copy"): ("inbound_link.copied",),
     ("POST", "/api/orders/"): ("order.created", "order.paid"),
     ("PUT", "/api/orders/{order_id}"): ("order.edited",),

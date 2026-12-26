@@ -1,7 +1,7 @@
 import json
 import urllib.parse
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 import urllib3
@@ -47,6 +47,27 @@ class XUIAuthenticationError(RuntimeError):
         self.kind = kind
 
 
+class _PanelSession(requests.Session):
+    """Follows a redirect only on the same server: the password goes with it."""
+
+    def get_redirect_target(self, resp: requests.Response) -> Optional[str]:
+        try:
+            target = super().get_redirect_target(resp)
+            if not target or self._origin(resp.url) == self._origin(
+                urllib.parse.urljoin(resp.url, target)
+            ):
+                return target
+        except ValueError:
+            pass  # an address that cannot be read
+        raise XUIAuthenticationError(SIGN_IN_MESSAGES["redirect"], "redirect")
+
+    @staticmethod
+    def _origin(url: str) -> Tuple[str, Optional[str], Optional[int]]:
+        parts = urllib.parse.urlsplit(url)
+        default = {"http": 80, "https": 443}.get(parts.scheme)
+        return parts.scheme, parts.hostname, parts.port or default
+
+
 class XUI:
     def __init__(
         self,
@@ -86,7 +107,7 @@ class MHSANAEI:
         self._timeout: float = (
             config.X_UI_REQUEST_TIMEOUT if timeout is None else timeout
         )
-        self._session = requests.Session()
+        self._session = _PanelSession()
         self._session.verify = self._verify_ssl
         self._bounded = timeout is not None
         self.redirects: List[int] = []  # status codes, only for the bounded client
@@ -231,7 +252,7 @@ class MHSANAEI:
             )
             body = response.json()
             return isinstance(body, dict) and body.get("obj") is True
-        except (OSError, ValueError):
+        except (OSError, ValueError, XUIAuthenticationError):
             return False
 
     def _fetch_csrf_from_session(self, stage: str) -> Optional[str]:
@@ -438,16 +459,27 @@ class MHSANAEI:
         self, timeout: Optional[float] = None
     ) -> Optional[List[Dict[str, Any]]]:
         """`None` on any failure, `[]` when there are none."""
+        return self._get_list("/inbounds/list", timeout)
+
+    def list_options(
+        self, timeout: Optional[float] = None
+    ) -> Optional[List[Dict[str, Any]]]:
+        """One row per inbound, with the address of its node. Fails like the list."""
+        return self._get_list("/inbounds/options", timeout)
+
+    def _get_list(
+        self, path: str, timeout: Optional[float]
+    ) -> Optional[List[Dict[str, Any]]]:
         try:
-            data = self._request("GET", "/inbounds/list", timeout=timeout)
+            data = self._request("GET", path, timeout=timeout)
             if not data or data.get("success") is not True:
                 return None
-            inbounds = data.get("obj")
-            if inbounds is None:
+            rows = data.get("obj")
+            if rows is None:
                 return []
-            return inbounds if isinstance(inbounds, list) else None
+            return rows if isinstance(rows, list) else None
         except Exception as error:
-            logger.warning(f"Could not list the inbounds: {type(error).__name__}")
+            logger.warning(f"Could not get {path}: {type(error).__name__}")
             return None
 
     def get_inbound(self, inbound_id: int) -> Optional[Dict[str, Any]]:

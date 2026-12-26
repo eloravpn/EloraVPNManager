@@ -10,7 +10,14 @@ from starlette.responses import HTMLResponse, PlainTextResponse
 import src.accounts.service as account_service
 from src import config
 from src.database import get_db
-from src.inbounds.links import get_links_of_zone, is_shown, write_link
+from src.inbounds.links import (
+    get_links_of_zone,
+    is_shown,
+    name_of,
+    values_of,
+    write_link,
+)
+from src.logger import logger
 from src.subscription.service import (
     build_legacy_status_link,
     build_subscription_headers,
@@ -38,13 +45,16 @@ def _build_inbound_links(
         if not is_shown(link, develop):
             continue
 
-        link_address = address if address else link.address
-        remark = link.remark
-        if resolve:
-            link_address = _get_ip(link_address)
-            remark = link.remark + " " + link.address
+        try:
+            own_address, remark = values_of(link).address, name_of(link)
+            link_address = address if address else own_address
+            if resolve:
+                link_address = _get_ip(link_address)
+                remark = remark + " " + (own_address or "")
 
-        rows.append(write_link(link, uuid, link_address, remark))
+            rows.append(write_link(link, uuid, link_address, remark))
+        except Exception as error:  # the other links must still reach the customer
+            logger.warning(f"Link {link.id} was left out: {type(error).__name__}")
     return rows
 
 

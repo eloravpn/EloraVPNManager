@@ -1,6 +1,6 @@
 import json
 from datetime import datetime
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from sqlalchemy import (
     Column,
@@ -23,6 +23,7 @@ from src.inbounds.schemas import (
     InboundFlow,
     InboundNetwork,
 )
+from src.inbounds.writer import defaults, uses_path
 
 PREVIEW_UUID = "00000000-0000-4000-8000-000000000000"
 
@@ -94,6 +95,28 @@ class Inbound(Base):
             return "not_read"
         return "ok" if self.settings["enable"] else "off"
 
+    @property
+    def off_in_x_ui(self) -> bool:
+        """As in the last copy, also when the inbound is missing now."""
+        return bool(self.settings) and not self.settings["enable"]
+
+    @property
+    def link_defaults(self) -> Optional[Dict[str, Any]]:
+        """What a blank field of a link means now."""
+        if not self.settings:
+            return None
+        address = self.host.domain or self.host.ip or ""
+        values = defaults(self.settings, address)._asdict()
+        return {
+            **values,
+            "finger_print": values["fingerprint"],
+            "remark": self.remark,
+            "internal_only": self.settings["internal_only"],
+            "uses_path": uses_path(
+                self.settings.get("network"), self.settings.get("transport") or {}
+            ),
+        }
+
 
 class InboundLink(Base):
     __tablename__ = "inbound_link"
@@ -162,12 +185,21 @@ class InboundLink(Base):
     @property
     def preview(self) -> Optional[str]:
         """The link as a customer gets it, or None if it cannot be written."""
-        from src.inbounds.links import write_link  # that module imports this one
+        # that module imports this one
+        from src.inbounds.links import name_of, values_of, write_link
 
         try:
-            return write_link(self, PREVIEW_UUID, self.address, self.remark)
-        except (AttributeError, TypeError, ValueError):
+            return write_link(
+                self, PREVIEW_UUID, values_of(self).address, name_of(self)
+            )
+        except Exception:  # one bad link must not break the list
             return None
+
+    @property
+    def problem(self) -> Optional[str]:
+        from src.inbounds.links import problem_of
+
+        return problem_of(self, PREVIEW_UUID)
 
 
 class InboundConfig(Base):

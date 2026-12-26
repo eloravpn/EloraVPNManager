@@ -97,5 +97,11 @@ test('a link is shown only when it, its inbound and its host are on', () => {
   expect(text({ develop: true })).toBe('Test only');
   expect(text({ enable: null })).toBe('Not shown: link is off');
   expect(text({}, { ...inbound, enable: false })).toBe('Not shown: accounts are off');
+  expect(text({ problem: 'Broken' })).toBe('Not shown: has a problem');
+  // also when it was off before it went missing
+  const off = { ...inbound, x_ui_state: 'missing', off_in_x_ui: true };
+  expect(text({}, off)).toBe('Shown');
+  expect(text({ pinned: false }, off)).toBe('Not shown: off in x-ui');
+  expect(text({ pinned: false })).toBe('Shown');
   expect(text({}, { ...inbound, host: { ...host, enable: false } })).toBe('Not shown: host is off');
 });

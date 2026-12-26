@@ -12,9 +12,12 @@ import Tooltip from 'components/tooltip';
 import { Alert, Danger } from 'pages/components/alert';
 import { linkState } from '../state';
 import AddEdit from './AddEdit';
+import FollowForm from './FollowForm';
+import SwitchLinks from './Switch';
 
 // old rows may hold null
 const nameOf = (row) => row?.remark || 'No Name';
+const linkName = (link, inbound) => nameOf(link?.remark || link?.pinned ? link : inbound);
 
 const copyPreview = async ({ preview }) => {
   try {
@@ -26,50 +29,58 @@ const copyPreview = async ({ preview }) => {
   }
 };
 
-const LinkItem = ({ link, inbound, onEdit, onCopy, onDelete }) => {
+const LinkItem = ({ link, inbound, onEdit, onCopy, onDelete, onSwitch }) => {
   const { text, color } = linkState(link, inbound);
+  const name = linkName(link, inbound);
+  const defaults = link.pinned ? null : inbound.link_defaults;
+  const value = (field) => link[field] || defaults?.[field];
   return (
     <ListItem disableGutters divider sx={{ display: 'block', py: 2, overflowWrap: 'anywhere' }}>
       <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
         <Typography fontWeight={600}>
-          <bdi>{nameOf(link)}</bdi>
+          <bdi>{name}</bdi>
         </Typography>
         <Chip size="small" color={color} label={text} sx={{ m: 0 }} />
+        {link.pinned && <Chip size="small" label="Fixed values" sx={{ m: 0 }} />}
       </Stack>
       <Typography variant="body2" color="text.secondary">
-        {[`${link.address || 'No address'}:${link.port ?? ''}`, link.network, link.security]
+        {[
+          `${value('address') || 'No address'}:${value('port') ?? ''}`,
+          value('network'),
+          value('security')
+        ]
           .filter(Boolean)
           .join(' · ')}
       </Typography>
-      {link.type !== 'vless' && (
+      {link.pinned && link.type !== 'vless' && (
         <Typography variant="body2" color="error">
           Does not work today: sent to customers as VLESS.
         </Typography>
       )}
-      {link.preview ? (
+      {link.problem ? (
+        <Typography variant="body2" color="error">
+          {link.problem}
+        </Typography>
+      ) : (
         <Stack direction="row" alignItems="center" gap={1} my={1}>
           <Typography component="code" variant="body2" fontFamily="monospace" minWidth={0} flex={1}>
             {link.preview}
           </Typography>
           <Tooltip title="Copy sample link">
             <IconButton
-              aria-label={`Copy sample link of ${nameOf(link)}`}
+              aria-label={`Copy sample link of ${name}`}
               onClick={() => copyPreview(link)}
             >
               <ContentCopy />
             </IconButton>
           </Tooltip>
         </Stack>
-      ) : (
-        <Typography variant="body2" color="error">
-          This link cannot be written. Check its settings.
-        </Typography>
       )}
       <Stack direction="row" gap={1}>
         <Button
           size="small"
           variant="text"
-          aria-label={`Edit ${nameOf(link)}`}
+          aria-label={`Edit ${name}`}
           onClick={() => onEdit(link)}
         >
           Edit
@@ -77,16 +88,26 @@ const LinkItem = ({ link, inbound, onEdit, onCopy, onDelete }) => {
         <Button
           size="small"
           variant="text"
-          aria-label={`Duplicate ${nameOf(link)}`}
+          aria-label={`Duplicate ${name}`}
           onClick={() => onCopy(link)}
         >
           Duplicate
         </Button>
+        {link.pinned && (
+          <Button
+            size="small"
+            variant="text"
+            aria-label={`Switch ${name} to x-ui`}
+            onClick={() => onSwitch(link)}
+          >
+            Switch to x-ui
+          </Button>
+        )}
         <Button
           size="small"
           variant="text"
           color="error"
-          aria-label={`Delete ${nameOf(link)}`}
+          aria-label={`Delete ${name}`}
           onClick={() => onDelete(link)}
         >
           Delete
@@ -102,6 +123,7 @@ const Links = forwardRef(({ onChange }, ref) => {
   const formRef = useRef();
   const copyRef = useRef();
   const deleteRef = useRef();
+  const switchRef = useRef();
   const [inbound, setInbound] = useState(null);
   const [link, setLink] = useState(null);
   const [opened, setOpened] = useState(0);
@@ -148,6 +170,8 @@ const Links = forwardRef(({ onChange }, ref) => {
       .finally(() => setIsWorking(false));
   };
 
+  const LinkForm = link?.pinned ? AddEdit : FollowForm;
+
   return (
     <>
       <Modal
@@ -178,6 +202,7 @@ const Links = forwardRef(({ onChange }, ref) => {
                   onEdit={openFor(formRef)}
                   onCopy={openFor(copyRef)}
                   onDelete={openFor(deleteRef)}
+                  onSwitch={({ id }) => switchRef.current.open({ link_id: id })}
                 />
               ))}
             </List>
@@ -194,11 +219,11 @@ const Links = forwardRef(({ onChange }, ref) => {
         icon="link"
         title={`${link ? 'Edit' : 'New'} link`}
       >
-        <AddEdit
+        <LinkForm
           // a new form each time, also while the last one is still closing
           key={opened}
           initial={link}
-          inboundId={inbound?.id}
+          inbound={inbound}
           onCancel={() => formRef.current.close()}
           onSaved={(saved) => {
             formRef.current?.close();
@@ -210,14 +235,15 @@ const Links = forwardRef(({ onChange }, ref) => {
         refrence={copyRef}
         onSubmit={() => run(HttpService().post(`${api.inboundLinks}/${link.id}/copy`), copyRef)}
         isLoadingSubmit={isWorking}
-        title={`Make a duplicate of "${nameOf(link)}"?`}
+        title={`Make a duplicate of "${linkName(link, inbound)}"?`}
       />
       <Danger
         refrence={deleteRef}
         onDelete={() => run(HttpService().delete(`${api.inboundLinks}/${link.id}`), deleteRef)}
         onDeleteLoading={isWorking}
-        title={`Delete "${nameOf(link)}"? This can't be undone.`}
+        title={`Delete "${linkName(link, inbound)}"? This can't be undone.`}
       />
+      <SwitchLinks ref={switchRef} onSwitched={() => reload(inbound.id)} />
     </>
   );
 });

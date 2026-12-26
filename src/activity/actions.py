@@ -79,6 +79,7 @@ EVENTS: Dict[str, str] = {
     "inbound_link.edited": "Link edited",
     "inbound_link.deleted": "Link deleted",
     "inbound_link.copied": "Link copied",
+    "inbound_link.switched": "Link switched to x-ui",
     "settings.edited": "Setting edited",
     "admin.signed_in": "Admin signed in",
     "system.restarted": "Server restarted",

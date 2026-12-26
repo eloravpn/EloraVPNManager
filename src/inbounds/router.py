@@ -1,22 +1,35 @@
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Any, Dict, Optional
+
+from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import src.inbounds.service as service
 import src.hosts.service as host_service
+from src.inbounds import switch
 from src.admins.schemas import Admin
 from src.database import get_db
 from src.inbounds.schemas import (
     InboundCreate,
     InboundLinkCreate,
-    InboundLinkModify,
     InboundLinkResponse,
     InboundsResponse,
     InboundModify,
     InboundResponse,
+    PinnedLink,
+    SwitchPreviews,
+    SwitchRequest,
 )
 
 router = APIRouter()
+
+NEEDS_ADDRESS = (
+    "This inbound listens only on its own server. Enter the address and port "
+    "that customers use, or do not show the link."
+)
+LINK_CHANGED = "This link was switched to x-ui meanwhile. Open it again."
 
 
 @router.post("/inbounds/", response_model=InboundResponse)
@@ -127,24 +140,80 @@ def add_link(
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_owner),
 ):
-    if not service.get_inbound(db, link.inbound_id):
+    db_inbound = service.get_inbound(db, link.inbound_id)
+    if not db_inbound:
         raise HTTPException(status_code=404, detail="Inbound not found")
+    if service.needs_address(db_inbound, link):
+        raise HTTPException(status_code=400, detail=NEEDS_ADDRESS)
 
     return service.create_link(db, link)
+
+
+@router.get("/inbound-links/switch", response_model=SwitchPreviews)
+def preview_switch(
+    link_id: Optional[int] = None,
+    host_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_owner),
+):
+    """How pinned links would change when they follow x-ui. Changes nothing."""
+    if (link_id is None) == (host_id is None):
+        raise HTTPException(status_code=400, detail="Send link_id or host_id")
+
+    if host_id is not None:
+        if not host_service.get_host(db, host_id):
+            raise HTTPException(status_code=404, detail="Host not found")
+        links = switch.pinned_links_of_host(db, host_id)
+    else:
+        link = switch.pinned_link(db, link_id)
+        if not link:
+            raise HTTPException(status_code=404, detail="Link not found")
+        links = [link]
+
+    return {"links": [switch.preview(link) for link in links]}
+
+
+@router.post("/inbound-links/switch")
+def switch_links(
+    body: SwitchRequest,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_owner),
+):
+    shown = {link.id: link.new for link in body.links}
+    if not switch.switch(db, shown):
+        raise HTTPException(status_code=409, detail=switch.CHANGED)
+
+    return {"switched": len(shown)}
 
 
 @router.put("/inbound-links/{link_id}", response_model=InboundLinkResponse)
 def modify_link(
     link_id: int,
-    link: InboundLinkModify,
+    values: Dict[str, Any] = Body(...),
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_owner),
 ):
     db_link = service.get_link(db, link_id)
     if not db_link:
         raise HTTPException(status_code=404, detail="Link not found")
-    if not service.get_inbound(db, link.inbound_id):
+
+    if values.get("pinned", db_link.pinned) != db_link.pinned:
+        # an old form would write its values over the switched link
+        raise HTTPException(status_code=409, detail=LINK_CHANGED)
+
+    # the two kinds of links have other rules, and only a switch changes the kind
+    try:
+        link = (PinnedLink if db_link.pinned else InboundLinkCreate).parse_obj(values)
+    except ValidationError as error:
+        raise RequestValidationError(
+            [{**one, "loc": ("body", *one["loc"])} for one in error.errors()]
+        )
+
+    db_inbound = service.get_inbound(db, link.inbound_id)
+    if not db_inbound:
         raise HTTPException(status_code=404, detail="Inbound not found")
+    if service.needs_address(db_inbound, link):
+        raise HTTPException(status_code=400, detail=NEEDS_ADDRESS)
 
     return service.update_link(db, db_link, link)
 

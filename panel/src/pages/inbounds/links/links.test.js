@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Http from 'components/httpService/Http';
 import Notification from 'components/toast';
-import { inbound, link, second } from '../testing/data';
+import { following, inbound, link, second } from '../testing/data';
 import { click, openLinks, openPage, reachable } from '../testing/page';
 
 jest.mock('axios', () => ({}));
@@ -23,7 +23,15 @@ test('the links of an inbound, and their problems in words', async () => {
       links: [
         link,
         { ...link, id: 12, remark: 'Old', type: 'trojan', develop: true },
-        { ...link, id: 13, remark: null, address: null, preview: null, enable: false }
+        {
+          ...link,
+          id: 13,
+          remark: null,
+          address: null,
+          preview: null,
+          problem: 'Reason',
+          enable: false
+        }
       ]
     }
   ]);
@@ -45,8 +53,34 @@ test('the links of an inbound, and their problems in words', async () => {
   expect(broken.getByText('Not shown: link is off')).toBeInTheDocument();
   expect(broken.getByText('No Name')).toBeInTheDocument();
   expect(broken.getByText('No address:443 · ws · tls')).toBeInTheDocument();
-  expect(broken.getByText('This link cannot be written. Check its settings.')).toBeInTheDocument();
+  expect(broken.getByText('Reason')).toBeInTheDocument();
   expect(broken.queryByRole('button', { name: /^Copy sample/ })).not.toBeInTheDocument();
+});
+
+test('a link that follows x-ui shows what customers get now', async () => {
+  await openPage([
+    {
+      ...inbound,
+      links: [
+        following,
+        { ...following, id: 22, remark: 'Own', address: 'own.example.com', port: 443 },
+        { ...link, id: 23 }
+      ]
+    }
+  ]);
+  const dialog = await openLinks();
+  const [blank, own, pinned] = within(dialog)
+    .getAllByRole('listitem')
+    .map((item) => within(item));
+
+  expect(blank.getByText('Main')).toBeInTheDocument();
+  expect(blank.getByText('x-ui.example.com:8443 · ws · tls')).toBeInTheDocument();
+  expect(blank.queryByText(/as VLESS/)).not.toBeInTheDocument();
+  expect(blank.queryByText('Fixed values')).not.toBeInTheDocument();
+  expect(blank.queryByRole('button', { name: /^Switch/ })).not.toBeInTheDocument();
+  expect(own.getByText('own.example.com:443 · ws · tls')).toBeInTheDocument();
+  expect(pinned.getByText('Fixed values')).toBeInTheDocument();
+  expect(pinned.getByRole('button', { name: 'Switch Fast to x-ui' })).toBeInTheDocument();
 });
 
 test('duplicating and deleting a link', async () => {

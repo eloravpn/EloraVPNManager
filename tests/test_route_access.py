@@ -136,6 +136,8 @@ OWNER = {
     "PUT /api/hosts/{host_id}",
     "POST /api/hosts/{host_id}/copy",
     "POST /api/inbound-links/",
+    "GET /api/inbound-links/switch",
+    "POST /api/inbound-links/switch",
     "DELETE /api/inbound-links/{link_id}",
     "PUT /api/inbound-links/{link_id}",
     "POST /api/inbound-links/{link_id}/copy",

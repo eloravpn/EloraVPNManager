@@ -21,8 +21,27 @@ NO_ANSWER = "x-ui did not answer."
 MAX_SETTINGS_BYTES = 65536  # they are read again for every /sub answer
 
 
-def apply_reply(db: Session, db_inbound: Inbound, obj: Dict[str, Any]) -> bool:
-    """True when the jobs may change accounts on this inbound."""
+def find_row(rows: Optional[List[Any]], key: int) -> Optional[Dict[str, Any]]:
+    for row in rows or []:
+        if isinstance(row, dict) and row.get("id") == key:
+            return row
+    return None
+
+
+def on_node(obj: Optional[Dict[str, Any]]) -> bool:
+    """Only x-ui's options hold the address of the node."""
+    return bool(obj and obj.get("nodeId"))
+
+
+def apply_reply(
+    db: Session,
+    db_inbound: Inbound,
+    obj: Dict[str, Any],
+    option: Optional[Dict[str, Any]] = None,
+) -> bool:
+    """True when the jobs may change accounts on this inbound.
+
+    `option` is the inbound's row in x-ui's options."""
     if obj.get("id") != db_inbound.key:
         return False
     # not `protocol`: before the first read that is the type typed by hand
@@ -37,11 +56,18 @@ def apply_reply(db: Session, db_inbound: Inbound, obj: Dict[str, Any]) -> bool:
         _save(db, db_inbound, other_protocol=name, missing_since=None)
         return False
 
+    if saved and on_node(obj) and not (option or {}).get("nodeAddress"):
+        # not every read asks for the options, so the last address stays
+        option = {**(option or {}), "nodeAddress": saved.get("address")}
+
     try:
-        params = read_inbound(obj).params
+        params = read_inbound(obj, option).params
         text = json.dumps(params, ensure_ascii=False, allow_nan=False)
         if len(text.encode("utf-8")) > MAX_SETTINGS_BYTES:
             raise ValueError("The inbound's settings are too long")
+        if "\\u0000" in text:
+            # PostgreSQL stores it, but then every search in the column fails
+            raise ValueError("The inbound's settings hold a NUL")
     except Exception as error:
         logger.warning(
             f"Inbound {db_inbound.id} could not be read: {type(error).__name__}"
@@ -53,15 +79,18 @@ def apply_reply(db: Session, db_inbound: Inbound, obj: Dict[str, Any]) -> bool:
     )
 
 
-def apply_list(db: Session, db_inbounds: List[Inbound], items: List[Any]) -> None:
+def apply_list(
+    db: Session,
+    db_inbounds: List[Inbound],
+    items: List[Any],
+    options: Optional[List[Any]] = None,
+) -> None:
     for db_inbound in db_inbounds:
-        for item in items:
-            if isinstance(item, dict) and item.get("id") == db_inbound.key:
-                apply_reply(db, db_inbound, item)
-                break
-        else:
-            if not db_inbound.missing_since:
-                _save(db, db_inbound, missing_since=datetime.utcnow())
+        item = find_row(items, db_inbound.key)
+        if item is not None:
+            apply_reply(db, db_inbound, item, find_row(options, db_inbound.key))
+        elif not db_inbound.missing_since:
+            _save(db, db_inbound, missing_since=datetime.utcnow())
 
 
 def _save(db: Session, db_inbound: Inbound, **values) -> bool:
@@ -130,16 +159,18 @@ def detached_inbounds(db: Session, db_host: Host) -> List[Inbound]:
 def refresh_host(db: Session, db_host: Host) -> Optional[str]:
     """Returns the error text, or None when x-ui answered."""
     host_id, db_inbounds = db_host.id, detached_inbounds(db, db_host)
-    items, error = None, NO_ANSWER
+    items, options, error = None, None, NO_ANSWER
     try:
         with XUI(host=HostConnection.from_orm(db_host), timeout=STEP_SECONDS) as xui:
             items = xui.api.list_inbounds(timeout=LIST_SECONDS)
+            if any(on_node(find_row(items, i.key)) for i in db_inbounds):
+                options = xui.api.list_options(timeout=LIST_SECONDS)
     except Exception as failure:
         logger.warning(f"Host {host_id} was not refreshed: {type(failure).__name__}")
         error = contact_error(failure)
     if items is not None:
         error = None
-        apply_list(db, db_inbounds, items)
+        apply_list(db, db_inbounds, items, options)
     record_contact(db, host_id, error)
     return error
 

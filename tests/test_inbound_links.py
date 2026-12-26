@@ -331,13 +331,11 @@ class SameAnswersTest(unittest.TestCase):
         self.assertLess(body.index("path=/first"), body.index("path=/second"))
         self.assertEqual(self.check(1, q="equal", plain=True, info=False), 2)
 
-    def test_a_row_that_failed_still_fails(self):
+    def test_a_row_that_failed_is_left_out(self):
         with patch("socket.gethostbyname", fake_lookup):
-            for answer in (
-                lambda: self.check(3, resolve=True),
-                lambda: sub(UUID % 3, request=None, resolve=True, db=self.db),
-            ):
-                self.assertRaises(TypeError, answer)
+            self.assertRaises(TypeError, self.check, 3, resolve=True)
+            answer = sub(UUID % 3, request=None, resolve=True, db=self.db)
+        self.assertEqual(answer.status_code, 200)
 
     def test_one_query_loads_the_links(self):
         self.db.expunge_all()
@@ -360,12 +358,12 @@ class LinkTest(unittest.TestCase):
         )
         inbound = SimpleNamespace(flow=None)
         empty = dict.fromkeys(("host", "sni", "sid", "pbk", "spx", "alpns"))
-        good = SimpleNamespace(inbound=inbound, **empty, **values)
+        good = SimpleNamespace(inbound=inbound, pinned=True, **empty, **values)
         self.assertIn("security=tls", write_link(good, UUID % 1, "a", "b"))
         for name in ("network", "security", "finger_print"):
             with self.subTest(name), self.assertRaises(ValueError):
                 bad = SimpleNamespace(
-                    inbound=inbound, **empty, **{**values, name: None}
+                    inbound=inbound, pinned=True, **empty, **{**values, name: None}
                 )
                 write_link(bad, UUID % 1, "a", "b")
 

@@ -24,6 +24,7 @@ FIXED = {
     "protocol",
     "enable",
     "internal_only",
+    "disable_flow",
     "address",
     "port",
     "network",
@@ -135,6 +136,7 @@ def _params(protocol, network=None, security="none", **groups):
         "protocol": protocol,
         "enable": True,
         "internal_only": False,
+        "disable_flow": False,
         "address": None,
         "port": 443,
         "network": network,
@@ -870,6 +872,22 @@ class ReadInboundTests(unittest.TestCase):
             download({"port": 443, "finalmask": finalmask}),
             {"port": 443, "finalmask": kept},
         )
+        hidden = {**finalmask, "udp": [{"type": "filter", "settings": {"ips": ["S"]}}]}
+        for wrap in (
+            lambda inner: {"xhttpSettings": {"downloadSettings": inner}},
+            lambda inner: {"splithttpSettings": {"downloadSettings": inner}},
+            lambda inner: {"xhttpSettings": {"extra": {"downloadSettings": inner}}},
+            lambda inner: {"XHTTPSettings": {"DownloadSettings": inner}},
+        ):
+            with self.subTest(wrap({})):
+                self.assertEqual(
+                    download(
+                        wrap(
+                            wrap({"port": 1, "FinalMask": hidden, "finalmask": hidden})
+                        )
+                    ),
+                    wrap(wrap({"port": 1, "finalmask": kept})),
+                )
         for nothing in ({"finalmask": {"note": "SECRET"}}, {"FinalMask": finalmask}):
             self.assertEqual(download({"port": 443, **nothing}), {"port": 443})
 
@@ -950,6 +968,9 @@ class ReadInboundTests(unittest.TestCase):
         deep = {}
         for _ in range(2000):
             deep = {"a": deep}
+        downloads = {}
+        for _ in range(5):  # each level would copy all levels below it
+            downloads = {"finalmask": {"quicParams": {"downloadSettings": downloads}}}
         cases = (
             None,
             [],
@@ -967,6 +988,13 @@ class ReadInboundTests(unittest.TestCase):
             {**good, "streamSettings": "[]"},
             {**good, "settings": 5},
             {**good, "streamSettings": {"finalmask": {"quicParams": deep}}},
+            {
+                **good,
+                "streamSettings": {
+                    "network": "xhttp",
+                    "xhttpSettings": {"downloadSettings": downloads},
+                },
+            },
         )
         for number, bad in enumerate(cases):
             with self.subTest(number), self.assertRaises(UnreadableInbound):
@@ -1024,6 +1052,13 @@ class ReadInboundTests(unittest.TestCase):
                 )
 
 
+class DisableFlowTests(unittest.TestCase):
+    def test_only_true_turns_the_flow_off(self):
+        for value, off in ((True, True), (False, False), (None, False), ("yes", False)):
+            params = read_inbound(_inbound("vless", disableFlow=value)).params
+            self.assertIs(params["disable_flow"], off)
+
+
 class AddressTests(unittest.TestCase):
     def _read(self, node="", **fields):
         params = read_inbound(_inbound("vless", **fields), {"nodeAddress": node}).params
@@ -1071,11 +1106,12 @@ class AddressTests(unittest.TestCase):
             with self.subTest(listen):
                 self.assertEqual(self._read(listen=listen), (address, internal))
 
-    def test_a_fallback_child_is_internal_only(self):
-        self.assertEqual(
-            self._read(fallbackParent={"masterId": 3, "path": "/x"}), (None, True)
-        )
-        self.assertEqual(self._read(fallbackParent=None), (None, False))
+    def test_a_fallback_child_with_a_public_address_is_not_internal(self):
+        parent = {"masterId": 3, "path": "/x"}
+        for listen, internal in (("", False), ("127.0.0.1", True)):
+            self.assertEqual(
+                self._read(fallbackParent=parent, listen=listen), (None, internal)
+            )
 
 
 if __name__ == "__main__":

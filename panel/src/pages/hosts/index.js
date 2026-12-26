@@ -7,6 +7,7 @@ import columns from './columns';
 import HttpService from 'components/httpService';
 import AddEdit from './add_edit';
 import HostCheckDialog from './check';
+import SwitchLinks from 'pages/inbounds/links/Switch';
 import FilterDrawer from 'components/filter_drawer';
 import PageHeader from 'components/page_header';
 import { Form, Formik } from 'formik';
@@ -31,6 +32,7 @@ const Hosts = () => {
   const deleteRef = useRef();
   const copyRef = useRef();
   const checkRef = useRef();
+  const switchRef = useRef();
 
   const [item, setItem] = useState([]);
   const [isLoadingDelete, setIsLoadingDelete] = useState(false);
@@ -129,6 +131,7 @@ const Hosts = () => {
       />
 
       <HostCheckDialog ref={checkRef} />
+      <SwitchLinks ref={switchRef} />
 
       <Danger
         refrence={deleteRef}
@@ -190,6 +193,12 @@ const Hosts = () => {
               icon: 'refresh',
               color: 'primary',
               name: 'Refresh'
+            },
+            {
+              onClick: ({ row }) => switchRef.current.open({ host_id: row.id }),
+              icon: 'sync',
+              color: 'primary',
+              name: 'Switch links to x-ui'
             },
             {
               onClick: (data) => handleAlert(data, deleteRef),

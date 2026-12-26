@@ -18,6 +18,7 @@ from src.database import Base
 from src.hosts.models import Host, HostZone
 from src.inbounds.models import Inbound, InboundLink
 from src.inbounds.schemas import InboundType
+from src.subscription import router
 
 FIRST = "11111111-1111-4111-8111-111111111111"
 SECOND = "22222222-2222-4222-8222-222222222222"
@@ -136,9 +137,26 @@ class FingerprintTest(unittest.TestCase):
         self.db.commit()
         self.assertEqual(fingerprint(self.db)[-1], "zone=3 no account")
 
-    def test_a_broken_zone_is_reported_without_its_values(self):
-        self.link_of(1).alpn = "n1.example.com{"
+    def break_zone(self, broken):
+        """Reading the links of this zone fails."""
+        read = router.get_links_of_zone
+
+        def links(db, host_zone_id, q=None):
+            if host_zone_id == broken:
+                raise ValueError("n1.example.com")
+            return read(db=db, host_zone_id=host_zone_id, q=q)
+
+        patcher = patch.object(router, "get_links_of_zone", links)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_broken_link_is_one_line_less(self):
+        self.link_of(1).alpn = "{"
         self.db.commit()
+        self.assertIn(" lines=0 ", fingerprint(self.db)[0])
+
+    def test_a_broken_zone_is_reported_without_its_values(self):
+        self.break_zone(1)
         lines = fingerprint(self.db)
         self.assertEqual(
             lines[:3],
@@ -171,8 +189,7 @@ class FingerprintTest(unittest.TestCase):
         self.assertEqual(self.run_main().splitlines(), fingerprint(self.db))
 
     def test_the_command_fails_when_an_answer_failed(self):
-        self.link_of(1).alpn = "{"
-        self.db.commit()
+        self.break_zone(1)
         with self.assertRaises(SystemExit) as stopped:
             self.run_main()
         self.assertIn("do not compare", str(stopped.exception.code))
@@ -197,8 +214,7 @@ class FingerprintTest(unittest.TestCase):
         )
 
     def test_the_command_reads_in_read_only_transactions(self):
-        self.link_of(1).alpn = "{"  # a failed answer ends the transaction
-        self.db.commit()
+        self.break_zone(1)  # a failed answer ends the transaction
         options = []
         event.listen(
             self.engine,

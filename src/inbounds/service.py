@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import List, Tuple, Optional
+from typing import List, Tuple, Optional, Union
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -8,14 +8,14 @@ from sqlalchemy.orm.attributes import flag_modified
 from src.activity.changes import diff, snapshot
 from src.activity.service import record
 from src.hosts.models import Host
-from src.inbounds.links import link_search
+from src.inbounds.links import link_search, name_of
 from src.inbounds.models import Inbound, InboundLink
 from src.inbounds.schemas import (
     InboundCreate,
     InboundLinkCreate,
-    InboundLinkModify,
     InboundModify,
     InboundSecurity,
+    PinnedLink,
 )
 
 InboundSortingOptions = Enum(
@@ -42,18 +42,20 @@ def _record_inbound(
     )
 
 
-def _record_link(
+def record_link(
     db: Session, action: str, row: InboundLink, details: Optional[dict] = None
 ) -> None:
     record(
         db,
         action,
-        summary=f"Link {row.remark} {action.split('.')[1]}",
+        summary=f"Link {name_of(row)} {action.split('.')[1]}",
         details={"link_id": row.id, "inbound_id": row.inbound_id, **(details or {})},
     )
 
 
-def create_inbound(db: Session, db_host: Host, inbound: InboundCreate):
+def create_inbound(
+    db: Session, db_host: Host, inbound: InboundCreate, with_link: bool = True
+):
     db_inbound = Inbound(
         remark=inbound.remark,
         host_id=db_host.id,
@@ -70,6 +72,8 @@ def create_inbound(db: Session, db_host: Host, inbound: InboundCreate):
         path="",
         develop=False,
         security=InboundSecurity.tls,
+        # every field as in x-ui
+        links=[InboundLink(pinned=False)] if with_link else [],
     )
 
     db.add(db_inbound)
@@ -161,28 +165,40 @@ def get_inbound(db: Session, inbound_id: int):
     return db.query(Inbound).filter(Inbound.id == inbound_id).first()
 
 
-def create_link(
-    db: Session, link: InboundLinkCreate, copy_of: Optional[InboundLink] = None
-):
-    db_link = InboundLink(**link.dict())
+LinkSchema = Union[InboundLinkCreate, PinnedLink]
+
+
+def needs_address(db_inbound: Inbound, link: LinkSchema) -> bool:
+    """Customers cannot reach an inbound that listens only on its own server."""
+    return bool(
+        isinstance(link, InboundLinkCreate)
+        and link.enable
+        and not link.develop
+        and (db_inbound.settings or {}).get("internal_only")
+        and not (link.address and link.port)
+    )
+
+
+def create_link(db: Session, link: LinkSchema, copy_of: Optional[InboundLink] = None):
+    db_link = InboundLink(**link.dict(), pinned=isinstance(link, PinnedLink))
     db.add(db_link)
     db.flush()
     if copy_of:
-        _record_link(db, "inbound_link.copied", db_link, {"copy_of": copy_of.id})
+        record_link(db, "inbound_link.copied", db_link, {"copy_of": copy_of.id})
     else:
-        _record_link(db, "inbound_link.created", db_link)
+        record_link(db, "inbound_link.created", db_link)
     db.commit()
     db.refresh(db_link)
     return db_link
 
 
-def update_link(db: Session, db_link: InboundLink, modify: InboundLinkModify):
+def update_link(db: Session, db_link: InboundLink, modify: LinkSchema):
     before = snapshot("inbound_link", db_link)
-    for name, value in modify.dict(exclude={"id"}).items():
+    for name, value in modify.dict().items():
         setattr(db_link, name, value)
     changes = diff("inbound_link", before, db_link)
     if changes:
-        _record_link(db, "inbound_link.edited", db_link, changes)
+        record_link(db, "inbound_link.edited", db_link, changes)
     db.commit()
     db.refresh(db_link)
     return db_link
@@ -190,20 +206,22 @@ def update_link(db: Session, db_link: InboundLink, modify: InboundLinkModify):
 
 def copy_link(db: Session, db_link: InboundLink):
     """Raises ValueError when the link holds a value that no link may have."""
-    values = {name: getattr(db_link, name) for name in InboundLinkCreate.__fields__}
-    # rows from before the links table may hold NULL
-    for name in ("domain", "host", "sni", "address", "path"):
-        values[name] = values[name] or ""
+    schema = PinnedLink if db_link.pinned else InboundLinkCreate
+    values = {name: getattr(db_link, name) for name in schema.__fields__}
+    if db_link.pinned:
+        # rows from before the links table may hold NULL
+        for name in ("domain", "host", "sni", "address", "path"):
+            values[name] = values[name] or ""
     ending = " Clone"
     longest = InboundLink.remark.type.length - len(ending)
-    values["remark"] = (db_link.remark or "")[:longest] + ending
+    values["remark"] = (name_of(db_link) or "")[:longest] + ending
     values["enable"] = bool(db_link.enable)
     values["develop"] = True
-    return create_link(db, InboundLinkCreate(**values), copy_of=db_link)
+    return create_link(db, schema(**values), copy_of=db_link)
 
 
 def remove_link(db: Session, db_link: InboundLink):
-    _record_link(db, "inbound_link.deleted", db_link)
+    record_link(db, "inbound_link.deleted", db_link)
     db.delete(db_link)
     db.commit()
 

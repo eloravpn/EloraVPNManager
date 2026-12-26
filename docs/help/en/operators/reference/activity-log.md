@@ -46,6 +46,7 @@ Both settings take a number from 7 to 3650. 0 keeps the entries forever.
 - Old entries are deleted every night at 03:30, Tehran time. They cannot be restored. When something was deleted, the log has an entry that says how many.
 - Entries cannot be changed or deleted by hand.
 - The log never holds passwords, card numbers, connection links, receipts, or the text a customer typed. For such fields it only says that they changed.
+- Switching links to x-ui adds one entry for each link, also when you switch all links of a host at once.
 - New admins, changed roles and passwords, and Telegram links are not here. They are in the **Activity** tab of [Admins](../how-to/manage-admins.md).
 - An amount appears only when the customer's balance changed.
 
