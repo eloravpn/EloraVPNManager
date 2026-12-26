@@ -23,11 +23,11 @@ docker build --quiet --tag elora-box - <<'DOCKERFILE'
 FROM ubuntu:22.04
 RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
   systemd systemd-sysv dbus docker.io docker-buildx docker-compose-v2 postgresql python3-venv \
-  curl ca-certificates iproute2 openssl procps unzip >/dev/null
+  gcc libpq-dev python3-dev curl ca-certificates iproute2 openssl procps unzip >/dev/null
 CMD ["/sbin/init"]
 DOCKERFILE
 docker run --detach --privileged --cgroupns private --name "$box" --tmpfs /run --tmpfs /run/lock \
-  --volume /var/lib/docker --volume "$root:/repo:ro" elora-box >/dev/null
+  --volume /var/lib/docker --volume /var/lib/containerd --volume "$root:/repo:ro" elora-box >/dev/null
 # Docker mounts /etc/hosts, and `sed -i` cannot replace a mounted file
 docker exec "$box" sh -c 'cp /etc/hosts /tmp/hosts && umount /etc/hosts && cp /tmp/hosts /etc/hosts'
 for _ in $(seq 60); do
