@@ -79,13 +79,26 @@ test('editing keeps the saved password unless a new one is typed', async () => {
   expect(put.mock.calls[0]).toEqual(['hosts/1', { ...saved, name: 'New', id: 1, password: '' }]);
 });
 
-test('an ip that the server leaves out is filled with the domain', async () => {
-  const { put, field } = openForm({ ...row, ip: null, domain: '192.0.2.10' });
-  expect(field('ip')).toHaveValue('192.0.2.10');
+test.each(['192.0.2.10', 'panel.example.com'])(
+  'a host whose ip the server leaves out can be saved (%s)',
+  async (domain) => {
+    const { put, field } = openForm({ ...row, ip: null, domain });
+    expect(field('ip')).toHaveValue('');
+    await save();
+
+    await waitFor(() => expect(put).toHaveBeenCalled());
+    expect(put.mock.calls[0][1].ip).toBe('');
+  }
+);
+
+test('an ip that is not IPv4 is refused', async () => {
+  const { put, field } = openForm(row);
+  await userEvent.clear(field('ip'));
+  await userEvent.type(field('ip'), 'panel.example.com');
   await save();
 
-  await waitFor(() => expect(put).toHaveBeenCalled());
-  expect(put.mock.calls[0][1].ip).toBe('192.0.2.10');
+  expect(await screen.findByText('Is not in correct IP Address')).toBeInTheDocument();
+  expect(put).not.toHaveBeenCalled();
 });
 
 test('a new host needs a password', async () => {
@@ -214,7 +227,6 @@ test('Test connection marks the missing fields and does not send', async () => {
   await click('Test connection');
 
   expect(await screen.findByText('password is a required field')).toBeInTheDocument();
-  expect(screen.getByText('ip is a required field')).toBeInTheDocument();
   expect(screen.queryByText('name is a required field')).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });

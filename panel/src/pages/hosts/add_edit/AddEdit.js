@@ -27,13 +27,13 @@ const validationSchema = yup.object({
   type: yup.string().required(),
   enable: yup.boolean().required(),
   master: yup.boolean().required(),
+  // blank: the server stores the domain
   ip: yup
     .string()
     .matches(
       /^(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/,
-      'Is not in correct IP Address'
-    )
-    .required(),
+      { message: 'Is not in correct IP Address', excludeEmptyString: true }
+    ),
   domain: yup
     .string()
     .matches(
@@ -66,7 +66,7 @@ const initialForm = {
 const editForm = (host) => ({
   ...Object.fromEntries([...Object.keys(initialForm), 'id'].map((key) => [key, host[key]])),
   // the server leaves out an ip that is the domain
-  ip: host.ip ?? host.domain ?? '',
+  ip: host.ip ?? '',
   password: ''
 });
 

@@ -315,6 +315,29 @@ class HostPasswordTest(unittest.TestCase):
         with self.assertRaises(ValidationError):
             self.request(HostCreate, domain=" ")
 
+    def test_a_number_follows_the_same_rules_as_a_text(self):
+        for schema in (HostCreate, HostModify, HostCheckRequest):
+            self.assertEqual(self.request(schema, api_path=80).api_path, "/80")
+            with self.assertRaises(ValidationError):
+                self.request(schema, domain=5)
+        with self.assertRaises(ValidationError):
+            self.request(HostModify, link_address=5)
+
+    def test_an_old_path_that_is_too_long_can_be_replaced(self):
+        self.host.api_path = "/" + "a" * 500
+        self.assertTrue(
+            connection_moved(self.host, self.modify(api_path="/s/panel/api"))
+        )
+
+    def test_a_domain_that_is_another_hosts_ip_is_a_conflict(self):
+        endpoint = next(
+            r.endpoint for r in router.host_router.routes if "PUT" in r.methods
+        )
+        body = self.modify(domain="192.0.2.20", ip="", password="n3w")
+        with self.assertRaises(HTTPException) as raised:
+            endpoint(self.host.id, body, None, db=self.db, admin=None)
+        self.assertEqual(raised.exception.status_code, 409)
+
     def test_a_response_never_fails_on_an_old_row(self):
         for name in "name domain port username ip api_path enable master".split():
             setattr(self.host, name, None)

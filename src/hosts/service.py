@@ -14,7 +14,7 @@ from src.hosts.schemas import (
     HostModify,
     HostZoneCreate,
     HostZoneModify,
-    clean_path,
+    slashed_path,
 )
 from src.inbounds.models import Inbound
 from src.inbounds.schemas import InboundCreate
@@ -107,7 +107,7 @@ def connection_moved(db_host: Host, modify: HostModify) -> bool:
         return (
             (host.domain or host.ip or "").strip(),
             host.port,
-            clean_path(host.api_path or ""),
+            slashed_path(host.api_path or ""),
         )
 
     https_off = bool(db_host.master) and not modify.master

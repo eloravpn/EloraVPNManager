@@ -82,12 +82,16 @@ def clean_address(value):
     return value
 
 
-def clean_path(value):
+def slashed_path(value: str) -> str:
     """/a/b, or empty."""
+    value = value.strip().strip("/")
+    return f"/{value}" if value else ""
+
+
+def clean_path(value):
     if not isinstance(value, str):
         return value
-    value = value.strip().strip("/")
-    value = f"/{value}" if value else ""
+    value = slashed_path(value)
     if len(value) > 400:
         raise ValueError("The path is too long")
 
@@ -138,8 +142,8 @@ class HostCheckRequest(HostConnection):
     password: Optional[str] = Field(None, repr=False)
     port: int = Field(..., ge=1, le=65535)
 
-    _domain = validator("domain", pre=True, allow_reuse=True)(clean_address)
-    _api_path = validator("api_path", pre=True, allow_reuse=True)(clean_path)
+    _domain = validator("domain", allow_reuse=True)(clean_address)
+    _api_path = validator("api_path", allow_reuse=True)(clean_path)
 
 
 class HostResponse(Host):
@@ -178,10 +182,8 @@ class HostWrite(Host):
     username: str = Field(..., max_length=34)
     ip: Optional[str] = Field(None, max_length=128)
 
-    _domain = validator("domain", "link_address", pre=True, allow_reuse=True)(
-        clean_address
-    )
-    _api_path = validator("api_path", pre=True, allow_reuse=True)(clean_path)
+    _domain = validator("domain", "link_address", allow_reuse=True)(clean_address)
+    _api_path = validator("api_path", allow_reuse=True)(clean_path)
 
     @validator("name")
     def validate_name(cls, name: str):

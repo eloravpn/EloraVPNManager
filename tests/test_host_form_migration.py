@@ -7,6 +7,7 @@ import glob
 import importlib.util
 import os
 import unittest
+from datetime import datetime
 
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
@@ -23,6 +24,7 @@ host = sa.Table(
     sa.Column("id", sa.Integer, primary_key=True),
     sa.Column("domain", sa.String(128), unique=True),
     sa.Column("ip", sa.String(128), unique=True),
+    sa.Column("modified_at", sa.DateTime),
 )
 inbound = sa.Table("inbound", old, sa.Column("id", sa.Integer, primary_key=True))
 
@@ -37,6 +39,9 @@ HOSTS = [  # id, domain, ip, domain after
 ]
 
 
+MODIFIED = datetime(2025, 6, 7, 8, 9, 10, 111213)
+
+
 class HostFormMigrationTest(unittest.TestCase):
     def setUp(self):
         engine = sa.create_engine(os.environ.get("MIGRATION_TEST_URL", "sqlite://"))
@@ -45,7 +50,11 @@ class HostFormMigrationTest(unittest.TestCase):
         self.addCleanup(self.conn.close)  # rolls back
         old.create_all(self.conn, checkfirst=False)
         self.conn.execute(
-            host.insert(), [dict(id=i, domain=d, ip=ip) for i, d, ip, _ in HOSTS]
+            host.insert(),
+            [
+                dict(id=i, domain=d, ip=ip, modified_at=MODIFIED)
+                for i, d, ip, _ in HOSTS
+            ],
         )
         (path,) = glob.glob(os.path.join(VERSIONS, "*_add_host_form_columns.py"))
         spec = importlib.util.spec_from_file_location("host_form_columns", path)
@@ -65,7 +74,9 @@ class HostFormMigrationTest(unittest.TestCase):
 
     def test_up_and_down(self):
         self.run_revision("upgrade")
-        self.assertEqual(self.columns("host"), {"id", "domain", "ip", "link_address"})
+        self.assertEqual(self.columns("host"), {*host.columns.keys(), "link_address"})
+        modified = self.conn.execute(sa.select(host.c.modified_at)).scalars()
+        self.assertEqual(set(modified), {MODIFIED})
         self.assertEqual(
             self.columns("inbound"), {"id", "accounts_off", "flow_pending"}
         )
