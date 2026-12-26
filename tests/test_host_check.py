@@ -1040,6 +1040,9 @@ def link(address="a.example.com", port=443, **changes):
         network=InboundNetwork.ws.value,
         enable=True,
         develop=False,
+        pinned=True,
+        **dict.fromkeys("security sni host path finger_print".split()),
+        **dict.fromkeys("alpns pbk sid spx".split()),
     )
     data.update(changes)
     return SimpleNamespace(**data)

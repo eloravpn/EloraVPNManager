@@ -1,4 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Any, Dict
+
+from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -9,14 +13,19 @@ from src.database import get_db
 from src.inbounds.schemas import (
     InboundCreate,
     InboundLinkCreate,
-    InboundLinkModify,
     InboundLinkResponse,
     InboundsResponse,
     InboundModify,
     InboundResponse,
+    PinnedLink,
 )
 
 router = APIRouter()
+
+NEEDS_ADDRESS = (
+    "This inbound listens only on its own server. Enter the address and port "
+    "that customers use, or do not show the link."
+)
 
 
 @router.post("/inbounds/", response_model=InboundResponse)
@@ -127,8 +136,11 @@ def add_link(
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_owner),
 ):
-    if not service.get_inbound(db, link.inbound_id):
+    db_inbound = service.get_inbound(db, link.inbound_id)
+    if not db_inbound:
         raise HTTPException(status_code=404, detail="Inbound not found")
+    if service.needs_address(db_inbound, link):
+        raise HTTPException(status_code=400, detail=NEEDS_ADDRESS)
 
     return service.create_link(db, link)
 
@@ -136,15 +148,27 @@ def add_link(
 @router.put("/inbound-links/{link_id}", response_model=InboundLinkResponse)
 def modify_link(
     link_id: int,
-    link: InboundLinkModify,
+    values: Dict[str, Any] = Body(...),
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_owner),
 ):
     db_link = service.get_link(db, link_id)
     if not db_link:
         raise HTTPException(status_code=404, detail="Link not found")
-    if not service.get_inbound(db, link.inbound_id):
+
+    # the two kinds of links have other rules, and only a switch changes the kind
+    try:
+        link = (PinnedLink if db_link.pinned else InboundLinkCreate).parse_obj(values)
+    except ValidationError as error:
+        raise RequestValidationError(
+            [{**one, "loc": ("body", *one["loc"])} for one in error.errors()]
+        )
+
+    db_inbound = service.get_inbound(db, link.inbound_id)
+    if not db_inbound:
         raise HTTPException(status_code=404, detail="Inbound not found")
+    if service.needs_address(db_inbound, link):
+        raise HTTPException(status_code=400, detail=NEEDS_ADDRESS)
 
     return service.update_link(db, db_link, link)
 

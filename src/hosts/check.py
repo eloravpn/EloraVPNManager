@@ -16,7 +16,7 @@ from urllib3.util.connection import allowed_gai_family
 
 from src.hosts.models import Host
 from src.hosts.schemas import HostConnection, HostType
-from src.inbounds.links import is_shown
+from src.inbounds.links import is_shown, name_of, values_of
 from src.inbounds.remote import UnreadableInbound, read_inbound
 from src.inbounds.schemas import InboundNetwork
 from src.logger import logger
@@ -127,12 +127,15 @@ def customer_addresses(db_host: Host) -> List[CustomerAddress]:
     found = {}
     for inbound in db_host.inbounds:
         for link in inbound.links:
-            if is_shown(link):
-                udp = link.network == InboundNetwork.kcp.value
+            if not is_shown(link):
+                continue
+            values = values_of(link)
+            if values.address and values.port:
+                udp = values.network == InboundNetwork.kcp.value
                 found.setdefault(
-                    (link.address, link.port, udp),
+                    (values.address, values.port, udp),
                     CustomerAddress(
-                        link.remark or "", link.address or "", link.port, udp
+                        name_of(link) or "", values.address, values.port, udp
                     ),
                 )
     return list(found.values())[:MAX_CUSTOMER_ADDRESSES]

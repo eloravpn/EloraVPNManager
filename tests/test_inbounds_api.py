@@ -3,6 +3,7 @@ import unittest
 from datetime import datetime
 
 from fastapi import HTTPException
+from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import Session
@@ -18,13 +19,13 @@ from src.inbounds.schemas import (
     InboundCreate,
     InboundFlow,
     InboundLinkCreate,
-    InboundLinkModify,
     InboundLinkResponse,
     InboundModify,
     InboundResponse,
     InboundSecurity,
     InboundsResponse,
     InboundType,
+    PinnedLink,
 )
 from src.subscription.router import sub
 from src.users.models import User
@@ -44,6 +45,8 @@ OLD_COLUMNS = (
 SAVED = {
     "protocol": "shadowsocks",
     "enable": True,
+    "internal_only": False,
+    "address": None,
     "port": 8443,
     "network": "tcp",
     "security": "none",
@@ -164,7 +167,11 @@ class InboundTest(InboundsApiCase):
         body = InboundResponse.from_orm(inbound)
         self.assertEqual((body.port, body.network, body.security), (None, None, None))
         self.assertEqual((body.protocol, body.x_ui_state), ("trojan", "not_read"))
-        self.assertEqual((body.links, body.enable), ([], True))
+        self.assertTrue(body.enable)
+        # one link that takes every value from x-ui
+        (link,) = body.links
+        self.assertEqual((link.pinned, link.enable, link.remark), (False, True, None))
+        self.assertIn("not read", link.problem)
 
     def test_editing_leaves_the_old_columns_alone(self):
         old = dict.fromkeys(("domain", "request_host", "sni", "address", "path"), "x")
@@ -290,6 +297,7 @@ class InboundTest(InboundsApiCase):
                 set(
                     "id remark host_id host key type protocol flow enable port network"
                     " security x_ui_state missing_since other_protocol links"
+                    " link_defaults"
                     " created_at modified_at".split()
                 ),
             )
@@ -428,8 +436,8 @@ class LinkApiTest(InboundsApiCase):
         )[0]
 
     def create(self, **changes):
-        link = InboundLinkCreate(**self.values(**changes))
-        return router.add_link(link, db=self.db, admin=None)
+        link = PinnedLink(**self.values(**changes))
+        return router.service.create_link(self.db, link)
 
     def copy(self, link):
         return router.copy_link(link.id, db=self.db, admin=None)
@@ -460,7 +468,7 @@ class LinkApiTest(InboundsApiCase):
         changes = dict(
             inbound_id=flow.id, remark="New", security="none", alpns=["h3"], path=""
         )
-        modify = InboundLinkModify(id=link.id, **self.values(**changes))
+        modify = self.values(**changes)
         edited = router.modify_link(link.id, modify, db=self.db, admin=None)
         self.assertEqual(
             self.stored(link.id),
@@ -521,6 +529,7 @@ class LinkApiTest(InboundsApiCase):
                 self.assertEqual(self.db.query(InboundLink).count(), before)
 
     def test_no_request_can_hold_a_value_that_breaks_links(self):
+        link = self.create()
         for bad in (
             *(dict([(n, None)]) for n in ("path", "remark", "address", "port")),
             *(
@@ -537,9 +546,9 @@ class LinkApiTest(InboundsApiCase):
             *(dict([(name, "x" * (size + 1))]) for name, size in SIZES.items()),
             *(dict([(name, f"a{char}")]) for name in SIZES for char in CONTROL),
         ):
-            for schema in (InboundLinkCreate, InboundLinkModify):
-                with self.subTest(bad), self.assertRaises(ValidationError):
-                    schema(id=1, **self.values(**bad))
+            with self.subTest(bad), self.assertRaises(RequestValidationError):
+                values = self.values(**bad)
+                router.modify_link(link.id, values, db=self.db, admin=None)
 
     def test_the_longest_and_unusual_values_are_kept(self):
         for good in (
@@ -566,16 +575,14 @@ class LinkApiTest(InboundsApiCase):
                 self.listed()
                 .inbounds[0]
                 .links[0]
-                .dict(include=set(InboundLinkModify.__fields__))
+                .dict(include=set(PinnedLink.__fields__))
             )
             sent = {
                 name: ("" if name in texts else False) if value is None else value
                 for name, value in shown.items()
                 if value is not None or name in (*texts, "enable", "develop")
             }
-            edited = router.modify_link(
-                old.id, InboundLinkModify(**sent), db=self.db, admin=None
-            )
+            edited = router.modify_link(old.id, sent, db=self.db, admin=None)
             self.assertEqual(edited.port, 0)
             old = edited
 
@@ -609,10 +616,9 @@ class LinkApiTest(InboundsApiCase):
         link = self.create()
         unknown = InboundLinkCreate(**self.values(inbound_id=99))
         self.fails(404, router.add_link, unknown)
-        modify = InboundLinkModify(id=link.id, **self.values(inbound_id=99))
+        modify = self.values(inbound_id=99)
         self.fails(404, router.modify_link, link.id, modify)
-        modify = InboundLinkModify(id=99, **self.values())
-        self.fails(404, router.modify_link, 99, modify)
+        self.fails(404, router.modify_link, 99, self.values())
         self.fails(404, router.copy_link, 99)
         self.fails(404, router.delete_link, 99)
 
