@@ -823,6 +823,15 @@ class WaitingTest(AccountsCase):
             self.assertEqual(limits["timeout"], expected)
             self.assertEqual(limits["sign_in_timeout"], 4)
 
+    def test_the_sign_in_of_the_other_jobs_has_the_time_of_the_setting(self):
+        with (
+            patch.object(config, "X_UI_REQUEST_TIMEOUT", 25),
+            patch.object(accounts, "XUI", side_effect=RuntimeError) as xui,
+            self.assertLogs("uvicorn.default"),
+        ):
+            account_jobs._get_xui_for_host(self.db, 1, {})
+        self.assertEqual(xui.call_args.kwargs["sign_in_timeout"], 25)
+
     def test_done_is_saved_and_recorded(self):
         account_jobs.turn_off_accounts()
         saved = self.saved()

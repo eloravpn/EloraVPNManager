@@ -34,11 +34,13 @@ def add_host(
     if not db_host_zone:
         raise HTTPException(
             status_code=404,
-            detail="Hose Zone not found with id " + host.host_zone_id,
+            detail=f"Host Zone not found with id {host.host_zone_id}",
         )
 
     try:
         db_host = service.create_host(db=db, db_host_zone=db_host_zone, host=host)
+    except service.PasswordRequired as error:
+        raise HTTPException(status_code=400, detail=str(error))
     except IntegrityError:
         raise HTTPException(status_code=409, detail="Host already exists")
 

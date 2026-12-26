@@ -75,7 +75,8 @@ def _get_xui_for_host(
         return None
 
     try:
-        xui = sign_in(host)
+        # with less time a slow host would drop out
+        xui = sign_in(host, sign_in_seconds=config.X_UI_REQUEST_TIMEOUT)
         cache[host_id] = xui
         return xui
     except Exception as error:

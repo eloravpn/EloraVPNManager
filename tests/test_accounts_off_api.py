@@ -195,6 +195,17 @@ class SwitchTest(ApiCase):
         self.edit_host(name="Renamed")
         self.assertEqual(self.saved(1000).accounts_off, "done")
 
+    def test_a_moved_host_that_stays_on_asks_again_for_what_is_off(self):
+        self.add_server_inbound(1, enable=False, accounts_off="done")
+        self.add_server_inbound(2)
+        self.add_server_inbound(3, enable=False)
+        self.xui.down = True  # so it stays pending
+        self.edit_host(password="n3w", port=2054)
+        self.assertEqual(
+            [self.saved(id_).accounts_off for id_ in (1000, 2000, 3000)],
+            ["pending", None, None],
+        )
+
     def test_a_moved_host_that_is_off_is_done_again_at_once(self):
         self.add_server_inbound(enable=False, accounts_off="done")
         self.elsewhere(Host, 1, enable=False)
@@ -232,6 +243,25 @@ class SwitchTest(ApiCase):
         self.assertFalse(self.saved_host().enable)
         self.edit_host(enable=True, password="n3w")
         self.assertTrue(self.saved_host().enable)
+
+    def test_a_new_host_that_is_on_needs_a_password_and_a_zone(self):
+        body = dict(
+            host_zone_id=1,
+            name="New",
+            domain="new.example.com",
+            port=2053,
+            username="admin",
+            api_path="",
+            enable=True,
+            master=True,
+        )
+        for blank in ("", "  "):
+            answer = self.call("POST", "/hosts/", {**body, "password": blank}, 400)
+            self.assertEqual(answer["detail"], hosts_router.service.PASSWORD_MISSING)
+        self.assertIsNone(self.saved_host(2))
+        self.call("POST", "/hosts/", {**body, "password": "n", "host_zone_id": 9}, 404)
+        self.call("POST", "/hosts/", {**body, "password": "", "enable": False})
+        self.assertFalse(self.saved_host(2).enable)
 
 
 class AskTest(ApiCase):

@@ -69,7 +69,18 @@ def filled_ip(host: HostCreate, db_host: Optional[Host] = None) -> str:
     return host.domain if followed or not host.ip else host.ip
 
 
+PASSWORD_REQUIRED = (
+    "Enter the password again: the panel address, port, path or HTTPS changed"
+)
+PASSWORD_MISSING = "Enter the password first: this host has none, so it cannot be on"
+
+
+class PasswordRequired(ValueError):
+    """Its text is for the admin."""
+
+
 def create_host(db: Session, host: HostCreate, db_host_zone: HostZone = None):
+    require_password(None, host)
     db_host = Host(
         name=host.name,
         host_zone_id=1 if db_host_zone is None else db_host_zone.id,
@@ -93,18 +104,6 @@ def create_host(db: Session, host: HostCreate, db_host_zone: HostZone = None):
     return db_host
 
 
-PASSWORD_REQUIRED = (
-    "Enter the password again: the panel address, port, path or HTTPS changed"
-)
-
-
-PASSWORD_MISSING = "Enter the password first: this host has none, so it cannot be on"
-
-
-class PasswordRequired(ValueError):
-    """Its text is for the admin."""
-
-
 def connection_moved(db_host: Host, modify: HostModify) -> bool:
     """True when the saved password would be sent somewhere else, or unencrypted."""
 
@@ -120,14 +119,22 @@ def connection_moved(db_host: Host, modify: HostModify) -> bool:
     return https_off or target(db_host) != target(modify)
 
 
-def update_host(db: Session, db_host: Host, modify: HostModify):
-    new_password = (modify.password or "").strip()
-    if not new_password and connection_moved(db_host, modify):
+def require_password(
+    db_host: Optional[Host], host: Union[HostCreate, HostModify]
+) -> None:
+    if (host.password or "").strip():
+        return
+    if db_host and connection_moved(db_host, host):
         raise PasswordRequired(PASSWORD_REQUIRED)
-    turned = bool(modify.enable) != bool(db_host.enable)
-    if turned and modify.enable and not (new_password or db_host.password):
+    was_on = db_host and db_host.enable
+    if host.enable and not was_on and not (db_host and db_host.password):
         raise PasswordRequired(PASSWORD_MISSING)
 
+
+def update_host(db: Session, db_host: Host, modify: HostModify):
+    require_password(db_host, modify)
+    new_password = (modify.password or "").strip()
+    turned = bool(modify.enable) != bool(db_host.enable)
     moved = connection_moved(db_host, modify) or (
         (db_host.type, bool(db_host.master)) != (modify.type, bool(modify.master))
     )
@@ -151,7 +158,7 @@ def update_host(db: Session, db_host: Host, modify: HostModify):
     db_host.enable = modify.enable
     db_host.type = modify.type
     for db_inbound, was_on in were_on:
-        switched(db_inbound, was_on, moved and not modify.enable)
+        switched(db_inbound, was_on, moved)
         flag_modified(db_inbound, "modified_at")  # nobody edited the inbound
     changes = diff("host", before, db_host)
     if changes:

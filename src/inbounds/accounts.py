@@ -17,6 +17,7 @@ from typing import (
     Optional,
     Set,
     Tuple,
+    Union,
 )
 
 from fastapi import BackgroundTasks, HTTPException
@@ -66,7 +67,11 @@ class NotReached(RuntimeError):
     """x-ui did not answer, so nothing is known about the accounts."""
 
 
-def sign_in(host: Host, for_admin: bool = False) -> XUI:
+def sign_in(
+    host: Union[Host, HostConnection],
+    for_admin: bool = False,
+    sign_in_seconds: float = STEP_SECONDS,
+) -> XUI:
     """The only client to use under a host's lock: a dead host fails soon, and every
     request ends. A reset that we gave up on would still be carried out, so the jobs
     give a large inbound its time."""
@@ -79,7 +84,7 @@ def sign_in(host: Host, for_admin: bool = False) -> XUI:
             if for_admin
             else max(config.X_UI_REQUEST_TIMEOUT, JOB_SECONDS)
         ),
-        sign_in_timeout=STEP_SECONDS,
+        sign_in_timeout=sign_in_seconds,
     )
 
 
