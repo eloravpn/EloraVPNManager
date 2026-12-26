@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import CustomGrid from 'components/grid_data';
 import { Box } from '@mui/system';
+import { Add } from '@mui/icons-material';
+import Button from 'components/button';
 import columns from './columns';
 import HttpService from 'components/httpService';
 import AddEdit from './add_edit';
@@ -17,6 +20,8 @@ import useHosts from 'hooks/useHosts';
 import Select from 'components/formik/select';
 import GLOBAL from 'components/variables';
 import FormObserver from 'components/formik/observer';
+import ConfirmRequest from './ConfirmRequest';
+import { accountsState, MAY_WORK } from './state';
 
 const pageName = 'Inbounds';
 const EMPTY_FILTERS = { enable: -1 };
@@ -32,9 +37,10 @@ const Inbounds = () => {
   const createRef = useRef();
   const gridRef = useRef();
   const filterRef = useRef();
-  const deleteRef = useRef();
+  const confirmRef = useRef();
   const deleteClientsRef = useRef();
   const linksRef = useRef();
+  const navigate = useNavigate();
 
   const { getHosts, hosts, isLoading } = useHosts();
 
@@ -46,10 +52,25 @@ const Inbounds = () => {
   const [item, setItem] = useState([]);
   const [isLoadingDelete, setIsLoadingDelete] = useState(false);
 
-  const handleAlert = ({ row }) => {
-    setItem(row);
-    deleteRef.current.open();
-  };
+  const handleDelete = ({ row }) =>
+    confirmRef.current.open({
+      texts: [
+        `Delete "${row.remark ?? 'No Name'}"?${lostLinks(row.links)} Elora's accounts on it are deleted on the server. This can't be undone.`
+      ],
+      label: 'Delete',
+      method: 'delete',
+      url: `${api.inbounds}/${row.id}`
+    });
+
+  const handleTurnOff = ({ row }) =>
+    confirmRef.current.open({
+      texts: [
+        `Turn off the accounts of "${row.remark ?? 'No Name'}" on the server? Connections with them stop working.`
+      ],
+      label: 'Turn off',
+      method: 'post',
+      url: `${api.middleware}/inbounds/${row.id}/turn-off-accounts`
+    });
 
   const handleDeleteClientsAlert = ({ row }) => {
     setItem(row);
@@ -64,22 +85,6 @@ const Inbounds = () => {
   const editRow = (data) => {
     gridRef.current.editRow(data);
     setItem({});
-  };
-
-  const handleDelete = () => {
-    setIsLoadingDelete(true);
-    HttpService()
-      .delete(`${api.inbounds}/${item?.id}`)
-      .then(() => {
-        gridRef.current.deleteRow(item);
-        deleteRef.current.close();
-      })
-      .catch((err) => {
-        Http.error(err);
-      })
-      .finally(() => {
-        setIsLoadingDelete(false);
-      });
   };
 
   const handleDeleteClients = () => {
@@ -107,12 +112,7 @@ const Inbounds = () => {
       <FilterDrawer ref={filterRef} gridRef={gridRef} initialValues={EMPTY_FILTERS}>
         <SelectBadge name="enable" options={GLOBAL.allEnableStatus} label="Status" />
       </FilterDrawer>
-      <Danger
-        refrence={deleteRef}
-        onDelete={handleDelete}
-        onDeleteLoading={isLoadingDelete}
-        title={`Delete "${item?.remark ?? 'No Name'}"?${lostLinks(item?.links)} This can't be undone.`}
-      />
+      <ConfirmRequest ref={confirmRef} onDone={() => gridRef.current?.refresh()} />
       <Danger
         refrence={deleteClientsRef}
         onDelete={handleDeleteClients}
@@ -122,7 +122,11 @@ const Inbounds = () => {
       <AddEdit pageName={pageName} refrence={createRef} initial={item} editRow={editRow} />
       <Links ref={linksRef} onChange={(row) => gridRef.current?.editRow(row)} />
       <Box>
-        <PageHeader title={pageName} />
+        <PageHeader title={pageName}>
+          <Button onClick={() => navigate('/hosts')} icon={<Add />}>
+            Add inbounds
+          </Button>
+        </PageHeader>
 
         <CustomGrid
           propsFilter={{ host_id: 0 }}
@@ -169,7 +173,14 @@ const Inbounds = () => {
               name: 'Delete clients'
             },
             {
-              onClick: handleAlert,
+              onClick: handleTurnOff,
+              icon: 'power_settings_new',
+              color: 'primary',
+              name: 'Turn off on the server',
+              hidden: ({ row }) => accountsState(row).text !== MAY_WORK
+            },
+            {
+              onClick: handleDelete,
               icon: 'delete',
               color: 'red',
               name: 'Delete'

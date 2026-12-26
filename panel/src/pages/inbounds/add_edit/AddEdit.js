@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { DialogActions, Grid } from '@mui/material';
 import { Form, Formik } from 'formik';
 import TextField from 'components/formik/textfield';
@@ -8,7 +8,7 @@ import HttpService from 'components/httpService';
 import api from 'components/httpService/api';
 import Http from 'components/httpService/Http';
 import Switch from 'components/formik/switch';
-import useHosts from 'hooks/useHosts';
+import { Danger } from 'pages/components/alert';
 import Button from 'components/button';
 import { formValues } from 'utils';
 
@@ -55,31 +55,45 @@ const AddEdit = (props) => {
   const { refrence, initial, editRow } = props;
   const [postDataLoading, setPostDataLoading] = useState(false);
 
-  const { getHosts, hosts, isLoading } = useHosts();
+  // the page empties `initial` while the dialog still closes
+  const [inbound] = useState(initial);
+  const confirmRef = useRef();
+  const [asked, setAsked] = useState();
 
-  useEffect(() => {
-    getHosts();
-    return () => {};
-  }, [getHosts]);
-
-  const handleEdit = (values) => {
+  const send = (values) => {
     setPostDataLoading(true);
     HttpService()
-      .put(`${api.inbounds}/${initial?.id}`, values)
+      .put(`${api.inbounds}/${inbound.id}`, values)
       .then((res) => {
         Http.success(res);
+        confirmRef.current?.close();
         refrence.current.changeStatus();
         editRow(res.data);
       })
-      .catch((err) => Http.error(err))
+      .catch((err) => {
+        confirmRef.current?.close();
+        Http.error(err);
+      })
       .finally(() => {
         setPostDataLoading(false);
       });
   };
 
+  const handleEdit = (values) => {
+    if (inbound.enable && inbound.host.enable && !values.enable) {
+      setAsked(values);
+      confirmRef.current.open();
+      return;
+    }
+    send(values);
+  };
+
+  // x-ui has it under this id: the server refuses another one
+  const keyFixed = ['ok', 'off'].includes(inbound.x_ui_state);
+
   return (
     <Formik
-      initialValues={editForm(initial)}
+      initialValues={editForm(inbound)}
       validationSchema={validationSchema}
       onSubmit={handleEdit}
     >
@@ -89,14 +103,13 @@ const AddEdit = (props) => {
             <Grid item xs={12} md={4}>
               <TextField name="remark" label="Name" />
             </Grid>
-            <Grid item xs={12} md={4}>
-              <Select name="host_id" label="Host" options={hosts} isLoading={isLoading} />
-            </Grid>
-            <Grid item xs={12} md={4}>
-              <TextField name="key" label="x-ui id" helperText="The inbound's ID in x-ui" />
-            </Grid>
+            {!keyFixed && (
+              <Grid item xs={12} md={4}>
+                <TextField name="key" label="x-ui id" helperText="The inbound's ID in x-ui" />
+              </Grid>
+            )}
             {/* after the first read x-ui says the type */}
-            {initial.x_ui_state === 'not_read' && (
+            {inbound.x_ui_state === 'not_read' && (
               <Grid item xs={12} md={4}>
                 <Select name="type" label="Type" options={types} />
               </Grid>
@@ -117,6 +130,13 @@ const AddEdit = (props) => {
               Save
             </Button>
           </DialogActions>
+          <Danger
+            refrence={confirmRef}
+            onDelete={() => send(asked)}
+            onDeleteLoading={postDataLoading}
+            onDeleteLabel="Turn off"
+            title={`Turn off the accounts of "${inbound.remark}"? Customers no longer get its links, and its accounts are turned off on the server.`}
+          />
         </Form>
       )}
     </Formik>

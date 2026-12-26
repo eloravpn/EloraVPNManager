@@ -52,7 +52,6 @@ test('editing an inbound sends its own fields, with the hidden type', async () =
   put.mockResolvedValue({ data: { ...inbound, remark: 'Renamed' } });
   await action(3, 'Edit');
   await screen.findByText('Edit inbound');
-  await waitFor(() => expect(field('host_id')).toBeInTheDocument());
   expect(field('type')).toBeNull();
   fill('remark', 'Renamed');
   await click('Save');
@@ -76,7 +75,7 @@ test('editing an inbound sends its own fields, with the hidden type', async () =
 test('the type can be changed until x-ui has been read', async () => {
   const { put } = await openPage([{ ...inbound, x_ui_state: 'not_read', flow: null }]);
   await action(3, 'Edit');
-  await waitFor(() => expect(field('host_id')).toBeInTheDocument());
+  await screen.findByText('Edit inbound');
   await choose('type', 'VMESS');
   await click('Save');
 
@@ -117,14 +116,14 @@ test('the dialog closes when the clients were deleted', async () => {
 });
 
 test.each([
-  [0, 'Delete "Main"? This can\'t be undone.'],
+  [0, 'Delete "Main"? Elora\'s accounts on it are deleted on the server. This can\'t be undone.'],
   [
     1,
-    'Delete "Main"? Its link is deleted too, and customers no longer get it. This can\'t be undone.'
+    'Delete "Main"? Its link is deleted too, and customers no longer get it. Elora\'s accounts on it are deleted on the server. This can\'t be undone.'
   ],
   [
     2,
-    'Delete "Main"? Its 2 links are deleted too, and customers no longer get them. This can\'t be undone.'
+    'Delete "Main"? Its 2 links are deleted too, and customers no longer get them. Elora\'s accounts on it are deleted on the server. This can\'t be undone.'
   ]
 ])('deleting an inbound with %i links says what customers lose', async (count, text) => {
   const { delete: remove } = await openPage([

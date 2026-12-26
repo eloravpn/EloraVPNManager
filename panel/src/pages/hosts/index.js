@@ -12,7 +12,8 @@ import FilterDrawer from 'components/filter_drawer';
 import PageHeader from 'components/page_header';
 import { Form, Formik } from 'formik';
 import api from 'components/httpService/api';
-import { Danger } from 'pages/components/alert';
+import ConfirmRequest from 'pages/inbounds/ConfirmRequest';
+import { hostAccounts, MAY_WORK } from 'pages/inbounds/state';
 import Http from 'components/httpService/Http';
 import Notification from 'components/toast';
 import Button from 'components/button';
@@ -29,12 +30,11 @@ const Hosts = () => {
   const createRef = useRef();
   const gridRef = useRef();
   const filterRef = useRef();
-  const deleteRef = useRef();
+  const confirmRef = useRef();
   const checkRef = useRef();
   const switchRef = useRef();
 
   const [item, setItem] = useState([]);
-  const [isLoadingDelete, setIsLoadingDelete] = useState(false);
 
   const { hostZones, isLoading: isLoadingZones, getHostZones } = useHostZones();
   useEffect(() => {
@@ -43,10 +43,35 @@ const Hosts = () => {
     return () => {};
   }, []);
 
-  const handleAlert = ({ row }, nameRef) => {
-    setItem(row);
-    nameRef.current.open();
-  };
+  const handleDelete = ({ row }) =>
+    confirmRef.current.open({
+      texts: [
+        `Delete "${row.name}"? Its inbounds and their links are deleted too. Elora's accounts on them are deleted on the server. This can't be undone.`
+      ],
+      label: 'Delete',
+      method: 'delete',
+      url: `${api.hosts}/${row.id}`
+    });
+
+  const handleTurnOff = ({ row }) =>
+    confirmRef.current.open({
+      texts: [
+        `Turn off the accounts of "${row.name}" on the server? Connections with them stop working.`
+      ],
+      label: 'Turn off',
+      method: 'post',
+      url: `${api.middleware}/hosts/${row.id}/turn-off-accounts`
+    });
+
+  const handleStopTrying = ({ row }) =>
+    confirmRef.current.open({
+      texts: [
+        `Stop trying to turn off accounts on "${row.name}"? Its accounts may still work on the server.`
+      ],
+      label: 'Stop trying',
+      method: 'post',
+      url: `${api.middleware}/hosts/${row.id}/stop-turning-off`
+    });
 
   const handleEdit = ({ row }) => {
     createRef.current.changeStatus();
@@ -61,22 +86,6 @@ const Hosts = () => {
   const editRow = (data) => {
     gridRef.current?.editRow(data);
     setItem({});
-  };
-
-  const handleDelete = () => {
-    setIsLoadingDelete(true);
-    HttpService()
-      .delete(`${api.hosts}/${item?.id}`)
-      .then(() => {
-        gridRef.current.deleteRow(item);
-        deleteRef.current.close();
-      })
-      .catch((err) => {
-        Http.error(err);
-      })
-      .finally(() => {
-        setIsLoadingDelete(false);
-      });
   };
 
   const handleTestConnection = ({ row }) => {
@@ -108,12 +117,7 @@ const Hosts = () => {
       <HostCheckDialog ref={checkRef} />
       <SwitchLinks ref={switchRef} />
 
-      <Danger
-        refrence={deleteRef}
-        onDelete={handleDelete}
-        onDeleteLoading={isLoadingDelete}
-        title={`Delete "${item?.name}"? This can't be undone.`}
-      />
+      <ConfirmRequest ref={confirmRef} onDone={() => gridRef.current?.refresh()} />
       <AddEdit
         pageName={pageName}
         refrence={createRef}
@@ -176,7 +180,21 @@ const Hosts = () => {
               name: 'Switch links to x-ui'
             },
             {
-              onClick: (data) => handleAlert(data, deleteRef),
+              onClick: handleTurnOff,
+              icon: 'power_settings_new',
+              color: 'primary',
+              name: 'Turn off on the server',
+              hidden: ({ row }) => hostAccounts(row).text !== MAY_WORK
+            },
+            {
+              onClick: handleStopTrying,
+              icon: 'cancel',
+              color: 'primary',
+              name: 'Stop trying',
+              hidden: ({ row }) => row.accounts_off !== 'pending'
+            },
+            {
+              onClick: handleDelete,
               icon: 'delete',
               color: 'red',
               name: 'Delete'
@@ -200,7 +218,7 @@ const Hosts = () => {
           sortItem={[
             { id: 'created', name: 'Created' },
             { id: 'modified', name: 'Modified' },
-            { id: 'domain', name: 'Domain' },
+            { id: 'domain', name: 'Panel address' },
             { id: 'name', name: 'Name' },
             { id: 'ip', name: 'IP' }
           ]}
