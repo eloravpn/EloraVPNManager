@@ -39,7 +39,10 @@ export const runCheck = (url, body) =>
     .catch((err) => {
       const detail = err?.response?.data?.detail;
       // a validation error has a list here
-      return { error: typeof detail === 'string' ? detail : FAILED };
+      const text = Array.isArray(detail)
+        ? detail.map(({ loc, msg }) => `${loc?.[1] ?? ''} ${msg}`.trim()).join('. ')
+        : detail;
+      return { error: typeof text === 'string' && text ? text : FAILED };
     });
 
 const Steps = ({ hostName, loading, steps, error }) => (

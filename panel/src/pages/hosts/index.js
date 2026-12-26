@@ -78,15 +78,10 @@ const Hosts = () => {
     setItem(row);
   };
 
-  const createRow = (data) => {
-    gridRef.current?.createRow(data);
-    setItem({});
-  };
-
-  const editRow = (data) => {
-    gridRef.current?.editRow(data);
-    setItem({});
-  };
+  // no grid any more when the admin left the page meanwhile. The item stays: another form may
+  // be open by now
+  const createRow = (data) => gridRef.current?.createRow(data);
+  const editRow = (data) => gridRef.current?.editRow(data);
 
   const handleTestConnection = ({ row }) => {
     checkRef.current.run(`${api.middleware}/hosts/${row.id}/test-connection`, undefined, row.name);
@@ -98,9 +93,7 @@ const Hosts = () => {
     HttpService()
       .post(`${api.middleware}/hosts/${row.id}/refresh`)
       .then(({ data }) => {
-        // not this page's editRow: that would empty a form opened meanwhile
-        // no grid any more when the admin left the page meanwhile
-        gridRef.current?.editRow(data);
+        editRow(data);
         if (data.last_error) Notification.danger(data.last_error);
         else Notification.success(`${row.name} was refreshed`);
       })

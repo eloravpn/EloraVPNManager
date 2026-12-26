@@ -17,6 +17,8 @@ import useHostZones from 'hooks/useHostZones';
 import { Danger } from 'pages/components/alert';
 import { separateNum } from 'utils';
 import Steps, { runCheck } from '../check/Steps';
+import { ELORA_ONLY } from 'pages/inbounds/ConfirmRequest';
+import { FLOW_CHANGES } from 'pages/inbounds/add_edit/AddEdit';
 import Picker, { changesOf, savedRow, withFound } from './Picker';
 
 const PORT_RANGE = 'Port must be a whole number between 1 and 65535';
@@ -126,12 +128,10 @@ const requestOf = (values) => ({
 });
 
 // an answer of x-ui is only good for the connection it came from
-const connectionOf = (values) =>
-  JSON.stringify(
-    ['domain', 'port', 'api_path', 'master', 'sign_in', 'username', 'password'].map((name) =>
-      String(values[name])
-    )
-  );
+const SERVER = ['domain', 'port', 'api_path'];
+const CONNECTION = [...SERVER, 'master', 'sign_in', 'username', 'password'];
+const connectionOf = (values, names = CONNECTION) =>
+  JSON.stringify(names.map((name) => String(values[name])));
 
 const passwordHelp = (host, signIn) => {
   if (!host.id || signIn !== signInOf(host)) return null;
@@ -149,7 +149,6 @@ const Title = ({ children }) => (
 
 /** A new host, a saved one (`initial.id`), or a copy (`initial.copy_of`: id of the source). */
 const AddEdit = ({ refrence, initial, createRow, editRow }) => {
-  // the page empties `initial` while the dialog still closes
   const [host] = useState(initial || {});
   const [schema] = useState(() => schemaFor(host));
   const sourceId = host.id ?? host.copy_of;
@@ -164,6 +163,10 @@ const AddEdit = ({ refrence, initial, createRow, editRow }) => {
   const [isSaving, setIsSaving] = useState(false);
   const confirmRef = useRef();
   const isOpen = useRef();
+  const saving = useRef(false); // a double click comes before the button is off
+  const listedFrom = useRef(); // the server of the rows
+  const formRef = useRef();
+  const [attempts, setAttempts] = useState(0);
 
   const formik = useFormik({
     initialValues: formOf(host),
@@ -172,6 +175,8 @@ const AddEdit = ({ refrence, initial, createRow, editRow }) => {
   });
   const { values } = formik;
   const zoneId = values.host_zone_id;
+  const latest = useRef();
+  latest.current = values;
 
   useEffect(() => {
     isOpen.current = true;
@@ -192,6 +197,14 @@ const AddEdit = ({ refrence, initial, createRow, editRow }) => {
       .catch(() => {}); // the texts do without the number
   }, [zoneId]);
 
+  // on a phone the wrong field may be far from the button
+  useEffect(() => {
+    const wrong = attempts && formRef.current?.querySelector('[aria-invalid="true"]');
+    if (!wrong) return;
+    // a Select marks its hidden input
+    (wrong.parentElement.querySelector('[role="combobox"]') ?? wrong).focus();
+  }, [attempts]);
+
   const loadSources = useCallback(() => {
     if (!sourceId) return;
     setSources(null);
@@ -207,7 +220,9 @@ const AddEdit = ({ refrence, initial, createRow, editRow }) => {
 
   const changeRow = useCallback(
     (key, change) =>
-      setRows((all) => all.map((row) => (row.key === key ? { ...row, ...change } : row))),
+      setRows((all) =>
+        all.map((row) => (row.key === key ? { ...row, ...change, touched: true } : row))
+      ),
     []
   );
 
@@ -229,12 +244,35 @@ const AddEdit = ({ refrence, initial, createRow, editRow }) => {
       `${api.middleware}/hosts/test-connection`,
       requestOf(values)
     );
+    if (connectionOf(latest.current) !== connectionOf(values)) {
+      setCheck({ hostName, error: 'The connection changed during the check. Connect again.' });
+      return;
+    }
     // a check that failed has an empty list too
     const listed = steps?.some(
       ({ key, status }) => key === 'inbounds' && ['ok', 'warn'].includes(status)
     );
-    if (listed) setRows((all) => withFound(all, inbounds, host.copy_of ? sources : []));
+    if (listed) {
+      const server = connectionOf(values, SERVER);
+      const isSame = listedFrom.current === server;
+      listedFrom.current = server;
+      setRows((all) =>
+        withFound(isSame ? all : all.filter(({ id }) => id), inbounds, host.copy_of ? sources : [])
+      );
+    }
     setCheck({ hostName, steps, error, connection: listed && connectionOf(values) });
+  };
+
+  const handleKeyDown = (evt) => {
+    if (evt.key !== 'Enter' || isConnected || !CONNECTION.includes(evt.target.name)) return;
+    evt.preventDefault();
+    if (sources && !check.loading) connect();
+  };
+
+  const submit = async (evt) => {
+    evt.preventDefault();
+    await formik.submitForm();
+    setAttempts((number) => number + 1);
   };
 
   const { added, edited, removed } = changesOf(rows);
@@ -242,13 +280,20 @@ const AddEdit = ({ refrence, initial, createRow, editRow }) => {
   const activeAccounts = (zone) =>
     accounts[zone] === undefined ? 'all active accounts' : count(accounts[zone], 'active account');
 
+  const setSaving = (isRunning) => {
+    saving.current = isRunning;
+    setIsSaving(isRunning);
+  };
+
   const ask = (next) => {
     setQuestion(next);
     confirmRef.current.open();
   };
 
-  const send = (body) => {
-    setIsSaving(true);
+  const send = ({ body, names }) => {
+    if (saving.current) return;
+    // after a success it stays so: the dialogs are still fading out
+    setSaving(true);
     (host.id
       ? HttpService().put(`${api.hosts}/${host.id}`, body)
       : HttpService().post(api.hosts, body)
@@ -256,26 +301,27 @@ const AddEdit = ({ refrence, initial, createRow, editRow }) => {
       .then((res) => {
         Http.success(res);
         // it takes long with a slow server, and the admin may have closed the form
-        if (isOpen.current) refrence.current.changeStatus();
+        if (isOpen.current) refrence.current.close();
         (host.id ? editRow : createRow)(res.data);
       })
       .catch((err) => {
+        setSaving(false);
         const { code, message } = err?.response?.data?.detail ?? {};
         if (code === 'accounts_not_removed' && isOpen.current) {
           ask({
             texts: [
               message,
-              'You can remove the inbounds from Elora only. Their accounts then stay on the server and may still work there.'
+              `You can remove ${names} from Elora only. The accounts then stay on the server and may still work there.`
             ],
-            label: 'Remove from Elora only',
+            ...ELORA_ONLY,
+            names,
             body: { ...body, elora_only: true }
           });
           return;
         }
         confirmRef.current?.close();
         Http.error(err);
-      })
-      .finally(() => setIsSaving(false));
+      });
   };
 
   const handleSubmit = (form) => {
@@ -297,6 +343,7 @@ const AddEdit = ({ refrence, initial, createRow, editRow }) => {
       ...(removed.length > 0 && { removed_inbounds: removed.map(({ id }) => id) })
     };
 
+    const names = removed.map(({ label }) => label).join(', ');
     const turnsOff = host.id && host.enable && !form.enable;
     const texts = [];
     if (removed.length) {
@@ -305,7 +352,7 @@ const AddEdit = ({ refrence, initial, createRow, editRow }) => {
         ? `${count(links, 'link')} will be deleted, and customers no longer get them. `
         : '';
       texts.push(
-        `Remove ${removed.map(({ label }) => label).join(', ')} from this host?`,
+        `Remove ${names} from this host?`,
         `${lost}Elora's accounts on these inbounds are deleted on the server. This can't be undone.`
       );
     }
@@ -316,11 +363,11 @@ const AddEdit = ({ refrence, initial, createRow, editRow }) => {
       );
     }
     if (!texts.length) {
-      send(body);
+      send({ body });
       return;
     }
     const label = removed.length ? 'Remove' : 'Turn off';
-    ask({ texts, label: removed.length && turnsOff ? 'Remove and turn off' : label, body });
+    ask({ texts, label: removed.length && turnsOff ? 'Remove and turn off' : label, names, body });
   };
 
   const hint = () => {
@@ -342,24 +389,27 @@ const AddEdit = ({ refrence, initial, createRow, editRow }) => {
         : ['info', 'The host is off. Accounts are created after you turn it on.']),
     added.some(({ copy_of }) => copy_of) && [
       'info',
-      'The links are copied too. Those that would still lead to the old server start hidden: check them on the Inbounds page.'
+      'Links that may still lead to the old server, or have their own values, start hidden. Check them on the Inbounds page.'
     ],
+    host.id &&
+      host.enable &&
+      values.domain.trim() !== host.domain && [
+        'warning',
+        'Accounts on the old server stay on. Turn the host off first if they should stop.'
+      ],
     host.id &&
       zoneId !== host.host_zone_id && [
         'warning',
         `The zone changes: accounts of zone ${host.host_zone?.name} will be removed from the server, and those of zone ${zoneName} will be created.`
       ],
-    edited.some(({ flow, saved }) => flow !== saved.flow) && [
-      'warning',
-      'The flow changes: connections on these inbounds may drop for a few minutes.'
-    ]
+    edited.some(({ flow, saved }) => flow !== saved.flow) && ['warning', FLOW_CHANGES]
   ].filter(Boolean);
 
   const isToken = values.sign_in === 'token';
 
   return (
     <FormikProvider value={formik}>
-      <Form>
+      <Form ref={formRef} onSubmit={submit} onKeyDown={handleKeyDown}>
         <Title>1. Connection</Title>
         <Grid container spacing={2}>
           <Grid item xs={12} md={6}>
@@ -381,7 +431,13 @@ const AddEdit = ({ refrence, initial, createRow, editRow }) => {
             <TextField name="api_path" label="Panel path" />
           </Grid>
           <Grid item xs={12}>
-            <Radio name="sign_in" label="Sign in with" options={signIns} row />
+            <Radio
+              name="sign_in"
+              label="Sign in with"
+              options={signIns}
+              row
+              onChange={() => formik.setFieldValue('password', '')}
+            />
           </Grid>
           {!isToken && (
             <Grid item xs={12} md={6}>
@@ -463,7 +519,7 @@ const AddEdit = ({ refrence, initial, createRow, editRow }) => {
         </Grid>
 
         <DialogActions>
-          <Button variant="text" color="inherit" onClick={() => refrence.current.changeStatus()}>
+          <Button variant="text" color="inherit" onClick={() => refrence.current.close()}>
             Cancel
           </Button>
           <Button type="submit" isLoading={isSaving} color="primary">
@@ -473,9 +529,10 @@ const AddEdit = ({ refrence, initial, createRow, editRow }) => {
       </Form>
       <Danger
         refrence={confirmRef}
-        onDelete={() => send(question.body)}
+        onDelete={() => send(question)}
         onDeleteLoading={isSaving}
         onDeleteLabel={question.label}
+        consent={question.consent}
         title={question.texts?.map((text) => (
           <Box key={text} component="span" display="block" mb={1} sx={{ overflowWrap: 'anywhere' }}>
             {text}

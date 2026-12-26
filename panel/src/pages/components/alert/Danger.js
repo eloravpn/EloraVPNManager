@@ -1,9 +1,25 @@
-import { DialogContentText, Stack } from '@mui/material';
+import { useEffect, useState } from 'react';
+import { Checkbox, DialogContentText, FormControlLabel, Stack } from '@mui/material';
 import ErrorRoundedIcon from '@mui/icons-material/ErrorRounded';
 import Modal from 'components/modal_v2';
 import Button from 'components/button';
 
-const Alert = ({ refrence, onDelete, title, cancelBtn, onDeleteLabel, onDeleteLoading }) => {
+/**
+ * It cannot be closed while `onDeleteLoading`. `consent`: a sentence to tick before the button
+ * works, for a second question that a double click on the first must not answer.
+ */
+const Alert = ({
+  refrence,
+  onDelete,
+  title,
+  cancelBtn,
+  onDeleteLabel,
+  onDeleteLoading,
+  consent
+}) => {
+  const [agreed, setAgreed] = useState(false);
+  useEffect(() => setAgreed(false), [consent]);
+
   const handleDelete = (data) => {
     onDelete(data);
   };
@@ -12,11 +28,13 @@ const Alert = ({ refrence, onDelete, title, cancelBtn, onDeleteLabel, onDeleteLo
     <>
       <Modal
         ref={refrence}
+        locked={onDeleteLoading}
         dialogActions={
           <>
             <Button
               variant="text"
               color="inherit"
+              disabled={onDeleteLoading}
               onClick={() => (cancelBtn ? cancelBtn() : refrence?.current?.close())}
             >
               Cancel
@@ -26,6 +44,7 @@ const Alert = ({ refrence, onDelete, title, cancelBtn, onDeleteLabel, onDeleteLo
                 variant="contained"
                 color="error"
                 isLoading={onDeleteLoading}
+                disabled={Boolean(consent) && !agreed}
                 onClick={(data) => handleDelete(data)}
               >
                 {onDeleteLabel ? onDeleteLabel : 'Delete'}
@@ -43,6 +62,19 @@ const Alert = ({ refrence, onDelete, title, cancelBtn, onDeleteLabel, onDeleteLo
         }
       >
         <DialogContentText>{title}</DialogContentText>
+        {consent && (
+          <FormControlLabel
+            label={consent}
+            control={
+              // the button that had the focus is off now
+              <Checkbox
+                autoFocus
+                checked={agreed}
+                onChange={(evt) => setAgreed(evt.target.checked)}
+              />
+            }
+          />
+        )}
       </Modal>
     </>
   );

@@ -1,5 +1,5 @@
 import { memo, useRef, useState } from 'react';
-import { DialogActions, Grid } from '@mui/material';
+import { Alert, Box, DialogActions, Grid } from '@mui/material';
 import { Form, Formik } from 'formik';
 import TextField from 'components/formik/textfield';
 import Select from 'components/formik/select';
@@ -34,6 +34,9 @@ export const flows = [
   { id: 'xtls-rprx-vision-udp443', name: 'xtls-rprx-vision-udp443' }
 ];
 
+export const FLOW_CHANGES =
+  'The flow changes: connections on these inbounds may drop for a few minutes.';
+
 const initialForm = {
   remark: '',
   host_id: '',
@@ -67,7 +70,7 @@ const AddEdit = (props) => {
       .then((res) => {
         Http.success(res);
         confirmRef.current?.close();
-        refrence.current.changeStatus();
+        refrence.current.close();
         editRow(res.data);
       })
       .catch((err) => {
@@ -91,13 +94,16 @@ const AddEdit = (props) => {
   // x-ui has it under this id: the server refuses another one
   const keyFixed = ['ok', 'off'].includes(inbound.x_ui_state);
 
+  // only VLESS has a flow; without a port x-ui was never read and the protocol is a guess
+  const canFlow = inbound.protocol === 'vless' || inbound.port == null || Boolean(inbound.flow);
+
   return (
     <Formik
       initialValues={editForm(inbound)}
       validationSchema={validationSchema}
       onSubmit={handleEdit}
     >
-      {() => (
+      {({ values }) => (
         <Form>
           <Grid container spacing={12} rowSpacing={2}>
             <Grid item xs={12} md={4}>
@@ -108,16 +114,26 @@ const AddEdit = (props) => {
                 <TextField name="key" label="x-ui id" helperText="The inbound's ID in x-ui" />
               </Grid>
             )}
-            <Grid item xs={12} md={4}>
-              <Select name="flow" label="Flow" options={flows} />
-            </Grid>
+            {canFlow && (
+              <Grid item xs={12} md={4}>
+                <Select name="flow" label="Flow" options={flows} />
+              </Grid>
+            )}
             <Grid item xs={12} md={4}>
               <Switch name="enable" label="Accounts on" />
             </Grid>
           </Grid>
+          <Box role="status">
+            {(values.flow || null) !== (inbound.flow || null) && (
+              // the box around it is announced
+              <Alert role="none" severity="warning" sx={{ mt: 2 }}>
+                {FLOW_CHANGES}
+              </Alert>
+            )}
+          </Box>
 
           <DialogActions>
-            <Button variant="text" color="inherit" onClick={() => refrence.current.changeStatus()}>
+            <Button variant="text" color="inherit" onClick={() => refrence.current.close()}>
               Cancel
             </Button>
             <Button type="submit" isLoading={postDataLoading} color="primary">

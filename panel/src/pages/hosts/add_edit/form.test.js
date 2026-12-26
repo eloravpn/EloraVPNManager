@@ -12,6 +12,15 @@ jest.mock('components/httpService/Http', () => ({
   default: { success: jest.fn(), error: jest.fn() }
 }));
 jest.mock('components/toast', () => ({ __esModule: true, default: { danger: jest.fn() } }));
+// a row draws its chip each time it is drawn itself
+let mockDrawn = [];
+jest.mock('components/chip', () => ({
+  __esModule: true,
+  default: ({ label }) => {
+    mockDrawn.push(label);
+    return <span>{label}</span>;
+  }
+}));
 jest.mock('hooks/useHostZones', () => {
   const zones = {
     getHostZones: () => {},
@@ -99,7 +108,7 @@ const openForm = (initial, { inbounds = [], check = [], accounts = { 2: 1240, 3:
     put: jest.fn().mockResolvedValue({ data: {} })
   };
   HttpService.mockReturnValue(server);
-  const refrence = { current: { changeStatus: jest.fn() } };
+  const refrence = { current: { close: jest.fn() } };
   const createRow = jest.fn();
   const editRow = jest.fn();
   const { container, unmount } = render(<AddEdit {...{ refrence, initial, createRow, editRow }} />);
@@ -193,7 +202,7 @@ test('a new host is saved with its ticked inbounds in one request', async () => 
       }
     ]
   ]);
-  expect(form.refrence.current.changeStatus).toHaveBeenCalledTimes(1);
+  expect(form.refrence.current.close).toHaveBeenCalledTimes(1);
 });
 
 test('select all covers only what can be ticked', async () => {
@@ -286,7 +295,13 @@ test('unticking asks, and a server that cannot be reached leads to "Remove from 
   expect(screen.getByText(/accounts then stay on the server/)).toBeInTheDocument();
   expect(Http.error).not.toHaveBeenCalled();
   expect(editRow).not.toHaveBeenCalled();
-  await waitFor(() => expect(button('Remove from Elora only')).toBeEnabled());
+  expect(
+    screen.getByText(/^You can remove Fast \(VLESS 8001\) from Elora only\./)
+  ).toBeInTheDocument();
+  // the second click of a double click
+  fireEvent.click(button('Remove from Elora only'));
+  expect(button('Remove from Elora only')).toBeDisabled();
+  await userEvent.click(tick('I understand that the accounts stay on the server'));
   await confirm('Remove from Elora only');
 
   await waitFor(() => expect(editRow).toHaveBeenCalled());
@@ -321,7 +336,7 @@ test('an answer after the form was closed does not open it again', async () => {
   await act(async () => finish({ data: row }));
 
   expect(editRow).toHaveBeenCalledWith(row);
-  expect(refrence.current.changeStatus).not.toHaveBeenCalled();
+  expect(refrence.current.close).not.toHaveBeenCalled();
 });
 
 test('turning the host off asks with the numbers of its saved zone', async () => {
@@ -375,15 +390,26 @@ test.each([
   ['port', '2096'],
   ['api_path', '/x'],
   ['username', 'root'],
-  ['password', 'other']
+  ['password', 'other'],
+  ['master', () => userEvent.click(tick('Use HTTPS'))],
+  [
+    'sign_in',
+    async (fill) => {
+      await userEvent.click(screen.getByRole('radio', { name: 'API token' }));
+      // the same one, so that only the way to sign in differs
+      fill('password', 'token');
+    }
+  ]
 ])('after a change of %s new inbounds need another Connect', async (name, value) => {
   const { put, fill } = openForm(row, {
     inbounds: [FAST],
     check: [listed(found(1, 'a'), found(2, 'Two'), found(3, 'Three'))]
   });
+  fill('password', 'token');
   await connect();
   await userEvent.click(tick('Two (VLESS 8002)'));
-  fill(name, value);
+  if (typeof value === 'string') fill(name, value);
+  else await value(fill);
 
   expect(
     screen.getByText('The connection changed. Connect again to tick new inbounds.')
@@ -419,7 +445,7 @@ test('ticks survive another Connect, and what x-ui no longer has is not added', 
   expect(screen.queryByRole('checkbox', { name: 'Four (VLESS 8004)' })).not.toBeInTheDocument();
   expect(nameOf('Two (VLESS 8002)')).toHaveValue('My two');
   expect(tick('Fast (VLESS 8001)')).toBeChecked();
-  expect(screen.getByText('Missing in x-ui')).toBeInTheDocument();
+  expect(screen.getByText('Missing in x-ui, or cannot be read')).toBeInTheDocument();
   expect(screen.getByText('Missing in x-ui, will not be added')).toBeInTheDocument();
   await click('Save');
 
@@ -471,7 +497,11 @@ test('a copy ticks the inbounds with the same id, type and port', async () => {
   expect(screen.getByText('1 of 4 selected')).toBeInTheDocument();
   expect(nameOf('a (VLESS 8001)')).toHaveValue('My fast');
   expect(screen.getByText(/The host is off/)).toBeInTheDocument();
-  expect(screen.getByText(/start hidden: check them on the Inbounds page/)).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      'Links that may still lead to the old server, or have their own values, start hidden. Check them on the Inbounds page.'
+    )
+  ).toBeInTheDocument();
   await userEvent.click(tick('Four (VLESS 8004)'));
   await click('Save');
 
@@ -522,7 +552,7 @@ test('Connect shows the steps, sends the unsaved values and saves nothing', asyn
   ]);
   expect(field('port')).toHaveValue('2096');
   expect(put).not.toHaveBeenCalled();
-  expect(refrence.current.changeStatus).not.toHaveBeenCalled();
+  expect(refrence.current.close).not.toHaveBeenCalled();
 });
 
 test('Connect marks the missing fields and does not send', async () => {
@@ -579,4 +609,209 @@ test.each([
 
   expect(await screen.findByText(message)).toBeInTheDocument();
   expect(put).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['domain', 'b.example.com'],
+  ['port', '2096'],
+  ['api_path', '/x']
+])('another %s is another server: nothing unsaved is kept from the first', async (name, value) => {
+  const { put, fill } = openForm(row, {
+    inbounds: [FAST],
+    check: [
+      listed(found(1, 'a'), found(2, 'Two'), found(3, 'Three')),
+      listed(found(1, 'a'), found(2, 'Else', { flow: null }))
+    ]
+  });
+  await connect();
+  type(nameOf('Fast (VLESS 8001)'), 'Faster');
+  await userEvent.click(tick('Two (VLESS 8002)'));
+  type(nameOf('Two (VLESS 8002)'), 'My two');
+  await userEvent.click(tick('Three (VLESS 8003)'));
+  fill(name, value);
+  await connect();
+
+  expect(tick('Else (VLESS 8002)')).not.toBeChecked();
+  expect(nameOf('Else (VLESS 8002)')).toHaveValue('Else');
+  expect(screen.queryByText(/Missing in x-ui/)).not.toBeInTheDocument();
+  await click('Save');
+  await waitFor(() => expect(put).toHaveBeenCalled());
+  expect(put.mock.calls[0][1].inbounds).toEqual([{ key: 1, remark: 'Faster', flow: VISION }]);
+});
+
+test('an answer for values that were changed meanwhile is dropped', async () => {
+  const { post, fill } = openForm(row);
+  let finish;
+  post.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  await waitFor(() => expect(button('Connect')).toBeEnabled());
+  await click('Connect');
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  fill('domain', 'b.example.com');
+  await act(async () => finish(listed(found(2, 'Two'))));
+
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  expect(
+    screen.getByText('The connection changed during the check. Connect again.')
+  ).toBeInTheDocument();
+  expect(button('Connect')).toBeEnabled();
+  // also when the old value comes back
+  fill('domain', 'panel.example.com');
+  expect(screen.getByText('Connect to see the other inbounds in x-ui.')).toBeInTheDocument();
+});
+
+test('a row that was not touched takes the new name and flow of x-ui', async () => {
+  openForm(row, {
+    inbounds: [FAST],
+    check: [
+      listed(found(1, 'a'), found(2, 'Two'), found(3, 'Three')),
+      listed(found(1, 'b'), found(2, 'New two', { flow: null }), found(3, 'New three'))
+    ]
+  });
+  await connect();
+  type(nameOf('Fast (VLESS 8001)'), 'Fast');
+  await userEvent.click(tick('Three (VLESS 8003)'));
+  type(nameOf('Three (VLESS 8003)'), 'My three');
+  await connect();
+
+  expect(nameOf('New two (VLESS 8002)')).toHaveValue('New two');
+  expect(screen.getByRole('combobox', { name: 'Flow of New two (VLESS 8002)' })).toHaveValue('');
+  expect(nameOf('Three (VLESS 8003)')).toHaveValue('My three');
+  // Elora's own name
+  expect(nameOf('Fast (VLESS 8001)')).toHaveValue('Fast');
+});
+
+test('the question cannot be closed while the save runs', async () => {
+  const { put } = openForm(row, { inbounds: [FAST] });
+  await screen.findByRole('table');
+  await userEvent.click(tick('Fast (VLESS 8001)'));
+  await click('Save');
+  let fail;
+  put.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+  await confirm('Remove');
+
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  expect(dialog.getByRole('button', { name: 'close' })).toBeDisabled();
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  await act(async () =>
+    fail(refused(409, { code: 'accounts_not_removed', message: 'No answer.' }))
+  );
+  expect(screen.getByText('No answer.')).toBeInTheDocument();
+  expect(dialog.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});
+
+test('a failed save moves to the first wrong field', async () => {
+  const { field, fill } = openForm(row, { inbounds: [FAST, SLOW] });
+  await screen.findByRole('table');
+  fill('port', '0');
+  fill('link_address', 'a b');
+  await click('Save');
+  await waitFor(() => expect(field('port')).toHaveFocus());
+  fill('port', '2053');
+  await click('Save');
+  await waitFor(() => expect(field('link_address')).toHaveFocus());
+
+  fill('link_address', '');
+  type(nameOf('Slow (VLESS 8002)'), '');
+  await click('Save');
+  await waitFor(() => expect(nameOf('Slow (VLESS 8002)')).toHaveFocus());
+  button('Save').focus();
+  await click('Save');
+  await waitFor(() => expect(nameOf('Slow (VLESS 8002)')).toHaveFocus());
+});
+
+test('a failed save moves to a zone that was not chosen', async () => {
+  const { fill } = openForm('');
+  fill('name', 'New');
+  await click('Save');
+  await waitFor(() =>
+    expect(document.querySelector('#mui-component-select-host_zone_id')).toHaveFocus()
+  );
+});
+
+test('another way to sign in empties the password', async () => {
+  const { field, fill } = openForm(row);
+  fill('password', 'typed');
+  await userEvent.click(screen.getByRole('radio', { name: 'API token' }));
+  expect(field('password')).toHaveValue('');
+  expect(screen.getByRole('radio', { name: 'API token' })).toBeChecked();
+  fill('password', 'token');
+  await userEvent.click(screen.getByRole('radio', { name: 'Username and password' }));
+  expect(field('password')).toHaveValue('');
+});
+
+test('a second click while a save runs sends nothing', async () => {
+  const { put } = openForm(row);
+  put.mockReturnValue(new Promise(() => {}));
+  const save = button('Save');
+  fireEvent.click(save);
+  fireEvent.click(save);
+  await waitFor(() => expect(save).toBeDisabled());
+  fireEvent.submit(save.closest('form'));
+  await act(async () => {});
+
+  expect(put).toHaveBeenCalledTimes(1);
+});
+
+test('typing in a row or in the form does not draw the other rows', async () => {
+  const { fill } = openForm(row, {
+    check: [listed(found(1, 'One'), found(2, 'Two', { internal_only: true }))]
+  });
+  await connect();
+  await userEvent.click(tick('One (VLESS 8001)'));
+  expect(mockDrawn.length).toBeGreaterThan(0);
+  mockDrawn = [];
+  type(nameOf('One (VLESS 8001)'), 'My one');
+  fill('name', 'New');
+
+  expect(nameOf('One (VLESS 8001)')).toHaveValue('My one');
+  expect(mockDrawn).toEqual([]);
+});
+
+test('Enter in a connection field connects first, and saves when connected', async () => {
+  const { post, put, field } = openForm(row, { check: [listed()] });
+  await waitFor(() => expect(button('Connect')).toBeEnabled());
+  await userEvent.type(field('port'), '{Enter}');
+  expect(await screen.findByText(/x-ui has no inbounds/)).toBeInTheDocument();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(put).not.toHaveBeenCalled();
+
+  await userEvent.type(field('port'), '{Enter}');
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
+test('Enter in another field saves', async () => {
+  const { post, put, field } = openForm(row);
+  await userEvent.type(field('name'), '{Enter}');
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+  expect(post).not.toHaveBeenCalled();
+});
+
+test('a refused Connect shows what is wrong', async () => {
+  const { post } = openForm(row);
+  post.mockRejectedValue(
+    refused(422, [
+      { loc: ['body', 'port'], msg: 'is too high', input: 'private' },
+      { loc: ['body', 'domain'], msg: 'is not valid' }
+    ])
+  );
+  await connect();
+  expect(await screen.findByText('port is too high. domain is not valid')).toBeInTheDocument();
+});
+
+const STAY_ON = 'Accounts on the old server stay on. Turn the host off first if they should stop.';
+test('another address of a host that is on: its accounts stay on the old server', async () => {
+  const { fill, unmount } = openForm(row);
+  expect(screen.queryByText(STAY_ON)).not.toBeInTheDocument();
+  fill('domain', 'b.example.com');
+  expect(screen.getByText(STAY_ON)).toBeInTheDocument();
+  fill('domain', 'panel.example.com');
+  expect(screen.queryByText(STAY_ON)).not.toBeInTheDocument();
+  unmount();
+
+  openForm({ ...row, enable: false }).fill('domain', 'b.example.com');
+  expect(screen.queryByText(STAY_ON)).not.toBeInTheDocument();
 });

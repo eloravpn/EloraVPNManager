@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Notification from 'components/toast';
@@ -20,6 +20,7 @@ const off = { ...host, enable: false };
 const refused = (code, message) => ({
   response: { status: 409, data: { detail: { code, message } } }
 });
+const NOT_REMOVED = refused('accounts_not_removed', 'The server was not reached.');
 const dialog = async () => within(await screen.findByRole('dialog'));
 const gone = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 const menu = async (id) => {
@@ -88,6 +89,31 @@ test('only an inbound that may still work offers to turn it off on the server', 
   expect(await menu(3)).toEqual(['Links', 'Edit', 'Delete clients', 'Delete']);
 });
 
+test('a question stays open while its request runs, and a yes does not last', async () => {
+  const { delete: remove } = await openPage([inbound]);
+  const agree = 'I understand that the accounts stay on the server';
+  let fail;
+  const wait = () =>
+    remove.mockReturnValueOnce(new Promise((_, reject) => (fail = () => reject(NOT_REMOVED))));
+  wait();
+  await action(3, 'Delete');
+  await click('Delete');
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  await act(async () => fail());
+  await userEvent.click(screen.getByRole('checkbox', { name: agree }));
+  await click('Cancel');
+  await gone();
+
+  wait();
+  await action(3, 'Delete');
+  expect(screen.queryByRole('checkbox', { name: agree })).not.toBeInTheDocument();
+  await click('Delete');
+  await act(async () => fail());
+  expect(screen.getByRole('checkbox', { name: agree })).not.toBeChecked();
+  expect(screen.getByRole('button', { name: 'Remove from Elora only' })).toBeDisabled();
+});
+
 test('a busy server is told in its own words, and the question stays', async () => {
   const { delete: remove } = await openPage([inbound]);
   remove.mockRejectedValue(refused('busy', 'This host is busy. Try again.'));
@@ -138,7 +164,13 @@ test.each([
     await action(id, 'Delete');
     question = await dialog();
     await click('Delete', question);
-    await userEvent.click(await screen.findByRole('button', { name: 'Remove from Elora only' }));
+    // the second click of a double click
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove from Elora only' }));
+    expect(screen.getByRole('button', { name: 'Remove from Elora only' })).toBeDisabled();
+    await userEvent.click(
+      screen.getByRole('checkbox', { name: 'I understand that the accounts stay on the server' })
+    );
+    await click('Remove from Elora only');
 
     await gone();
     expect(remove.mock.calls).toEqual([[url], [url], [url, { params: { elora_only: true } }]]);

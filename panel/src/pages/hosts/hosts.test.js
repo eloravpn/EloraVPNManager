@@ -1,5 +1,5 @@
 import { createRef } from 'react';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axios from 'axios';
 import toast from 'react-hot-toast';
@@ -34,7 +34,7 @@ jest.mock('components/grid_data', () => ({
       </button>
     ))
 }));
-const mockRow = { id: 1, name: 'Old', enable: true, has_password: true };
+let mockRow = { id: 1, name: 'Old', enable: true, has_password: true };
 
 const click = (name) => userEvent.click(screen.getByRole('button', { name }));
 const answer = (message) => ({
@@ -78,6 +78,45 @@ test.each([
   expect(await within(dialog).findByText(/^Connect to see/)).toBeInTheDocument();
 });
 
+const saving = async () => {
+  let finish;
+  const put = jest.fn().mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  const get = jest.fn().mockResolvedValue({ data: { inbounds: [], total: 0 } });
+  HttpService.mockReturnValue({ get, put });
+  mockRow = { ...mockRow, domain: 'panel.example.com', port: 2053, host_zone_id: 2 };
+  render(<Hosts />);
+  await click('Edit');
+  await click('Save');
+  await waitFor(() => expect(put).toHaveBeenCalled());
+  return () => act(async () => finish({ data: mockRow }));
+};
+const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+test.each([
+  ['Cancel', () => click('Cancel')],
+  ['X', () => click('close')],
+  ['Escape', () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })]
+])('the answer to a save does not open the form that %s closes', async (_, close) => {
+  const finish = await saving();
+  await close();
+  // still fading out
+  expect(screen.getByRole('dialog', { hidden: true })).toBeInTheDocument();
+  await finish();
+  await closed();
+});
+
+test('a late answer leaves a form that was opened meanwhile as it is', async () => {
+  const finish = await saving();
+  await click('Cancel');
+  await closed();
+  await click('Copy');
+  await finish();
+
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByText('Copy host')).toBeInTheDocument();
+  expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Old copy');
+});
+
 test('Test on a saved host lists every step', async () => {
   const post = jest.fn().mockResolvedValue(answer(REFUSED));
   await openList(post);
@@ -106,7 +145,8 @@ test.each([
     'Enter the password again: the address changed.',
     'Enter the password again: the address changed.'
   ],
-  [[{ loc: ['body', 'port'], msg: 'bad' }], 'The check could not run. Try again.']
+  [[{ loc: ['body', 'port'], msg: 'is bad' }], 'port is bad'],
+  [[], 'The check could not run. Try again.']
 ])('a refused request shows the reason from the server (%#)', async (detail, shown) => {
   await openList(jest.fn().mockRejectedValue({ response: { status: 400, data: { detail } } }));
 

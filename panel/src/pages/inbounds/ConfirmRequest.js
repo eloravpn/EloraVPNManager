@@ -4,6 +4,10 @@ import HttpService from 'components/httpService';
 import Http from 'components/httpService/Http';
 import { Danger } from 'pages/components/alert';
 
+export const ELORA_ONLY = {
+  label: 'Remove from Elora only',
+  consent: 'I understand that the accounts stay on the server'
+};
 const STAYS =
   'You can remove it from Elora only. Its accounts then stay on the server and may still work there.';
 
@@ -13,44 +17,42 @@ const STAYS =
  */
 const ConfirmRequest = forwardRef(({ onDone }, ref) => {
   const modal = useRef();
-  // an answer may come after the dialog was closed and another question asked
-  const asked = useRef();
   const [question, setQuestion] = useState({});
   const [isLoading, setIsLoading] = useState(false);
 
   const ask = (next) => {
-    asked.current = next;
     setQuestion(next);
+    setIsLoading(false);
     modal.current.open();
   };
   useImperativeHandle(ref, () => ({ open: ask }));
 
   const send = () => {
-    const sent = question;
-    const { method, url, config } = sent;
+    const { method, url, config } = question;
+    // after a success it stays so: the dialog is still fading out
     setIsLoading(true);
     HttpService()
       [method](...(config ? [url, config] : [url]))
       .then(() => {
         // no dialog any more when the admin left the page meanwhile
-        if (asked.current === sent) modal.current?.close();
+        modal.current?.close();
         onDone();
       })
       .catch((err) => {
         const { code, message } = err?.response?.data?.detail ?? {};
-        if (code !== 'accounts_not_removed' || asked.current !== sent || !modal.current) {
+        if (code !== 'accounts_not_removed' || !modal.current) {
+          setIsLoading(false);
           Http.error(err);
           return;
         }
         ask({
           texts: [message, STAYS],
-          label: 'Remove from Elora only',
+          ...ELORA_ONLY,
           method,
           url,
           config: { params: { elora_only: true } }
         });
-      })
-      .finally(() => setIsLoading(false));
+      });
   };
 
   return (
@@ -59,6 +61,7 @@ const ConfirmRequest = forwardRef(({ onDone }, ref) => {
       onDelete={send}
       onDeleteLoading={isLoading}
       onDeleteLabel={question.label}
+      consent={question.consent}
       title={question.texts?.map((text) => (
         <Box key={text} component="span" display="block" mb={1} sx={{ overflowWrap: 'anywhere' }}>
           {text}

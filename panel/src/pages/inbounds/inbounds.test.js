@@ -72,6 +72,30 @@ test('editing an inbound sends its own fields, with the hidden type', async () =
   expect(await screen.findByText('Renamed')).toBeInTheDocument();
 });
 
+test('a changed flow warns about the connections', async () => {
+  await openPage([inbound]);
+  await action(3, 'Edit');
+  await screen.findByText('Edit inbound');
+  const text = 'The flow changes: connections on these inbounds may drop for a few minutes.';
+  expect(screen.queryByText(text)).not.toBeInTheDocument();
+  await choose('flow', 'None');
+  expect(screen.getByText(text)).toBeInTheDocument();
+  await choose('flow', 'xtls-rprx-vision');
+  expect(screen.queryByText(text)).not.toBeInTheDocument();
+});
+
+test.each([
+  ['VLESS', { flow: null }, true],
+  ['another type', { flow: null, protocol: 'trojan' }, false],
+  ['another type with a saved flow', { protocol: 'trojan' }, true],
+  ['a type that was never read', { flow: null, protocol: 'trojan', port: null }, true]
+])('the flow of %s', async (_, values, shown) => {
+  await openPage([{ ...inbound, ...values }]);
+  await action(3, 'Edit');
+  await screen.findByText('Edit inbound');
+  expect(Boolean(field('flow'))).toBe(shown);
+});
+
 test('the type is x-ui’s to say, also before the first read', async () => {
   const { put } = await openPage([{ ...inbound, x_ui_state: 'not_read', flow: null }]);
   await action(3, 'Edit');

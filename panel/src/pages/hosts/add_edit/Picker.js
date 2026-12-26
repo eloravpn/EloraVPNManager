@@ -15,7 +15,7 @@ import Chip from 'components/chip';
 import { flows, types } from 'pages/inbounds/add_edit/AddEdit';
 
 // One row per x-ui inbound. `id` is Elora's, only a saved one has it. `saved` holds the
-// name and flow it was loaded with.
+// name and flow it was loaded with. `touched`: the admin ticked or typed in it.
 
 const typeName = (type) => types.find(({ id }) => id === type)?.name ?? type;
 const titleOf = (type, port) => [typeName(type), port].filter(Boolean).join(' ');
@@ -61,7 +61,7 @@ export const withFound = (rows, found, copied) => {
     };
     const old = before.get(key);
     // another server may have another inbound under this id
-    if (old && (old.id || (old.type === protocol && old.port === port && available)))
+    if (old && (old.id || (old.touched && old.type === protocol && old.port === port && available)))
       return { ...old, ...inXui };
 
     const title = titleOf(protocol, port);
@@ -97,7 +97,8 @@ const canTick = (row, ready) =>
   Boolean(row.id || (row.available && !row.missing && (ready || row.ticked)));
 
 const noteOf = ({ id, missing, available, internal_only }) => {
-  if (missing) return id ? 'Missing in x-ui' : 'Missing in x-ui, will not be added';
+  if (missing)
+    return id ? 'Missing in x-ui, or cannot be read' : 'Missing in x-ui, will not be added';
   if (id) return '';
   if (!available) return 'Coming later';
   return internal_only ? 'Only on the server itself, its link starts hidden' : '';
@@ -210,7 +211,9 @@ const Picker = ({ rows, setRows, onChange, ready, showErrors }) => {
   const selected = usable.filter(({ ticked }) => ticked).length;
   const handleAll = () => {
     const ticked = selected < usable.length;
-    setRows((all) => all.map((row) => (canTick(row, ready) ? { ...row, ticked } : row)));
+    setRows((all) =>
+      all.map((row) => (canTick(row, ready) ? { ...row, ticked, touched: true } : row))
+    );
   };
 
   return (
