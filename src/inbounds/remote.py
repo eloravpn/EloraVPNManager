@@ -228,24 +228,10 @@ def _json_object(obj: Dict[str, Any], field: str) -> Dict[str, Any]:
 def _shared(value: Any) -> Any:
     """A copy of a value that x-ui shares as it is, without server values."""
     if isinstance(value, dict):
-        return {
-            k: _download(v) if k.lower() == "downloadsettings" else _shared(v)
-            for k, v in value.items()
-            if k.lower() not in SERVER_ONLY
-        }
+        return {k: _shared(v) for k, v in value.items() if k.lower() not in SERVER_ONLY}
     if isinstance(value, list):
         return [_shared(item) for item in value]
     return value
-
-
-def _download(value: Any) -> Dict[str, Any]:
-    """An xhttp downloadSettings, which can hold another one at any depth."""
-    stream = _dict(value)
-    download = _shared({k: v for k, v in stream.items() if k.lower() != "finalmask"})
-    masks = _finalmask(stream)
-    if masks:
-        download["finalmask"] = masks
-    return download
 
 
 # Address
@@ -507,11 +493,31 @@ def _xhttp_extra(xhttp: Dict[str, Any]) -> Dict[str, Any]:
         extra["uplinkChunkSize"] = chunk_size
     if xhttp.get("noGRPCHeader") is True:
         extra["noGRPCHeader"] = True
-    extra["xmux"] = _shared(_dict(xhttp.get("xmux")))
-    extra["downloadSettings"] = _download(xhttp.get("downloadSettings"))
+    for name in ("xmux", "downloadSettings"):
+        extra[name] = _shared(_dict(xhttp.get(name)))
+    extra = _clean_downloads(extra)
     headers = _shared(_dict(xhttp.get("headers")))
     extra["headers"] = {k: v for k, v in headers.items() if k.lower() != "host"}
     return _filled(extra)
+
+
+# Not called from _shared: fastapi_responses follows the calls from an endpoint and
+# never ends when two functions call each other, only when one calls itself.
+def _clean_downloads(value: Any) -> Any:
+    """Cleans the masks of each downloadSettings, which can hold another one."""
+    if isinstance(value, list):
+        return [_clean_downloads(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    cleaned = {}
+    for name, item in value.items():
+        if name.lower() == "downloadsettings":
+            masks = _finalmask(_dict(item))
+            item = {k: v for k, v in _dict(item).items() if k.lower() != "finalmask"}
+            if masks:
+                item["finalmask"] = masks
+        cleaned[name] = _clean_downloads(item)
+    return cleaned
 
 
 TRANSPORT_READERS = {
