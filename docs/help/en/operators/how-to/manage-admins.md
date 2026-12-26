@@ -72,4 +72,5 @@ Who approved or rejected a payment is on the **Payments** page.
 
 - [Use your profile](my-profile.md)
 - [Link your Telegram](link-telegram.md)
+- [Admin commands and notices](../reference/admin-and-payment-bots.md)
 - [Verify a top-up](verify-a-top-up.md)
