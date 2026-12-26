@@ -9,7 +9,7 @@ from typing import Callable, List, Tuple, Optional, Union
 
 from sqlalchemy import or_, String, case, cast, and_, func, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 import src.users.service as user_service
 from src import config, messages
@@ -1815,7 +1815,8 @@ def get_payments(
     end_date: Optional[datetime.datetime] = None,
     q: str = None,
 ) -> Tuple[List[Payment], int]:
-    query = db.query(Payment)
+    # for Payment.reversed
+    query = db.query(Payment).options(selectinload(Payment.transactions))
 
     if user_id > 0:
         query = query.filter(Payment.user_id == user_id)

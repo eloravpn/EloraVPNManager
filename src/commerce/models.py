@@ -132,6 +132,11 @@ class Payment(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     modified_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
+    @property
+    def reversed(self) -> bool:
+        """Approved first, canceled later. A rejected payment never had a transaction."""
+        return self.status == PaymentStatus.canceled and bool(self.transactions)
+
     def set_verify(self, verify: bool, admin: Optional[str] = None) -> None:
         """Verifying again keeps the first name and time."""
         self.verify = bool(verify)
