@@ -39,6 +39,7 @@ An invite reward is counted in points. One point is 1,000 Toman by default (`CLU
 - The work runs inside the panel. When the panel is stopped, nothing is delivered, ended or sent. After a start it goes on where it was.
 - A restart begins the waiting times again. If you restart every few hours, the slow jobs may never run.
 - A server that does not answer is tried again in the next round.
+- When Elora puts accounts on the servers, it also reads the inbounds of each server. While an inbound is missing in 3x-ui, or has another type there, Elora leaves its customers alone.
 - `GLOBAL_TRAFFIC_RATIO` multiplies the traffic that is counted. With 1, the default, customers pay for exactly what they use.
 - Before Elora deletes an account that stays off, it warns the customer. Tests are deleted without a warning.
 
