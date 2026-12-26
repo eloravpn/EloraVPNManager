@@ -16,7 +16,9 @@ def ledger_report(db) -> str:
     lines = []
     differences = get_balance_differences(db)
     if differences:
-        lines.append(f"⚠️ {len(differences)} balance(s) differ from their transactions:")
+        lines.append(
+            f"⚠️ {len(differences)} balance(s) differ from their transactions:"
+        )
         lines += [
             f"Customer <code>{user_id}</code>: balance {balance:,}, transactions {total:,}"
             for user_id, balance, total in differences[:MAX_LINES]

@@ -23,6 +23,8 @@ from src.discount.exc import DiscountRefused
 from src.exc import EloraApplicationError
 from src.logger import logger
 from src.accounts.models import Account
+from src.admins import directory
+from src.admins.directory import AlertKind
 from src.accounts.schemas import (
     AccountUsedTrafficReportResponse,
 )
@@ -34,7 +36,6 @@ from src.commerce.schemas import (
     TransactionType,
     PaymentStatus,
 )
-from src.config import TELEGRAM_ADMIN_ID
 from src.database import GetDB
 from src.notification.models import Notification
 from src.telegram import bot
@@ -42,7 +43,6 @@ from src.telegram.admin import messages
 from src.telegram.user import captions
 from src.users.models import User
 from src.users.schemas import UserCreate, UserResponse
-
 
 # from src.users.service import create_user, get_user_by_telegram_chat_id
 
@@ -58,19 +58,37 @@ def safe_error_text(error: Exception) -> str:
 
 
 def send_message_to_admin(
-    message: str, parse_mode="html", keyboard=None, disable_notification: bot = False
+    message: str,
+    parse_mode="html",
+    keyboard=None,
+    disable_notification: bool = False,
+    kind: AlertKind = AlertKind.system,
 ):
-    if bot and TELEGRAM_ADMIN_ID:
+    """Send to every admin who wants this kind of alert.
+
+    Raises only when nobody got it and trying again may help.
+    """
+    if not bot:
+        return
+    sent, lost = False, None
+    for chat_id in directory.recipients(kind):
         try:
             bot.send_message(
-                TELEGRAM_ADMIN_ID,
+                chat_id,
                 text=message,
                 parse_mode=parse_mode,
                 reply_markup=keyboard,
                 disable_notification=disable_notification,
             )
-        except ApiTelegramException as e:
-            logger.error(e)
+            sent = True
+        except ApiTelegramException as error:
+            # Telegram refused, for example because this admin blocked the bot
+            logger.error(safe_error_text(error))
+        except Exception as error:
+            logger.error(safe_error_text(error))
+            lost = error
+    if lost is not None and not sent:
+        raise lost
 
 
 def service_detail(account):
@@ -126,7 +144,7 @@ def send_message_to_user(
     disable_notification: bot = False,
     chat_id=int,
 ):
-    if not (bot and TELEGRAM_ADMIN_ID):
+    if not bot:
         return SEND_RETRY  # misconfigured for now, not a permanent failure
     try:
         bot.send_message(
@@ -149,7 +167,7 @@ def send_photo_to_user(
     disable_notification: bot = False,
     chat_id=int,
 ):
-    if not (bot and TELEGRAM_ADMIN_ID):
+    if not bot:
         return SEND_RETRY  # misconfigured for now, not a permanent failure
     try:
         bot.send_photo(
@@ -209,6 +227,7 @@ def send_approval_message(account: Account, db_notification: Notification):
         message=f"Send notification to {_html_name(account.user)}/ <code>{account.email}</code> \n"
         + db_notification.message,
         keyboard=keyboard,
+        kind=AlertKind.messages,
     )
 
 
@@ -230,6 +249,7 @@ def send_approval_message_to_admin_by_user(
         message=f"Send notification to {_html_name(db_user)}/ <code>{db_user.telegram_chat_id}</code> \n"
         + db_notification.message,
         keyboard=keyboard,
+        kind=AlertKind.messages,
     )
 
 

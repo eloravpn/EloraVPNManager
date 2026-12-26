@@ -71,20 +71,16 @@ jobs:
       - run: scripts/release.sh test-image
 
   draft:
-    needs: [verify, image, test-image]
+    needs: [verify, test-image]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      packages: read
     env:
-      DIGEST: ${{ needs.image.outputs.digest }}
       PREVIOUS: ${{ needs.verify.outputs.previous }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # the notes list the commits since the last release
-      - *login
-      - run: scripts/release.sh zip
       - run: scripts/release.sh draft
         env:
           GH_TOKEN: ${{ github.token }}

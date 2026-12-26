@@ -2,8 +2,8 @@ import { Link, Stack, Typography } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import Chip from 'components/chip';
 import Progress from 'components/progress';
-import Tooltip from 'components/tooltip';
-import { getDayPersian, parseServerTime, separateNum } from 'utils';
+import { separateNum } from 'utils';
+import { showMoment } from 'utils/moments';
 import { segmentLabel } from './campaignFormat';
 
 const STATUS = {
@@ -25,11 +25,9 @@ const renderName = ({ row }) => (
 );
 
 const renderCreated = ({ row }) => (
-  <Tooltip title={parseServerTime(row.created_at).tz('Asia/Tehran').format('YYYY-MM-DD HH:mm')}>
-    <Typography variant="body2" component={'span'}>
-      {getDayPersian(row.created_at)}
-    </Typography>
-  </Tooltip>
+  <Typography variant="body2" component={'span'}>
+    {showMoment(row.created_at)}
+  </Typography>
 );
 
 const renderProgress = ({ row }) => {

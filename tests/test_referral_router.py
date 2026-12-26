@@ -4,6 +4,7 @@ import unittest
 from pydantic import ValidationError
 from sqlalchemy.orm import sessionmaker
 
+from src.admins.models import AdminAuditLog
 from src.admins.schemas import Admin
 from src.config_setting.models import ConfigSetting
 from src.config_setting.router import list_configs
@@ -35,7 +36,7 @@ class TestReferralRouter(unittest.TestCase):
     project does not install."""
 
     def setUp(self):
-        self.engine = make_engine()
+        self.engine = make_engine(extra_tables=[AdminAuditLog.__table__])
         self.db = sessionmaker(bind=self.engine, expire_on_commit=False)()
         self.admin = Admin(username="admin")
 
@@ -51,7 +52,7 @@ class TestReferralRouter(unittest.TestCase):
 
     def test_general_settings_list_omits_referral_keys(self):
         # the other settings tabs post back everything this list returns, as strings
-        put_referral_settings(data=_body(), db=self.db, admin=self.admin)
+        put_referral_settings(data=_body(), db=self.db, admin=self.admin, ip="")
         set_setting(self.db, "TELEGRAM_CHANNEL", "elora")
 
         rows = asyncio.run(list_configs(db=self.db, admin=self.admin))
@@ -60,7 +61,7 @@ class TestReferralRouter(unittest.TestCase):
 
     def test_put_then_get_roundtrip(self):
         body = _body()
-        saved = put_referral_settings(data=body, db=self.db, admin=self.admin)
+        saved = put_referral_settings(data=body, db=self.db, admin=self.admin, ip="")
         self.assertEqual(saved, body)
         self.assertEqual(get_referral_settings(db=self.db, admin=self.admin), body)
 

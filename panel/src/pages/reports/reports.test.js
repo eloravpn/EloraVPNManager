@@ -1,7 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HttpService from 'components/httpService';
-import dayjs from 'dayjs';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import MoneyReport from '.';
 import Statement, { statementCsv } from './Statement';
@@ -66,10 +65,10 @@ const open = (path, get) => {
   );
 };
 
-test('a period is whole days, and the next one starts where it ends', () => {
+test('a period is whole Tehran days, and the next one starts where it ends', () => {
   const first = periodParams({ start_date: '2026-05-01', end_date: '2026-05-02' });
   const next = periodParams({ start_date: '2026-05-03', end_date: null });
-  expect(first.start_date).toBe(dayjs('2026-05-01T00:00').toISOString());
+  expect(first.start_date).toBe('2026-04-30T20:30:00.000Z');
   expect(first.end_date).toBe(next.start_date);
   expect(next.end_date).toBeNull();
 });
@@ -85,6 +84,7 @@ test('text in the exported file cannot become a formula, and numbers stay number
 test('the exported statement has the opening, every row and the closing', () => {
   const [, opening, row, closing] = statementCsv(statement);
   expect(opening[5]).toBe(100);
+  expect(row[0]).toBe('2026-05-01 13:30');
   expect(row.slice(1)).toEqual(['ADJUSTMENT', '=1+1', '', 150, -50, 'boss']);
   expect(closing[5]).toBe(-50);
 });

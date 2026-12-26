@@ -1,0 +1,13 @@
+# A certificate that Caddy does not renew, from the old installation. A CDN in front of
+# Elora connects with it. Used when ELORA_SITES starts with https://: and a port.
+services:
+  caddy:
+    environment:
+      ELORA_TLS: tls /certificate/cert.pem /certificate/key.pem
+    volumes:
+      - type: bind
+        source: ./certificate
+        target: /certificate
+        read_only: true
+        bind:
+          create_host_path: false

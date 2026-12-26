@@ -5,7 +5,8 @@ Check a receipt that a customer sent to the bot, then approve or reject it, so t
 ## Before you start
 
 - Open the bank account the customer paid into. The decision is about money that arrived, not about the receipt picture.
-- You can decide in two places: the payment bot or the **Payments** page of the panel. Only the admin account set in the panel's settings can decide in the bot. The result is the same, and each request can be decided only once.
+- You can decide in two places: the payment bot or the **Payments** page of the panel. In the bot, every admin who [linked Telegram](link-telegram.md) in **My profile** can decide. The result is the same.
+- Several admins can get the same request. The first decision counts, and each request can be decided only once.
 - Until you decide, the customer's balance does not change, and they cannot send another top-up.
 
 ## Decide in the payment bot
@@ -40,21 +41,25 @@ Example with invented numbers: threshold 1,000,000 and 10 percent. An approved a
 
 If you correct the amount, the bonus is calculated again on the corrected amount.
 
+Only owners can change bank accounts and their bonus rules, in the panel and in the bot.
+
 ## Check that it worked
 
-- If you decided in the payment bot, the card changes to «✅ تأیید شد» (approved), «✅ با اصلاح مبلغ تأیید شد» (approved with a corrected amount) or «❌ رد شد» (rejected), and its buttons disappear. If you decided in the panel, the card in the bot stays as it was. Its buttons no longer do anything.
-- In **Payments**, the status is **Paid** or **Canceled**.
+- If you decided in the payment bot, the card changes to «✅ تأیید شد» (approved), «✅ با اصلاح مبلغ تأیید شد» (approved with a corrected amount) or «❌ رد شد» (rejected), and its buttons disappear. If you decided in the panel, the card in the bot stays as it was. So do the cards of the other admins. Their buttons only answer that the request was already decided.
+- In **Payments**, the status is **Paid** or **Canceled**. The column **Verified by** shows who decided, for example **Approved by sara** or **Rejected by sara**. Older payments may show no name.
 - After an approval, **Transactions** has a row for the payment and, if there is one, a second row for the bonus.
 - The customer gets a message with the tracking number. For an approval it gives the amount and what was added to the balance. For a rejection it gives your reason, if you chose one.
 
 ## If something goes wrong
 
-- **The bot says the request was already decided.** Somebody decided it in the other place, or the customer canceled it. Nothing changed because of your press.
+- **The bot says the request was already decided.** Another admin decided it, you decided it in the other place, or the customer canceled it. Nothing changed because of your press.
 - **You approved by mistake.** A paid payment cannot be edited. Use **Reverse payment** in the row's actions on the **Payments** page.
 - **The panel says the total must be greater than zero.** Enter the amount that arrived, then save again.
-- **The card did not reach the payment bot.** The main bot sends you a warning with the request number. Decide it in the panel.
+- **The card did not reach the payment bot.** The main bot sends a warning with the request number to the admins who get **System problems**. Open the payment bot once and press Start, because it cannot write to you before that. Decide it in the panel.
 - **Requests are waiting too long.** When a request has waited more than 3 hours, the payment bot sends a reminder. It checks every 6 hours.
 
 ## Related pages
 
+- [Link your Telegram](link-telegram.md)
+- [Manage admins](manage-admins.md)
 - [Top up your balance](../../customers/top-up.md): the same process, as the customer sees it.

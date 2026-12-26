@@ -80,13 +80,13 @@ class AdminNotificationHandlersTest(unittest.TestCase):
         self.db.close()
         self.engine.dispose()
 
-    def _notification(self, **owner):
+    def _notification(self, approve=False, **owner):
         n = Notification(
             level=0,
             message="hello",
             type=NotificationType.general,
             status=NotificationStatus.pending,
-            approve=True,
+            approve=approve,
             **owner,
         )
         self.db.add(n)
@@ -127,6 +127,62 @@ class AdminNotificationHandlersTest(unittest.TestCase):
         self.assertEqual(
             self.bot.edit_message_text.call_args.kwargs["parse_mode"], "html"
         )
+
+    def press(self, action, n):
+        getattr(admin_handlers, action)(_call(n.id, action))
+        self.db.refresh(n)
+        return self.bot.edit_message_text.call_args.kwargs["text"]
+
+    def test_two_admins_approve(self):
+        n = self._notification(user_id=self.user.id)
+        self.press("approve_notification", n)
+        self.assertEqual(self.press("approve_notification", n), "Already handled")
+        self.bot.send_message.assert_called_once()
+        self.assertEqual((n.status, n.approve), (NotificationStatus.sent, True))
+
+    def test_the_first_decision_stands(self):
+        n = self._notification(user_id=self.user.id)
+        self.press("approve_notification", n)
+        self.assertEqual(self.press("decline_notification", n), "Already handled")
+        self.assertEqual(n.status, NotificationStatus.sent)
+
+        n = self._notification(user_id=self.user.id)
+        self.press("decline_notification", n)
+        self.assertEqual(self.press("approve_notification", n), "Already handled")
+        self.assertEqual((n.status, n.approve), (NotificationStatus.canceled, False))
+        self.bot.send_message.assert_called_once()
+
+    def test_the_job_never_sees_it_as_its_own(self):
+        # while the message is on its way the row must not be pending and approved
+        n = self._notification(user_id=self.user.id)
+        seen = []
+
+        def send(**kwargs):
+            self.db.refresh(n)
+            seen.append(n.status)
+
+        self.bot.send_message.side_effect = send
+        self.press("approve_notification", n)
+        self.assertEqual(seen, [NotificationStatus.sent])
+
+        # and one that the job is about to send is not sent from here too
+        n = self._notification(user_id=self.user.id, approve=True)
+        self.assertEqual(self.press("approve_notification", n), "Already handled")
+        self.assertEqual(n.status, NotificationStatus.pending)
+
+    def test_a_failed_send_leaves_failed(self):
+        n = self._notification(user_id=self.user.id)
+        self.bot.send_message.side_effect = RuntimeError("blocked")
+        admin_handlers.approve_notification(_call(n.id, "approve_notification"))
+        self.db.refresh(n)
+        self.assertEqual(n.status, NotificationStatus.failed)
+
+    def test_a_card_that_cannot_change_does_not_undo_the_send(self):
+        n = self._notification(user_id=self.user.id)
+        self.bot.edit_message_text.side_effect = RuntimeError("too old")
+        admin_handlers.approve_notification(_call(n.id, "approve_notification"))
+        self.db.refresh(n)
+        self.assertEqual(n.status, NotificationStatus.sent)
 
 
 if __name__ == "__main__":

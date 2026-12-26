@@ -10,6 +10,7 @@ from src.topup import admin as topup_admin, flow, service
 from src.topup import messages as topup_messages
 from src.topup.receipt import MAX_RECEIPT_BYTES
 from src.users.models import User
+from tests.admin_db import fixed_access
 from tests.test_phase1_bot_conversation import BotCase
 from tests.test_topup_handlers import FakeMessenger
 from tests.topup_db import make_engine
@@ -93,7 +94,7 @@ class AdminCardTest(unittest.TestCase):
         self.customer, self.admin_msg = FakeMessenger(), FakeMessenger()
         self.admin = topup_admin.TopupAdmin(
             lambda: contextlib.nullcontext(self.db),
-            [999],
+            fixed_access([999]),
             self.customer,
             self.admin_msg,
         )

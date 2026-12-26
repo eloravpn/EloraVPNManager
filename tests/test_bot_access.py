@@ -26,6 +26,7 @@ HANDLERS = [
     "src.telegram.user.user_handlers",
     "src.telegram.admin.admin_handlers",
     "src.telegram.topup.handlers",
+    "src.telegram.admin.link_handlers",
 ]
 
 
@@ -75,7 +76,7 @@ class BotAccessTest(unittest.TestCase):
             )
         self.db.commit()
 
-        self.bot, self.filters, (self.user, _, self.topup) = load_handlers()
+        self.bot, self.filters, (self.user, _, self.topup, _) = load_handlers()
         patcher = patch.object(utils, "GetDB", lambda: contextlib.nullcontext(self.db))
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -154,7 +155,7 @@ class BotAccessTest(unittest.TestCase):
 
 class BuyServiceTest(unittest.TestCase):
     def buy(self, service_id, test_allowed=True):
-        bot, _, (user, _, _) = load_handlers()
+        bot, _, (user, _, _, _) = load_handlers()
         call = SimpleNamespace(
             id="c",
             data=f"buy_service_step_2:{service_id}:0",

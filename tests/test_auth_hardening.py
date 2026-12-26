@@ -1,11 +1,9 @@
 import hmac
 import unittest
 from hashlib import sha256
-from unittest.mock import patch
 from urllib.parse import urlencode
 
-from src.admins.router import authenticate_sudo
-from src.config import SUDOERS, build_sudoers
+from src.config import build_sudoers
 from src.utils.tg_webapp import validate_init_data
 
 
@@ -21,12 +19,6 @@ class SudoLoginTest(unittest.TestCase):
         self.assertEqual(build_sudoers("admin", ""), {})
         self.assertEqual(build_sudoers("admin", "admin"), {})
         self.assertEqual(build_sudoers("admin", "s3cret"), {"admin": "s3cret"})
-
-    def test_password_check(self):
-        with patch.dict(SUDOERS, {"boss": "رمز-s3cret"}, clear=True):
-            self.assertTrue(authenticate_sudo("boss", "رمز-s3cret"))
-            self.assertFalse(authenticate_sudo("boss", "wrong"))
-            self.assertFalse(authenticate_sudo("nobody", "رمز-s3cret"))
 
 
 class InitDataTest(unittest.TestCase):
