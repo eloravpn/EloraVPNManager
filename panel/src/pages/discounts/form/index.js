@@ -31,6 +31,8 @@ import {
   toFormValues,
   toPayload
 } from '../discountFormat';
+import { fromPickedTime, toPicked } from 'utils/moments';
+import { preferences } from 'utils/preferences';
 
 const Section = ({ title, children }) => (
   <Card sx={{ mb: 2 }}>
@@ -134,15 +136,17 @@ const DiscountForm = () => {
         const time = (name, label) => (
           <MobileDateTimePicker
             label={label}
-            value={values[name]}
+            value={toPicked(values[name])}
             ampm={false}
-            onChange={(value) => setFieldValue(name, value && value.isValid() ? value : null)}
+            onChange={(value) =>
+              setFieldValue(name, value && value.isValid() ? fromPickedTime(value) : null)
+            }
             slotProps={{
               textField: {
                 fullWidth: true,
                 size: 'small',
                 error: shown(name),
-                helperText: shown(name) ? errors[name] : 'Your local time',
+                helperText: shown(name) ? errors[name] : `Time zone: ${preferences().time_zone}`,
                 onBlur: handleBlur
               },
               actionBar: { actions: ['clear', 'cancel', 'accept'] }

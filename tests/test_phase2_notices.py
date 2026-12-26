@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 
 from sqlalchemy.orm import sessionmaker
 
+from src.admins.directory import AlertKind
 from src import config
 from src.accounts.models import Account
 from src.commerce import service as commerce_service
@@ -225,6 +226,9 @@ class CompletionNoticeTest(DiscountTestCase):
         admin_texts = [c.kwargs["message"] for c in admin.call_args_list]
         self.assertTrue(any(DONE in t for t in admin_texts))
         self.assertFalse(any(account.uuid in t or BASE in t for t in admin_texts))
+        self.assertEqual(
+            {c.kwargs["kind"] for c in admin.call_args_list}, {AlertKind.messages}
+        )
 
     def test_admin_copy_hides_the_link_after_the_base_url_changed(self):
         account = self.account(enable=False)

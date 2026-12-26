@@ -2,7 +2,7 @@
 
 The database runs in Docker. The backend and the panel run directly, so they reload when you save a file.
 
-You need Docker Desktop, Python 3.9, Node.js 18 and yarn 1.
+You need Docker Desktop, Python 3.13, Node.js 18 and yarn 1.
 
 **Never use real bot tokens or a copy of live data here.** Elora would answer real customers and change accounts on real servers.
 
@@ -23,6 +23,8 @@ You need Docker Desktop, Python 3.9, Node.js 18 and yarn 1.
    pip install -r requirements.txt
    ```
 
+   Use Python 3.13 for this: `python --version` shows yours. If your `.venv` is from an older Python, delete it and create it again.
+
    On Linux and macOS, `psycopg2` is compiled during the installation. It needs a C compiler and the PostgreSQL client headers (`libpq-dev` on Debian and Ubuntu).
 
 3. Copy `.env.example` to `.env`, then set these lines in it:
@@ -34,7 +36,7 @@ You need Docker Desktop, Python 3.9, Node.js 18 and yarn 1.
    SQLALCHEMY_DATABASE_URL="postgresql://elora:elora@localhost:5433/elora_dev"
    ```
 
-   An empty password, or `admin`, turns the admin login off. Without a `JWT_SECRET_KEY`, every reload logs you out.
+   These create the first owner at the first start. With an empty password, or `admin`, nobody is created and nobody can log in. Without a `JWT_SECRET_KEY`, every reload logs you out.
 
 4. Create the tables.
 
@@ -59,6 +61,8 @@ cd panel && yarn start      # panel, http://localhost:3000
 ```
 
 Open `http://localhost:3000` and log in as `admin` with the password from `.env`. The panel expects the backend on port 8000.
+
+Changing the password in `.env` later does nothing. If you forgot the one you set in the panel, run `python -m src.admins.reset_owner admin`: it prints a new temporary password.
 
 After pulling new code, run `alembic upgrade head` again.
 

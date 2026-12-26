@@ -42,6 +42,8 @@ sudo elora restore /opt/elora/backups/<folder>
 
 **This replaces the present data and settings, and returns to the version of the backup.** What was added since is gone from Elora. The present state is backed up first, so you can go back to it. If restoring fails before the switch, nothing changes.
 
+The admins, their roles and their passwords are those of that time too. Somebody you disabled or whose password you changed since then can sign in again with the old one: check the **Admins** page after restoring. If no owner can sign in, run `sudo elora reset-owner <username>`.
+
 ## Restore on a new server
 
 1. If the old server still runs, stop Elora there. Two servers with the same bots and jobs disturb each other.

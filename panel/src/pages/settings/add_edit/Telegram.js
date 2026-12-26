@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import { DialogActions, Grid, Stack } from '@mui/material';
+import { Alert, DialogActions, Grid, Stack } from '@mui/material';
 import { Form, Formik } from 'formik';
 import TextField from 'components/formik/textfield';
 import * as yup from 'yup';
@@ -20,7 +20,6 @@ const validationSchema = yup.object({
   WINDOWS_HELP_POST_URL: yup.string().nullable(),
   MAC_HELP_POST_URL: yup.string().nullable(),
   CUSTOMER_GUIDE_URL: yup.string().nullable(),
-  TELEGRAM_ADMIN_ID: yup.number().nullable(),
   TEST_SERVICE_ID: yup.number().nullable()
 });
 
@@ -36,7 +35,6 @@ const initialForm = {
   WINDOWS_HELP_POST_URL: '',
   MAC_HELP_POST_URL: '',
   CUSTOMER_GUIDE_URL: '',
-  TELEGRAM_ADMIN_ID: 0,
   TEST_SERVICE_ID: 0
 };
 
@@ -87,13 +85,7 @@ const TelgramSettings = (props) => {
                   type="text"
                   helperText="Enter your Telegram Payment Bot API token obtained from BotFather"
                 />
-                <TextField
-                  id={'TELEGRAM_ADMIN_ID'}
-                  name={'TELEGRAM_ADMIN_ID'}
-                  label="Telgeram Admin ID"
-                  type="text"
-                  helperText="Enter your Telegram Admin Id from @userinfo bot to recieve usefull notifications."
-                />
+                <Alert severity="info">Admins link their own Telegram in My profile</Alert>
                 <TextField
                   id={'TELEGRAM_ADMIN_USER_NAME'}
                   name={'TELEGRAM_ADMIN_USER_NAME'}

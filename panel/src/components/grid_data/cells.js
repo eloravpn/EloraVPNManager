@@ -16,7 +16,8 @@ import Progress from 'components/progress';
 import Tooltip from 'components/tooltip';
 import { enumLabel } from 'components/variables';
 import { Link as RouterLink } from 'react-router-dom';
-import { convertByteToInt, getDayPersian, separateNum, timeLeft } from 'utils';
+import { convertByteToInt, separateNum, timeLeft } from 'utils';
+import { showMoment } from 'utils/moments';
 
 // Cells of both grids: the desktop table and the phone cards show the same answers.
 
@@ -70,7 +71,7 @@ const TYPE_ICONS = {
 const chips = (items) => (items || []).map((i) => <Chip key={i.name || i} label={i.name || i} />);
 
 const cells = {
-  date: (row, field) => <Figure>{getDayPersian(row[field])}</Figure>,
+  date: (row, field) => <Figure>{showMoment(row[field])}</Figure>,
   // Amounts carry no unit: the column heading names it.
   price: (row, field) => <Figure>{separateNum(row[field], ',', '')}</Figure>,
   total: (row, field) => (
@@ -129,8 +130,8 @@ const cells = {
         title={
           row.expired_at ? (
             <>
-              {row.started_at && <div>Started {getDayPersian(row.started_at)}</div>}
-              <div>Expires {getDayPersian(row.expired_at)}</div>
+              {row.started_at && <div>Started {showMoment(row.started_at)}</div>}
+              <div>Expires {showMoment(row.expired_at)}</div>
             </>
           ) : (
             ''

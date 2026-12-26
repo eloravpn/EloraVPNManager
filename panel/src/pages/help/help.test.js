@@ -2,12 +2,15 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import AppRoutes from 'routes';
+import { getMe, updateMe } from 'services/adminService';
+import { ADMIN, renderWithStore } from 'testUtils';
 import Article from './Article';
 import HelpPage from '.';
 import { linkFor, stripWrapper } from './helpContent';
 
 // ES modules, which this Jest cannot load; nothing here calls the API
 jest.mock('axios', () => ({}));
+jest.mock('services/adminService');
 
 const show = (text, lang = 'en', linkTo = () => null) =>
   render(
@@ -94,14 +97,13 @@ const FILES = {
 };
 const fetched = () => global.fetch.mock.calls.map(([url]) => url);
 
-const open = (address) =>
-  render(
-    <MemoryRouter initialEntries={[address]}>
-      <Routes>
-        <Route path="help/*" element={<HelpPage audience="operators" />} />
-        <Route path="guide/*" element={<HelpPage audience="customers" />} />
-      </Routes>
-    </MemoryRouter>
+const open = (address, me = { ...ADMIN, language: 'en' }) =>
+  renderWithStore(
+    <Routes>
+      <Route path="help/*" element={<HelpPage audience="operators" />} />
+      <Route path="guide/*" element={<HelpPage audience="customers" />} />
+    </Routes>,
+    { me, path: address }
   );
 const setLanguage = (value) =>
   localStorage.setItem('elora_helpLang', JSON.stringify({ value, expiry: -1 }));
@@ -151,6 +153,32 @@ describe('help page', () => {
     serve(FILES);
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('heading', { name: 'Topping up' })).toBeInTheDocument();
+  });
+
+  test('help for operators opens in the language of the admin, and the switch saves it', async () => {
+    setLanguage('fa');
+    updateMe.mockResolvedValue({ ...ADMIN, language: 'fa' });
+    const { store } = open('/help');
+    expect(await screen.findByRole('heading', { name: 'Page A' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'فارسی' }));
+    expect(updateMe).toHaveBeenCalledWith({ language: 'fa' });
+    await waitFor(() => expect(store.getState().me.language).toBe('fa'));
+    expect(fetched()).toContain('/static/help-content/fa/operators/how-to/a.md');
+  });
+
+  test('the page switches even when the language is not saved', async () => {
+    updateMe.mockRejectedValue(new Error('down'));
+    open('/help', { ...ADMIN, language: 'fa' });
+    await userEvent.click(await screen.findByRole('button', { name: 'English' }));
+    expect(await screen.findByRole('heading', { name: 'Page A' })).toBeInTheDocument();
+  });
+
+  test('the guide for customers never asks for an admin', async () => {
+    open('/guide', null);
+    await userEvent.click(await screen.findByRole('button', { name: 'English' }));
+    expect(await screen.findByRole('heading', { name: 'Topping up' })).toBeInTheDocument();
+    expect(getMe).not.toHaveBeenCalled();
+    expect(updateMe).not.toHaveBeenCalled();
   });
 
   test("the panel's own HTML is never shown as a page", async () => {

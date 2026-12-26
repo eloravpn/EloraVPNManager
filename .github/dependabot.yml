@@ -1,8 +1,25 @@
-# No pip entry: Dependabot no longer supports Python 3.9, so it would propose
-# versions that cannot be installed. The audit job in ci.yml reports known
-# vulnerabilities instead. Add pip here when the project moves to a newer Python.
 version: 2
 updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      backend:
+        patterns: ['*']
+    ignore:
+      # Moving to Pydantic v2 is a project of its own.
+      - dependency-name: pydantic
+        update-types: ['version-update:semver-major']
+      # FastAPI 0.126 dropped Pydantic v1, and 0.125 needs a Starlette below 0.51.
+      - dependency-name: fastapi
+        versions: ['>=0.126']
+      - dependency-name: starlette
+        versions: ['>=0.51']
+      # With passlib 1.7.4, bcrypt 4.1 logs an error and bcrypt 5 breaks every login.
+      - dependency-name: bcrypt
+        versions: ['>=4.1']
+
   - package-ecosystem: npm
     directory: /panel
     schedule:

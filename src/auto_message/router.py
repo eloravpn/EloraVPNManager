@@ -47,7 +47,9 @@ def test_message(
     admin: Admin = Depends(Admin.get_current),
 ):
     try:
-        error = service.send_test(db, kind, data.message, data.offer_id)
+        error = service.send_test(
+            db, kind, data.message, data.offer_id, chat_id=admin.telegram_id
+        )
     except service.AutoMessageError as problem:
         raise HTTPException(status_code=400, detail=problem.message())
     return {"ok": error is None, "error": error}
