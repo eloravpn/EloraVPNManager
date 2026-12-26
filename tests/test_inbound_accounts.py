@@ -59,6 +59,7 @@ class XUI:
         self.skipped = set()  # emails that no bulk call changes
         self.reset_enables = False  # as older versions do
         self.down = False
+        self.gone = {}  # traffic rows whose client no longer exists, by email
         self.broken = set()  # ids that cannot be read, but are listed
 
     def add(self, key, *emails, enable=True, up=0, down=0, uuid="u"):
@@ -71,6 +72,8 @@ class XUI:
             }
 
     def client(self, email):
+        if email in self.gone:
+            return self.gone[email]
         for clients in self.inbounds.values():
             if email in clients:
                 return clients[email]
@@ -116,7 +119,7 @@ class XUI:
             ],
             clientStats=[
                 {"email": email, "up": c["up"], "down": c["down"]}
-                for email, c in clients.items()
+                for email, c in {**clients, **self.gone}.items()
             ],
         )
 
@@ -126,6 +129,12 @@ class XUI:
 
     def list_inbounds(self, timeout=None):
         return None if self.down else [reply(key) for key in self.inbounds]
+
+    def get_status(self):
+        self._call("status")
+        if self.down:
+            raise requests.ConnectionError("pl4nted")
+        return {}
 
     def list_options(self, timeout=None):
         return None
@@ -200,7 +209,7 @@ class AccountsCase(RefreshCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def sign_in(self, host, timeout=None):
+    def sign_in(self, host, **limits):
         self.xui.assert_no_transaction("sign_in")
         self.sign_ins += 1
         if self.xui.down:
@@ -319,7 +328,63 @@ class TurnOffTest(AccountsCase):
         with self.assertRaises(NotReached), self.locked() as logs:
             accounts_are_off(self.db, self.xui, self.inbound)
         self.assertEqual(self.used(), (0, 0))
-        self.assertIn(f"[{self.bob.id}] may be lost", "".join(logs.output))
+        self.assertIn(
+            f"accounts [{self.bob.id}], it is not counted", "".join(logs.output)
+        )
+
+    def test_a_reset_that_is_carried_out_late_is_charged(self):
+        self.xui.add(1, "1_bob", enable=False, up=7)
+        self.xui.skipped = {"1_bob"}
+
+        def late():
+            self.xui.client("1_bob").update(up=0)
+
+        def still_there():
+            # enabled again, so this read asks for no second reset
+            self.xui.client("1_bob").update(enable=True)
+            self.xui.hooks["get_inbound"] = late
+
+        self.xui.hooks["bulk_reset"] = lambda: self.xui.hooks.update(
+            get_inbound=still_there
+        )
+        self.off(self.inbound)
+        self.assertEqual(self.used(), (7, 7))
+
+    def test_a_late_flush_of_one_direction_does_not_hide_a_reset(self):
+        self.xui.add(1, "1_bob", enable=False, up=7, down=2)
+        flush = [30]
+        self.xui.after["bulk_reset"] = lambda: self.xui.client("1_bob").update(
+            down=flush.pop() if flush else 0
+        )
+        self.assertTrue(self.off(self.inbound))
+        self.assertEqual(self.used(), (39, 39))
+
+    def test_every_end_without_proof_names_the_accounts(self):
+        self.xui.add(1, "1_bob", enable=False, up=7)
+        self.xui.skipped = {"1_bob"}
+        with self.locked() as logs:
+            self.assertFalse(accounts_are_off(self.db, self.xui, self.inbound))
+        self.assertIn(
+            f"accounts [{self.bob.id}], it is not counted", "".join(logs.output)
+        )
+
+        self.xui.hooks["bulk_reset"] = lambda: self.xui.client("1_bob").update(up="?")
+        with self.assertRaises(ValueError), self.locked() as logs:
+            accounts_are_off(self.db, self.xui, self.inbound)
+        self.assertIn(
+            f"accounts [{self.bob.id}], it is not counted", "".join(logs.output)
+        )
+
+    def test_a_traffic_row_without_a_client_is_tried_once(self):
+        self.xui.gone["1_bob"] = {"up": 7, "down": 0}
+        self.xui.skipped = {"1_bob"}
+        self.assertTrue(self.off(self.inbound))
+        self.assertEqual(self.xui.names().count("bulk_reset"), 1)
+        self.assertEqual(self.used(), (0, 0))
+
+        self.xui.skipped = set()
+        self.assertTrue(self.off(self.inbound))
+        self.assertEqual(self.used(), (7, 7))
 
     def test_older_x_ui_enables_on_reset(self):
         self.xui.add(1, "1_bob", up=7)
@@ -423,6 +488,37 @@ class TurnOffTest(AccountsCase):
         self.xui.protocols[1] = "trojan"
         self.assertTrue(self.off(self.inbound))
         self.assertFalse(self.xui.client("1_bob")["enable"])
+
+
+class CountTest(AccountsCase):
+    def setUp(self):
+        super().setUp()
+        self.names = [f"a{number}" for number in range(4)]
+        for name in self.names:
+            self.add_account(name)
+        self.inbound = self.add_inbound()
+        self.xui.add(1, *(f"1_{name}" for name in self.names), up=7)
+
+    def count(self):
+        stats = self.xui.get_inbound_client_stats(1)
+        with self.locked():
+            return count_traffic(self.db, self.xui, self.inbound, stats)
+
+    def test_a_dead_host_is_not_asked_for_every_client(self):
+        self.xui.hooks["reset"] = lambda: setattr(self.xui, "down", True)
+        self.assertFalse(self.count())
+        self.assertEqual(self.xui.names(), ["get_inbound", "reset", "status"])
+
+    def test_one_refused_client_does_not_stop_the_others(self):
+        real = self.xui.reset_client_traffic
+
+        def reset(inbound_id, email):
+            return email != "1_a1" and real(inbound_id, email)
+
+        with patch.object(self.xui, "reset_client_traffic", reset):
+            self.assertFalse(self.count())
+        self.assertEqual([self.used(name)[0] for name in self.names], [7, 0, 7, 7])
+        self.assertEqual(self.xui.names().count("status"), 1)
 
 
 class DeleteTest(AccountsCase):
@@ -555,15 +651,36 @@ class JobsTest(AccountsCase):
             self.xui.hooks["get_inbound"] = lambda: 1 / 0
             self.run_quiet(job)
 
+    def test_a_failure_leaves_no_broken_transaction(self):
+        def fail(*args, **kwargs):
+            self.db.query(Account).first()
+            raise RuntimeError("pl4nted")
+
+        for job in self.JOBS[:2]:
+            with (
+                patch.object(account_jobs, "apply_reply", fail),
+                patch.object(self.db, "rollback", wraps=self.db.rollback) as rollback,
+            ):
+                self.run_quiet(job)
+            rollback.assert_called_once()
+
+    def test_no_log_line_holds_the_email_of_a_client(self):
+        self.xui.add(1, "1_gone", enable=False, uuid=str(self.eve.uuid))
+        with self.assertLogs("uvicorn.default", "DEBUG") as logs:
+            for job in self.JOBS:
+                job()
+        for name in ("bob", "eve", "1_gone"):
+            self.assertNotIn(name, "".join(logs.output))
+
     def test_the_lock_of_one_host_is_free_while_another_is_asked(self):
         self.add_host(2)
         self.add_inbound(2, host_id=2)
         seen = []
         real = self.sign_in
 
-        def sign_in(host, timeout=None):
+        def sign_in(host, **limits):
             seen.append((host.id, host_lock(3 - host.id).locked()))
-            return real(host, timeout)
+            return real(host, **limits)
 
         with patch.object(account_jobs, "XUI", sign_in):
             self.run_quiet(account_jobs.sync_accounts_traffic)
@@ -589,6 +706,17 @@ class WaitingTest(AccountsCase):
         self.assertFalse(host_lock(1).locked())
         self.assertFalse(self.db.in_transaction())
 
+    def test_only_the_sign_in_has_the_short_limit(self):
+        for setting, expected in ((20, 20), (3, 10)):
+            with (
+                patch.object(config, "X_UI_REQUEST_TIMEOUT", setting),
+                patch.object(accounts, "XUI", side_effect=RuntimeError) as xui,
+            ):
+                self.run_waiting(1)
+            limits = xui.call_args.kwargs
+            self.assertEqual(limits["timeout"], expected)
+            self.assertEqual(limits["sign_in_timeout"], 4)
+
     def test_done_is_saved_and_recorded(self):
         account_jobs.turn_off_accounts()
         saved = self.saved()
@@ -602,11 +730,11 @@ class WaitingTest(AccountsCase):
         # the second one starts while the first signs in
         real, calls = self.sign_in, []
 
-        def sign_in(host, timeout=None):
+        def sign_in(host, **limits):
             calls.append(1)
             if len(calls) == 1:
                 turn_off_waiting(1)
-            return real(host, timeout)
+            return real(host, **limits)
 
         with patch.object(accounts, "XUI", sign_in):
             self.run_waiting()
@@ -636,9 +764,9 @@ class WaitingTest(AccountsCase):
     def test_turned_on_before_its_turn(self):
         real = self.sign_in
 
-        def sign_in(host, timeout=None):
+        def sign_in(host, **limits):
             self.switch(True)
-            return real(host, timeout)
+            return real(host, **limits)
 
         with patch.object(accounts, "XUI", sign_in):
             self.run_waiting()
@@ -700,10 +828,10 @@ class WaitingTest(AccountsCase):
         self.add_inbound(2, host_id=2, enable=False, accounts_off="pending")
         real = self.sign_in
 
-        def sign_in(host, timeout=None):
+        def sign_in(host, **limits):
             if host.id == 1:
                 raise requests.ConnectionError("pl4nted")
-            return real(host, timeout)
+            return real(host, **limits)
 
         with patch.object(accounts, "XUI", sign_in):
             self.run_waiting()
@@ -712,22 +840,47 @@ class WaitingTest(AccountsCase):
 
 
 class LogTest(unittest.TestCase):
-    def test_the_log_quotes_neither_x_ui_nor_an_address(self):
-        api = MHSANAEI.__new__(MHSANAEI)
-        for result in (
-            {"return_value": {"msg": "pl4nted"}},
-            {"side_effect": OSError("pl4nted")},
-        ):
+    """Neither x-ui's reply, nor an address, nor the email of a client."""
+
+    CALLS = (
+        ("bulk_disable_clients", ["1_bob"]),
+        ("bulk_enable_clients", ["1_bob"]),
+        ("bulk_reset_traffic", ["1_bob"]),
+        ("bulk_delete_clients", ["1_bob"]),
+        ("bulk_add_clients", [{}]),
+        ("reset_client_traffic", 1, "1_bob"),
+        ("update_client", 1, "1_bob"),
+        ("delete_client", 1, None, "1_bob"),
+        ("add_client", 1, "1_bob", "pl4nted"),
+        ("get_client_stat", "1_bob"),
+    )
+
+    def check(self, target, **result):
+        for name, *args in self.CALLS:
+            api = MHSANAEI.__new__(MHSANAEI)
+            api._base_api_url, api._api_token = "http://pl4nted", "pl4nted"
+            api._verify_ssl, api._timeout, api._bounded = False, 1, False
+            api._session = requests.Session()
             with (
-                patch.object(api, "_request", **result),
-                self.assertLogs("uvicorn.default") as logs,
+                self.subTest(name=name),
+                patch.object(
+                    api if target == "_request" else api._session, target, **result
+                ),
+                self.assertLogs("uvicorn.default", "DEBUG") as logs,
             ):
                 accounts.logger.warning("one line at least")
-                self.assertFalse(api.bulk_disable_clients(["1_bob"]))
-                self.assertFalse(api.bulk_reset_traffic(["1_bob"]))
-                self.assertFalse(api.reset_client_traffic(1, "1_bob"))
-                self.assertFalse(api.bulk_delete_clients(["1_bob"]))
-            self.assertNotIn("pl4nted", "".join(logs.output))
+                self.assertFalse(getattr(api, name)(*args))
+            for secret in ("pl4nted", "bob"):
+                self.assertNotIn(secret, "".join(logs.output))
+
+    def test_a_refusal_and_an_error(self):
+        self.check("_request", return_value={"msg": "pl4nted 1_bob"})
+        self.check("_request", side_effect=OSError("pl4nted 1_bob"))
+
+    def test_the_path_of_a_request(self):
+        response = requests.Response()
+        response.status_code = 500
+        self.check("request", return_value=response)
 
     def test_the_log_only_counts_what_x_ui_skipped(self):
         api = MHSANAEI.__new__(MHSANAEI)

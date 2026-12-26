@@ -293,6 +293,18 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
             xui.api.list_inbounds(timeout=9)
             self.assertEqual(session.request.call_args.kwargs["timeout"], 9)
 
+        for login in ({}, {"username": "bearer"}):
+            session.reset_mock()
+            xui = XUI(host=_make_connection(**login), timeout=20, sign_in_timeout=4)
+            calls = (
+                session.get.call_args_list
+                + session.post.call_args_list
+                + session.request.call_args_list
+            )
+            self.assertEqual({c.kwargs["timeout"] for c in calls}, {4})
+            xui.api.get_inbound(1)
+            self.assertEqual(session.request.call_args.kwargs["timeout"], 20)
+
     @patch("src.middleware.x_ui._PanelSession")
     def test_bearer_token_skips_login_and_csrf_and_verifies_status(
         self, mock_session_cls
@@ -679,6 +691,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         )
         accounts = [
             SimpleNamespace(
+                id=1,
                 email="acc1",
                 uuid="u-1",
                 enable=True,
@@ -687,6 +700,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
                 expired_at=None,
             ),
             SimpleNamespace(
+                id=2,
                 email="acc2",
                 uuid="u-2",
                 enable=True,
@@ -764,8 +778,8 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         fake_xui = SimpleNamespace(api=fake_api, close=MagicMock())
 
         db_accounts = {
-            ("u-1", "to_disable"): SimpleNamespace(enable=False, host_zone_id=1),
-            ("u-2", "to_enable"): SimpleNamespace(enable=True, host_zone_id=1),
+            ("u-1", "to_disable"): SimpleNamespace(id=1, enable=False, host_zone_id=1),
+            ("u-2", "to_enable"): SimpleNamespace(id=2, enable=True, host_zone_id=1),
             ("u-3", "wrong_zone"): SimpleNamespace(enable=False, host_zone_id=2),
         }
 

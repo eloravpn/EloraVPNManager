@@ -182,7 +182,7 @@ def update_client_in_all_inbounds(
                 )
                 if not updated:
                     logger.error(
-                        f"Failed to update client {account_unique_email} in inbound {inbound.key}"
+                        f"Failed to update account {db_account.id} in inbound {inbound.key}"
                     )
             else:
                 logger.info("Client does not exist in this inbound yet")
@@ -261,10 +261,6 @@ def clean_up_inbounds() -> None:
                         enable = bool(client.get("enable", True))
                         account_email = xui.api.get_account_real_email(client_email)
 
-                        logger.debug(f"Client Email: {client_email}")
-                        logger.debug(f"Account Email: {account_email}")
-                        logger.debug(f"Client Status: {enable}")
-
                         if account_email is None:
                             logger.warning(
                                 "This client is not handle with Elora Panel! Skip!"
@@ -298,7 +294,7 @@ def clean_up_inbounds() -> None:
                                     protocol=inbound.protocol,
                                 ):
                                     logger.error(
-                                        f"Failed to update client {client_email} in inbound {inbound.key}; will retry"
+                                        f"Failed to update account {by_email.id} in inbound {inbound.key}; will retry"
                                     )
                                 continue
 
@@ -307,19 +303,19 @@ def clean_up_inbounds() -> None:
                             or account.host_zone_id != inbound.host.host_zone_id
                         ):
                             logger.warning(
-                                f"Queue client email {client_email} for deletion in inbound {inbound.key}"
+                                f"Queue a client for deletion in inbound {inbound.key}"
                             )
                             emails_to_delete.append(client_email)
                             continue
 
                         if not account.enable and enable:
                             logger.info(
-                                f"Queue client email {client_email} to disable in inbound {inbound.key}"
+                                f"Queue account {account.id} to disable in inbound {inbound.key}"
                             )
                             emails_to_disable.append(client_email)
                         elif account.enable and not enable:
                             logger.info(
-                                f"Queue client email {client_email} to enable in inbound {inbound.key}"
+                                f"Queue account {account.id} to enable in inbound {inbound.key}"
                             )
                             emails_to_enable.append(client_email)
 
@@ -349,6 +345,7 @@ def clean_up_inbounds() -> None:
                             )
 
                 except Exception as error:
+                    db.rollback()
                     logger.error(
                         f"Could not clean up inbound {inbound.id}: {type(error).__name__}"
                     )
@@ -448,7 +445,7 @@ def sync_new_accounts() -> None:
 
                         if account_unique_email not in remote_emails:
                             logger.info(
-                                f"Queue client to add in inbound {inbound.key}: {account.email}"
+                                f"Queue account {account.id} to add in inbound {inbound.key}"
                             )
                             entries_to_add.append(
                                 xui.api.build_client_entry(
@@ -467,6 +464,7 @@ def sync_new_accounts() -> None:
                                 f"Error bulk-adding {len(entries_to_add)} client(s) in inbound {inbound.key} on {host_name}"
                             )
                 except Exception as error:
+                    db.rollback()
                     logger.error(
                         f"Could not sync new accounts in host {host_name} inbound {inbound.remark}[{inbound.key}]: {type(error).__name__}"
                     )

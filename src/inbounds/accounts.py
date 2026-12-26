@@ -6,7 +6,7 @@ Who changes accounts on a host holds its `host_lock`; nothing here but
 
 import threading
 import time
-from typing import Any, Dict, Iterator, List, NamedTuple, Optional, Tuple
+from typing import Any, Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Query, Session, contains_eager
@@ -34,6 +34,16 @@ _failed: Dict[int, Tuple[int, float]] = {}  # by host: how often, and when to tr
 
 class NotReached(RuntimeError):
     """x-ui did not answer, so nothing is known about the accounts."""
+
+
+def sign_in(host: Host) -> XUI:
+    """The client for the functions below: a dead host fails soon, but a large
+    inbound gets its time. A reset that we gave up on would still be carried out."""
+    return XUI(
+        host=HostConnection.from_orm(host),
+        timeout=max(config.X_UI_REQUEST_TIMEOUT, LIST_SECONDS),
+        sign_in_timeout=STEP_SECONDS,
+    )
 
 
 class Usage(NamedTuple):
@@ -77,11 +87,15 @@ def still_on(db: Session, inbound: Inbound) -> bool:
     return bool(found)
 
 
+def _bytes(stat: Dict[str, Any]) -> Tuple[int, int]:
+    return int(stat.get("up") or 0), int(stat.get("down") or 0)
+
+
 def _usage(db: Session, xui: XUI, stat: Dict[str, Any]) -> Optional[Usage]:
     """None when there is nothing to count."""
     email = stat.get("email")
     account_email = xui.api.get_account_real_email(email)
-    up, down = int(stat.get("up") or 0), int(stat.get("down") or 0)
+    up, down = _bytes(stat)
     if account_email is None or (up + down) * config.GLOBAL_TRAFFIC_RATIO <= 0:
         return None
     # columns only: a loaded row may be old
@@ -124,6 +138,13 @@ def _save(db: Session, usage: Usage) -> bool:
         return False
 
 
+def _answers(xui: XUI) -> bool:
+    try:
+        return xui.api.get_status() is not None
+    except Exception:
+        return False
+
+
 def count_traffic(
     db: Session, xui: XUI, inbound: Inbound, stats: List[Dict[str, Any]]
 ) -> bool:
@@ -141,6 +162,8 @@ def count_traffic(
                 f"in inbound {inbound_id}"
             )
             complete = False
+            if not _answers(xui):
+                break  # each of the others would wait for its time limit
         elif not _save(db, usage):
             complete = False
     return complete
@@ -153,7 +176,7 @@ def _read(
     db.commit()  # no transaction stays open while x-ui is asked
     obj = xui.api.get_inbound(key)
     if obj is None:
-        rows = xui.api.list_inbounds(timeout=LIST_SECONDS)
+        rows = xui.api.list_inbounds()
         if rows is None or find_row(rows, key):
             raise NotReached("x-ui did not answer")
         return None
@@ -181,42 +204,50 @@ def _turn_off(db: Session, xui: XUI, inbound: Inbound) -> Optional[List[str]]:
     # a rollback expires the row, and a deleted one cannot be read again
     inbound_id, key = inbound.id, inbound.key
     protocol = (inbound.settings or {}).get("protocol")
-    unproven: List[Usage] = []
-    for reads_left in reversed(range(READS)):
-        try:
+    unproven: Dict[str, Usage] = {}  # by email: x-ui was asked to reset it
+    tried: Set[str] = set()
+    try:
+        for reads_left in reversed(range(READS)):
             found = _read(db, xui, key, protocol)
-        except NotReached:
-            if unproven:
-                ids = [usage.account_id for usage in unproven]
-                logger.error(f"Inbound {inbound_id}: traffic of {ids} may be lost")
-            raise
-        clients, stats = found or ([], [])
+            clients, stats = found or ([], [])
 
-        left = {
-            s.get("email"): int(s.get("up") or 0) + int(s.get("down") or 0)
-            for s in stats
-        }
-        for usage in unproven:
-            if left.get(usage.email, 0) < usage.up + usage.down:
-                _save(db, usage)
-        unproven = []
-        if found is None:
-            return []
+            left = {stat.get("email"): _bytes(stat) for stat in stats}
+            for email, usage in list(unproven.items()):
+                up, down = left.get(email, (0, 0))
+                if up < usage.up or down < usage.down:
+                    del unproven[email]
+                    _save(db, usage)
+            if found is None:
+                return []
 
-        ours = _elora_clients(xui, clients)
-        enabled = [c["email"] for c in ours if c.get("enable", True)]
-        if enabled:
-            xui.api.bulk_disable_clients(enabled)
-            continue
-        usages = [usage for usage in (_usage(db, xui, s) for s in stats) if usage]
-        if not usages:
+            ours = _elora_clients(xui, clients)
+            enabled = [c["email"] for c in ours if c.get("enable", True)]
+            if enabled:
+                xui.api.bulk_disable_clients(enabled)
+                continue
+            emails = {c["email"] for c in ours}
+            # x-ui may never reset a row whose client is gone: one try is enough
+            usages = [
+                usage
+                for usage in (_usage(db, xui, stat) for stat in stats)
+                if usage and (usage.email in emails or usage.email not in tried)
+            ]
             db.commit()
-            return [c["email"] for c in ours]
-        if reads_left:
-            unproven = usages
-            db.commit()
-            xui.api.bulk_reset_traffic([usage.email for usage in usages])
-    return None
+            if not usages:
+                return [c["email"] for c in ours]
+            if reads_left:
+                asked = {usage.email: usage for usage in usages}
+                unproven.update(asked)
+                tried.update(asked)
+                xui.api.bulk_reset_traffic(list(asked))
+        return None
+    finally:
+        if unproven:
+            ids = sorted({usage.account_id for usage in unproven.values()})
+            logger.warning(
+                f"Inbound {inbound_id}: no proof that x-ui reset the traffic of "
+                f"accounts {ids}, it is not counted"
+            )
 
 
 def accounts_are_off(db: Session, xui: XUI, inbound: Inbound) -> bool:
@@ -281,7 +312,7 @@ def _turn_off_host(db: Session, inbounds: List[Inbound]) -> bool:
     """False when the host did not answer."""
     host, reached = inbounds[0].host, True
     try:
-        xui = XUI(host=HostConnection.from_orm(host), timeout=STEP_SECONDS)
+        xui = sign_in(host)
     except Exception as error:
         logger.warning(
             f"Accounts on host {host.id} not turned off: {type(error).__name__}"

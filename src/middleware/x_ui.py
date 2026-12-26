@@ -74,9 +74,15 @@ class XUI:
         host: HostConnection,
         api_token: Optional[str] = None,
         timeout: Optional[float] = None,
+        sign_in_timeout: Optional[float] = None,
     ):
         if host.type is HostType.x_ui_sanaei:
-            self.api = MHSANAEI(host=host, api_token=api_token, timeout=timeout)
+            self.api = MHSANAEI(
+                host=host,
+                api_token=api_token,
+                timeout=timeout,
+                sign_in_timeout=sign_in_timeout,
+            )
         elif host.type is HostType.x_ui_kafka:
             self.api = FRANZKAFKAYU(host=host)
         else:
@@ -100,13 +106,13 @@ class MHSANAEI:
         host: HostConnection,
         api_token: Optional[str] = None,
         timeout: Optional[float] = None,
+        sign_in_timeout: Optional[float] = None,
     ):
         logger.debug("Init Sanaei 3X-UI client")
         self._host: HostConnection = host
         self._verify_ssl: bool = _VERIFY_SSL
-        self._timeout: float = (
-            config.X_UI_REQUEST_TIMEOUT if timeout is None else timeout
-        )
+        request_timeout = config.X_UI_REQUEST_TIMEOUT if timeout is None else timeout
+        self._timeout: float = sign_in_timeout or request_timeout
         self._session = _PanelSession()
         self._session.verify = self._verify_ssl
         self._bounded = timeout is not None
@@ -131,6 +137,7 @@ class MHSANAEI:
                 self._get_login_cookie()
                 self._csrf_token = self._fetch_csrf_token()
             self._login_cookies = self._session.cookies
+            self._timeout = request_timeout
         except Exception:
             self._session.close()
             raise
@@ -364,7 +371,9 @@ class MHSANAEI:
                 )
 
         self._note_redirects(response)
-        logger.debug(f"{upper_method} {url} -> status {response.status_code}")
+        if path.startswith("/clients/"):
+            path = "/".join(path.split("/")[:3])  # the next part is an email
+        logger.debug(f"{upper_method} {path} -> status {response.status_code}")
 
         if response.status_code != 200:
             logger.warning(
@@ -374,8 +383,8 @@ class MHSANAEI:
 
         try:
             data = response.json()
-        except ValueError as exc:
-            logger.warning(f"Invalid JSON from {upper_method} {path}: {exc}")
+        except ValueError:
+            logger.warning(f"Invalid JSON from {upper_method} {path}")
             return None
 
         if not isinstance(data, dict):
@@ -520,11 +529,11 @@ class MHSANAEI:
 
             obj = data.get("obj")
             if obj is None:
-                logger.info(f"Account does not exist with email {email}")
+                logger.info("The client does not exist")
                 return None
             return obj
         except Exception as error:
-            logger.warning(error)
+            logger.warning(f"get_client_stat failed: {type(error).__name__}")
             return None
 
     def reset_client_traffic(self, inbound_id: int, email: str) -> bool:
@@ -567,7 +576,7 @@ class MHSANAEI:
 
             return self.bulk_reset_traffic(emails)
         except Exception as error:
-            logger.warning(error)
+            logger.warning(f"reset_clients_traffic failed: {type(error).__name__}")
             return False
 
     def delete_client(
@@ -586,9 +595,7 @@ class MHSANAEI:
 
                 clients = self.get_inbound_clients(inbound_id)
                 if not clients:
-                    logger.warning(
-                        f"No clients found in inbound {inbound_id} for uuid {uuid}"
-                    )
+                    logger.warning(f"No clients found in inbound {inbound_id}")
                     return False
 
                 for client in clients:
@@ -597,9 +604,7 @@ class MHSANAEI:
                         break
 
                 if not client_email:
-                    logger.warning(
-                        f"Client with uuid {uuid} not found in inbound {inbound_id}"
-                    )
+                    logger.warning(f"Client not found in inbound {inbound_id}")
                     return False
 
             if client_email in _RESERVED_DOT_EMAILS:
@@ -613,10 +618,10 @@ class MHSANAEI:
             if data and data.get("success") is True:
                 return True
 
-            logger.warning(f"delete_client failed for {client_email}: {data}")
+            logger.warning("delete_client was refused")
             return False
         except Exception as error:
-            logger.warning(error)
+            logger.warning(f"delete_client failed: {type(error).__name__}")
             return False
 
     def bulk_delete_clients(
@@ -735,10 +740,10 @@ class MHSANAEI:
             if data and data.get("success") is True:
                 return True
 
-            logger.warning(f"add_client failed for {email}: {data}")
+            logger.warning("add_client was refused")
             return False
         except Exception as error:
-            logger.warning(f"add_client error: {error}")
+            logger.warning(f"add_client failed: {type(error).__name__}")
             return False
 
     def bulk_add_clients(
@@ -755,11 +760,11 @@ class MHSANAEI:
                 if data and data.get("success") is True:
                     self._log_bulk_skipped("bulk_add_clients", data)
                 else:
-                    logger.warning(f"bulk_add_clients failed: {data}")
+                    logger.warning("bulk_add_clients was refused")
                     all_ok = False
             return all_ok
         except Exception as error:
-            logger.warning(f"bulk_add_clients error: {error}")
+            logger.warning(f"bulk_add_clients failed: {type(error).__name__}")
             return False
 
     def update_client(
@@ -828,10 +833,10 @@ class MHSANAEI:
             if data and data.get("success") is True:
                 return True
 
-            logger.warning(f"update_client failed for {email}: {data}")
+            logger.warning("update_client was refused")
             return False
         except Exception as error:
-            logger.warning(error)
+            logger.warning(f"update_client failed: {type(error).__name__}")
             return False
 
     def bulk_enable_clients(self, emails: List[str]) -> bool:
@@ -847,10 +852,10 @@ class MHSANAEI:
             if data and data.get("success") is True:
                 self._log_bulk_skipped("bulk_enable_clients", data)
                 return True
-            logger.warning(f"bulk_enable_clients failed: {data}")
+            logger.warning("bulk_enable_clients was refused")
             return False
         except Exception as error:
-            logger.warning(error)
+            logger.warning(f"bulk_enable_clients failed: {type(error).__name__}")
             return False
 
     def bulk_disable_clients(self, emails: List[str]) -> bool:
@@ -887,7 +892,7 @@ class MHSANAEI:
             client_stats = obj.get("clientStats")
             return client_stats if isinstance(client_stats, list) else []
         except Exception as error:
-            logger.warning(error)
+            logger.warning(f"get_inbound_client_stats failed: {type(error).__name__}")
             return None
 
     def remove_inbound_clients(
@@ -946,7 +951,7 @@ class MHSANAEI:
 
             return self.clients_in(obj)
         except Exception as error:
-            logger.warning(error)
+            logger.warning(f"get_inbound_clients failed: {type(error).__name__}")
             return None
 
 
