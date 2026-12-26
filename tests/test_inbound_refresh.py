@@ -315,7 +315,7 @@ class ApplyReplyTest(RefreshCase):
             ({"nodeId": 2}, None, "node.example.com"),
             ({"nodeId": 2, "listen": "192.0.2.9"}, None, "node.example.com"),
             ({"nodeId": 2, **own}, None, "own.example.com"),
-            ({"nodeId": 2}, {"nodeAddress": ""}, None),
+            ({"nodeId": 2}, {"nodeAddress": ""}, "own.example.com"),
             ({"nodeId": 2}, node, "node.example.com"),
             ({"listen": "192.0.2.9"}, None, "192.0.2.9"),
             ({"nodeId": None}, None, None),

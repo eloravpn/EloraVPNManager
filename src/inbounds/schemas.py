@@ -157,10 +157,10 @@ class InboundLinkCreate(SafeTexts):
 
     @validator("*", pre=True)
     def blank_is_empty(cls, value):
-        if value == [] or (isinstance(value, str) and not value.strip()):
-            return None
+        if isinstance(value, str):
+            value = value.strip()
 
-        return value
+        return None if value in ([], "") else value
 
     class Config:
         use_enum_values = True
@@ -246,13 +246,17 @@ class SwitchPreviews(BaseModel):
     links: List[SwitchPreview]
 
 
+# in one request; the rest is offered after it
+MAX_SWITCHED = 500
+
+
 class SwitchLink(BaseModel):
     id: int
-    new: str = Field(..., max_length=20000)
+    new: str = Field(..., max_length=200000)
 
 
 class SwitchRequest(BaseModel):
-    links: List[SwitchLink] = Field(..., min_items=1, max_items=500)
+    links: List[SwitchLink] = Field(..., min_items=1, max_items=MAX_SWITCHED)
 
 
 class SavedSettingsGetter(GetterDict):
@@ -278,6 +282,7 @@ class InboundResponse(BaseModel):
     network: Optional[str]
     security: Optional[str]
     x_ui_state: str
+    off_in_x_ui: bool
     missing_since: Optional[datetime]
     other_protocol: Optional[str]
     link_defaults: Optional[LinkDefaults]

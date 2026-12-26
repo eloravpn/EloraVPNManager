@@ -296,7 +296,7 @@ class InboundTest(InboundsApiCase):
                 set(json.loads(body.json())),
                 set(
                     "id remark host_id host key type protocol flow enable port network"
-                    " security x_ui_state missing_since other_protocol links"
+                    " security x_ui_state off_in_x_ui missing_since other_protocol links"
                     " link_defaults"
                     " created_at modified_at".split()
                 ),

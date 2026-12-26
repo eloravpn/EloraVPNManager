@@ -56,9 +56,9 @@ def apply_reply(
         _save(db, db_inbound, other_protocol=name, missing_since=None)
         return False
 
-    if option is None and saved and on_node(obj):
+    if saved and on_node(obj) and not (option or {}).get("nodeAddress"):
         # not every read asks for the options, so the last address stays
-        option = {"nodeAddress": saved.get("address")}
+        option = {**(option or {}), "nodeAddress": saved.get("address")}
 
     try:
         params = read_inbound(obj, option).params

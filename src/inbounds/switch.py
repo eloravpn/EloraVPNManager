@@ -19,6 +19,7 @@ from src.inbounds.links import (
     write_link,
 )
 from src.inbounds.models import PREVIEW_UUID, Inbound, InboundLink
+from src.inbounds.schemas import MAX_SWITCHED
 
 PAUSED = "This inbound is missing in x-ui or has another type there."
 CHANGED = "Something changed. Check the links again."
@@ -35,8 +36,14 @@ def switched(link: InboundLink) -> Dict[str, Any]:
     network = NETWORKS.get(link.network, link.network)
     security = link.security or blank.security
     transport = settings.get("transport") or {}
+    # with its own network or security a link gets none of these from x-ui
     if network and network != blank.network:
         transport = {}
+        blank = blank._replace(path=None, host=None)
+    if security != blank.security:
+        blank = blank._replace(
+            sni=None, fingerprint=None, alpns=None, pbk=None, sid=None, spx=None
+        )
 
     values = {
         "address": link.address,
@@ -121,6 +128,7 @@ def pinned_links_of_host(db: Session, host_id: int) -> List[InboundLink]:
         _pinned(db)
         .filter(Inbound.host_id == host_id)
         .order_by(Inbound.remark, InboundLink.remark, InboundLink.id)
+        .limit(MAX_SWITCHED)
         .all()
     )
 

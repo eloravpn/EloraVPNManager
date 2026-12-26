@@ -4,6 +4,7 @@ import json
 from unittest.mock import patch
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from fastapi import HTTPException
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 
@@ -221,7 +222,7 @@ class ApiTest(FollowingCase):
             dict(network="splithttp"),
             dict(finger_print="opera"),
             dict(alpns=["h9"]),
-            dict(path="/\n"),
+            dict(path="/\nx"),
             dict(sni="x" * 129),
         ):
             with self.subTest(bad), self.assertRaises(ValidationError):
@@ -232,10 +233,14 @@ class ApiTest(FollowingCase):
 
     def test_an_edit_keeps_the_kind(self):
         link = self.add()
-        self.edit(link, sni="own.example.com", pinned=True)
+        self.edit(link, sni=" own.example.com ")
         self.assertEqual(
             (link.pinned, link.sni, link.port), (False, "own.example.com", None)
         )
+        # a form that was open while the link was switched
+        with self.assertRaises(HTTPException) as raised:
+            self.edit(link, sni="old.example.com", pinned=True)
+        self.assertEqual(raised.exception.status_code, 409)
         pinned = self.add_link(self.inbound)
         with self.assertRaises(RequestValidationError) as raised:
             self.edit(pinned, sni="own.example.com")

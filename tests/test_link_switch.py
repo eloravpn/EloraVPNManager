@@ -93,6 +93,26 @@ class ValuesTest(SwitchCase):
         link = self.old(**{**same, "pbk": "own", "sid": "cd", "spx": "/own"})
         self.assertEqual(self.own(link), {"pbk": "own", "sid": "cd", "spx": "/own"})
 
+    def test_equal_values_that_x_ui_would_not_give_stay(self):
+        self.inbound.settings = {**REALITY, "network": "tcp"}
+        self.db.commit()
+        fingerprint = REALITY["reality"]["fingerprint"]
+        link = self.old(
+            network="tcp", sni="real.example.com", finger_print=fingerprint, alpn=None
+        )
+        kept = self.own(link)
+        self.assertEqual(
+            (kept["security"], kept["sni"], kept["finger_print"]),
+            ("tls", "real.example.com", fingerprint),
+        )
+        self.inbound.settings = {**READ, "network": "xhttp"}
+        self.db.commit()
+        link = self.old(network="ws")
+        self.assertEqual(
+            self.own(link),
+            {"network": "ws", "path": link.path, "host": link.host},
+        )
+
     def test_networks_that_have_a_new_name(self):
         self.assertEqual(self.own(self.old(network="splithttp"))["network"], "xhttp")
         self.assertEqual(self.own(self.old(network="http")), {})

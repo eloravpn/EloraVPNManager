@@ -104,7 +104,12 @@ const AddEdit = ({ initial, onCancel, onSaved }) => {
   }, [getInbounds]);
 
   return (
-    <Formik initialValues={editForm(initial)} validationSchema={validationSchema} onSubmit={save}>
+    <Formik
+      initialValues={editForm(initial)}
+      validationSchema={validationSchema}
+      // the server refuses it when the link was switched meanwhile
+      onSubmit={(values) => save({ ...values, pinned: true })}
+    >
       <Form>
         <Grid container spacing={12} rowSpacing={2}>
           <Grid item xs={12} md={4}>

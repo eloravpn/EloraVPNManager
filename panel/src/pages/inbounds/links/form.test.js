@@ -57,7 +57,8 @@ test('a new link belongs to the open inbound, and the row counts it', async () =
       develop: false,
       network: null,
       finger_print: null,
-      security: null
+      security: null,
+      pinned: false
     }
   ]);
   expect(await within(dialog).findByText('New')).toBeInTheDocument();
@@ -124,6 +125,7 @@ test('before the first reading every field is shown', async () => {
 });
 
 const linkFields = {
+  pinned: true,
   id: 11,
   inbound_id: 3,
   remark: 'Fast',

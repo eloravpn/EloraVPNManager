@@ -74,6 +74,7 @@ export const inbound = {
   network: 'tcp',
   security: 'reality',
   x_ui_state: 'ok',
+  off_in_x_ui: false,
   missing_since: null,
   other_protocol: null,
   link_defaults: linkDefaults,

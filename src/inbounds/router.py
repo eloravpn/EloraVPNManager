@@ -29,6 +29,7 @@ NEEDS_ADDRESS = (
     "This inbound listens only on its own server. Enter the address and port "
     "that customers use, or do not show the link."
 )
+LINK_CHANGED = "This link was switched to x-ui meanwhile. Open it again."
 
 
 @router.post("/inbounds/", response_model=InboundResponse)
@@ -195,6 +196,10 @@ def modify_link(
     db_link = service.get_link(db, link_id)
     if not db_link:
         raise HTTPException(status_code=404, detail="Link not found")
+
+    if values.get("pinned", db_link.pinned) != db_link.pinned:
+        # an old form would write its values over the switched link
+        raise HTTPException(status_code=409, detail=LINK_CHANGED)
 
     # the two kinds of links have other rules, and only a switch changes the kind
     try:

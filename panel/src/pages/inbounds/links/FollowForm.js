@@ -85,7 +85,8 @@ const toForm = (link, inboundId) => ({
 
 const toRequest = (values) => ({
   ...values,
-  ...mapValues(pick(values, Object.keys(lists)), (value) => (value === FROM_X_UI ? null : value))
+  ...mapValues(pick(values, Object.keys(lists)), (value) => (value === FROM_X_UI ? null : value)),
+  pinned: false
 });
 
 const Fields = ({ initial, inbound, inbounds, isLoading, values }) => {
@@ -102,13 +103,19 @@ const Fields = ({ initial, inbound, inbounds, isLoading, values }) => {
   const usesPath =
     !defaults ||
     (network === defaults.network ? defaults.uses_path : PATH_NETWORKS.includes(network));
+  // with its own security or network a link gets none of these from x-ui
+  const notUsed = [
+    ...(security === defaults?.security ? [] : ['sni', 'finger_print', 'alpns']),
+    ...(network === defaults?.network ? [] : ['host', 'path'])
+  ];
+  const fromXUi = (name) => note(notUsed.includes(name) ? null : defaults?.[name]);
 
   const textField = (name, label, props) => (
     <Grid item xs={12} md={4}>
       <TextField
         name={name}
         label={label}
-        placeholder={note(defaults?.[name])}
+        placeholder={fromXUi(name)}
         InputLabelProps={{ shrink: true }}
         {...props}
       />
@@ -119,7 +126,7 @@ const Fields = ({ initial, inbound, inbounds, isLoading, values }) => {
       <Select
         name={name}
         label={label}
-        options={[{ id: FROM_X_UI, name: note(defaults?.[name]) }, ...options]}
+        options={[{ id: FROM_X_UI, name: fromXUi(name) }, ...options]}
       />
     </Grid>
   );
@@ -153,7 +160,9 @@ const Fields = ({ initial, inbound, inbounds, isLoading, values }) => {
           <Grid item xs={12} md={4}>
             <MultipleSelect name="alpns" label="ALPN" labelName="name" options={alpns} />
             {!values.alpns?.length && (
-              <FormHelperText>{note(defaults?.alpns?.join(', '))}</FormHelperText>
+              <FormHelperText>
+                {notUsed.includes('alpns') ? fromXUi('alpns') : note(defaults?.alpns?.join(', '))}
+              </FormHelperText>
             )}
           </Grid>
         )}

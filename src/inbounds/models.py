@@ -96,6 +96,11 @@ class Inbound(Base):
         return "ok" if self.settings["enable"] else "off"
 
     @property
+    def off_in_x_ui(self) -> bool:
+        """As in the last copy, also when the inbound is missing now."""
+        return bool(self.settings) and not self.settings["enable"]
+
+    @property
     def link_defaults(self) -> Optional[Dict[str, Any]]:
         """What a blank field of a link means now."""
         if not self.settings:
