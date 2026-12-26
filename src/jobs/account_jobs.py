@@ -208,6 +208,7 @@ def clean_up_inbounds() -> None:
             inbounds, count = get_inbounds(db=db, enable=1)
             # a rollback would expire them: a deleted or edited row in mid-run
             db.expunge_all()
+            db.commit()  # no transaction stays open while x-ui is asked
             for inbound in one_at_a_time(inbounds):
                 try:
                     if (
@@ -286,6 +287,7 @@ def clean_up_inbounds() -> None:
                                 by_email is not None
                                 and by_email.host_zone_id == inbound.host.host_zone_id
                             ):
+                                db.commit()
                                 if not xui.api.update_client(
                                     inbound_id=inbound.key,
                                     email=client_email,
@@ -321,6 +323,7 @@ def clean_up_inbounds() -> None:
                             )
                             emails_to_enable.append(client_email)
 
+                    db.commit()
                     if emails_to_disable:
                         if not xui.api.bulk_disable_clients(emails_to_disable):
                             logger.error(
@@ -372,6 +375,7 @@ def sync_new_accounts() -> None:
             inbounds, count = get_inbounds(db=db, enable=1)
             # a rollback would expire them: a deleted or edited row in mid-run
             db.expunge_all()
+            db.commit()  # no transaction stays open while x-ui is asked
             for inbound in one_at_a_time(inbounds):
                 host_name = inbound.host.name if inbound.host else str(inbound.host_id)
                 try:
@@ -488,6 +492,7 @@ def sync_accounts_traffic() -> None:
             inbounds, count = get_inbounds(db=db, enable=1)
             # a rollback would expire them: a deleted or edited row in mid-run
             db.expunge_all()
+            db.commit()  # no transaction stays open while x-ui is asked
             for inbound in one_at_a_time(inbounds):
                 host_name = inbound.host.name if inbound.host else str(inbound.host_id)
                 try:

@@ -420,9 +420,7 @@ class MHSANAEI:
         if isinstance(obj, dict):
             skipped = obj.get("skipped")
             if skipped:
-                logger.warning(
-                    f"{action} skipped {len(skipped)} item(s): {skipped[:5]}"
-                )
+                logger.warning(f"{action} skipped {len(skipped)} item(s)")
 
     @staticmethod
     def extract_client_uuid(client: Dict[str, Any]) -> Optional[str]:
@@ -538,7 +536,7 @@ class MHSANAEI:
             data = self._request("POST", f"/clients/resetTraffic/{encoded_email}")
             return bool(data and data.get("success") is True)
         except Exception as error:
-            logger.warning(error)
+            logger.warning(f"reset_client_traffic failed: {type(error).__name__}")
             return False
 
     def bulk_reset_traffic(self, emails: List[str]) -> bool:

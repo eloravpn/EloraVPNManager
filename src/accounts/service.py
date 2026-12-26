@@ -124,15 +124,6 @@ def update_account(
     return db_account
 
 
-def update_account_used_traffic(db: Session, db_account: Account, used_traffic: int):
-    db_account.used_traffic = used_traffic
-
-    db.commit()
-    db.refresh(db_account)
-
-    return db_account
-
-
 def reset_traffic(db: Session, db_account: Account):
     db.query(Notification).filter(Notification.account_id == db_account.id).delete()
 

@@ -59,7 +59,6 @@ class XUI:
         self.skipped = set()  # emails that no bulk call changes
         self.reset_enables = False  # as older versions do
         self.down = False
-        self.in_jobs = False
         self.broken = set()  # ids that cannot be read, but are listed
 
     def add(self, key, *emails, enable=True, up=0, down=0, uuid="u"):
@@ -77,9 +76,7 @@ class XUI:
                 return clients[email]
 
     def assert_no_transaction(self, name):
-        # the cleanup and the sync job read the database between their requests
-        if name in ("reset", "bulk_reset") or not self.in_jobs:
-            self.test.assertFalse(self.test.db.in_transaction(), name)
+        self.test.assertFalse(self.test.db.in_transaction(), name)
 
     def _call(self, name, *args):
         self.calls.append((name, *args))
@@ -166,6 +163,7 @@ class XUI:
 
     def bulk_add_clients(self, entries):
         self.test.assertTrue(host_lock(1).locked())
+        self.assert_no_transaction("add")
         self._call("add")
         for entry in entries:
             client = entry["client"]
@@ -242,6 +240,7 @@ class AccountsCase(RefreshCase):
         with Session(self.engine) as db:
             account = db.query(Account).filter(Account.email == email).one()
             rows = db.query(AccountUsedTraffic).filter_by(account_id=account.id)
+            self.assertLessEqual({row.host_zone_id for row in rows}, {1})
             logged = sum(row.upload + row.download for row in rows)
             return account.used_traffic, logged
 
@@ -484,7 +483,6 @@ class JobsTest(AccountsCase):
         super().setUp()
         self.bob, self.eve = self.add_account("bob"), self.add_account("eve")
         self.add_inbound()
-        self.xui.in_jobs = True
         # one to enable with traffic to count, and eve is to be added
         self.xui.add(1, "1_bob", enable=False, up=7, uuid=self.bob.uuid)
 
@@ -650,7 +648,6 @@ class WaitingTest(AccountsCase):
         self.xui.hooks["disable"] = lambda: self.switch(True)
         self.run_waiting()
         self.assertEqual((self.saved().accounts_off, self.entries()), (None, []))
-        self.xui.in_jobs = True
         account_jobs.clean_up_inbounds()
         self.assertTrue(self.xui.client("1_bob")["enable"])
 
@@ -728,8 +725,21 @@ class LogTest(unittest.TestCase):
                 accounts.logger.warning("one line at least")
                 self.assertFalse(api.bulk_disable_clients(["1_bob"]))
                 self.assertFalse(api.bulk_reset_traffic(["1_bob"]))
+                self.assertFalse(api.reset_client_traffic(1, "1_bob"))
                 self.assertFalse(api.bulk_delete_clients(["1_bob"]))
             self.assertNotIn("pl4nted", "".join(logs.output))
+
+    def test_the_log_only_counts_what_x_ui_skipped(self):
+        api = MHSANAEI.__new__(MHSANAEI)
+        answer = {"success": True, "obj": {"skipped": ["pl4nted"]}}
+        with (
+            patch.object(api, "_request", return_value=answer),
+            self.assertLogs("uvicorn.default") as logs,
+        ):
+            api.bulk_disable_clients(["1_bob"])
+            api.bulk_delete_clients(["1_bob"])
+        self.assertEqual("".join(logs.output).count("skipped 1 item(s)"), 2)
+        self.assertNotIn("pl4nted", "".join(logs.output))
 
 
 if __name__ == "__main__":
