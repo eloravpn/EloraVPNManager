@@ -31,7 +31,9 @@ finish() {
   code=$?
   trap - EXIT
   if [ "$code" -ne 0 ]; then
-    echo "--- FAILED, last output and log lines:"
+    echo "--- FAILED, programs that hold ports:"
+    ss -tulpn || true
+    echo "--- last output and log lines:"
     tail -n 40 "$work/output" "$ELORA_HOME/last-run.log" "$ELORA_HOME/migrate.state" 2>/dev/null || true
     journalctl -u "$service" -n 40 --no-pager || true
     for container in $(in_project container --all) "$service-cdn"; do
