@@ -29,7 +29,9 @@ InboundSortingOptions = Enum(
 )
 
 
-def create_inbound(db: Session, db_host: Host, inbound: InboundCreate):
+def create_inbound(
+    db: Session, db_host: Host, inbound: InboundCreate, with_link: bool = True
+):
     db_inbound = Inbound(
         remark=inbound.remark,
         host_id=db_host.id,
@@ -46,7 +48,8 @@ def create_inbound(db: Session, db_host: Host, inbound: InboundCreate):
         path="",
         develop=False,
         security=InboundSecurity.tls,
-        links=[InboundLink(pinned=False)],  # every field as in x-ui
+        # every field as in x-ui
+        links=[InboundLink(pinned=False)] if with_link else [],
     )
 
     db.add(db_inbound)
@@ -140,6 +143,7 @@ def needs_address(db_inbound: Inbound, link: LinkSchema) -> bool:
     return bool(
         isinstance(link, InboundLinkCreate)
         and link.enable
+        and not link.develop
         and (db_inbound.settings or {}).get("internal_only")
         and not (link.address and link.port)
     )

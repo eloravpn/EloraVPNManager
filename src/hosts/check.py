@@ -129,7 +129,10 @@ def customer_addresses(db_host: Host) -> List[CustomerAddress]:
         for link in inbound.links:
             if not is_shown(link):
                 continue
-            values = values_of(link)
+            try:
+                values = values_of(link)
+            except ValueError:  # its saved values cannot be read; /sub leaves it out
+                continue
             if values.address and values.port:
                 udp = values.network == InboundNetwork.kcp.value
                 found.setdefault(

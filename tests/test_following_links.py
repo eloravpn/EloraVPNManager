@@ -150,6 +150,14 @@ class SubscriptionTest(FollowingCase):
         (link,) = self.links(address="cdn.example.com")
         self.assertIn("@cdn.example.com:8443?", link)
 
+    def test_an_asked_address_is_enough_for_an_internal_inbound(self):
+        self.add(port=443)
+        self.read(internal_only=True)
+        self.assertEqual(self.links(resolve=True), [])
+        with patch("socket.gethostbyname", return_value="192.0.2.77"):
+            (link,) = self.links(resolve=True, address="cdn.example.com")
+        self.assertIn("@192.0.2.77:443?", link)
+
     def test_q_finds_values_from_x_ui(self):
         self.add()
         for q in ("paris ws", "SNI.example", "front.example", self.host.domain):
@@ -235,6 +243,8 @@ class ApiTest(FollowingCase):
         for values in ({}, dict(address="a.example.com"), dict(port=443)):
             link = InboundLinkCreate(inbound_id=self.inbound.id, **values)
             self.fails(400, router.add_link, link)
+        test_only = dict(inbound_id=self.inbound.id, develop=True)
+        router.add_link(InboundLinkCreate(**test_only), db=self.db, admin=None)
         hidden = self.add(enable=False)
         self.fails(400, router.modify_link, hidden.id, dict(inbound_id=self.inbound.id))
         self.edit(hidden, address="a.example.com", port=443)
@@ -306,6 +316,7 @@ class ApiTest(FollowingCase):
             ],
         )
         self.read(internal_only=True)
+        self.add_link(self.inbound, remark="Unreadable", alpn="{h2}")
         self.db.expire_all()
         self.assertEqual(len(customer_addresses(self.host)), 1)
 

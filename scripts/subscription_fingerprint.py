@@ -8,6 +8,7 @@ What equal lines do not say:
 - resolve=true and disabled configs, inbounds or hosts are not covered
 - a "no account" zone is not checked, and lines=0 for a --q proves nothing
 - hosts, inbounds and configs must not be edited between the two runs
+- a link that cannot be written is left out: lines= then counts one link less
 A difference may not be real: on PostgreSQL, configs of one zone with the same
 remark have no fixed order, so check for duplicate remarks first.
 

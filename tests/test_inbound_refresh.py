@@ -431,6 +431,7 @@ class ApplyReplyTest(RefreshCase):
 
         for key, stream, readable in (
             (1, path("/\ud800"), False),
+            (6, path("/a\x00b"), False),
             (2, mask(float("nan")), False),
             (3, path("/" + "x" * 65536), False),
             (4, path("/" + "ی" * 32768), False),  # bytes count, not characters

@@ -65,6 +65,9 @@ def apply_reply(
         text = json.dumps(params, ensure_ascii=False, allow_nan=False)
         if len(text.encode("utf-8")) > MAX_SETTINGS_BYTES:
             raise ValueError("The inbound's settings are too long")
+        if "\\u0000" in text:
+            # PostgreSQL stores it, but then every search in the column fails
+            raise ValueError("The inbound's settings hold a NUL")
     except Exception as error:
         logger.warning(
             f"Inbound {db_inbound.id} could not be read: {type(error).__name__}"

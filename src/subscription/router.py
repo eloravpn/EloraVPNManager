@@ -50,7 +50,7 @@ def _build_inbound_links(
             link_address = address if address else own_address
             if resolve:
                 link_address = _get_ip(link_address)
-                remark = remark + " " + own_address
+                remark = remark + " " + (own_address or "")
 
             rows.append(write_link(link, uuid, link_address, remark))
         except Exception as error:  # the other links must still reach the customer

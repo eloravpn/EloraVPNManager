@@ -147,7 +147,10 @@ def copy_host(db: Session, db_host: Host):
             type=db_inbound.type,
         )
 
-        inbound_service.create_inbound(db=db, db_host=new_db_host, inbound=new_inbound)
+        # no link: its address would be the made-up one
+        inbound_service.create_inbound(
+            db=db, db_host=new_db_host, inbound=new_inbound, with_link=False
+        )
 
     return new_db_host
 
