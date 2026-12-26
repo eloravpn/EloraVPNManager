@@ -78,6 +78,7 @@ After pulling new code, run `alembic upgrade head` again.
 | Test installing, backing up and restoring with it, as root on a throwaway Linux machine | `sudo deploy/tests/server_test.sh elora:dev` |
 | Test updates and recovery with it, on the same kind of machine, with systemd | `sudo deploy/tests/update_test.sh elora:dev` |
 | Test moving a server that was installed with `install.sh`, with PostgreSQL too | `sudo OLD_PYTHON=python3.9 deploy/tests/migrate_test.sh elora:dev` |
+| Run either of the tests that need ports 80 and 443 as GitHub does, in a privileged container with systemd, PostgreSQL and ports of its own | `deploy/tests/in_box.sh elora:dev server_test.sh` or `migrate_test.sh` |
 | Test the deploy key; creates and removes the user `elora-deploy` | `sudo deploy/tests/deploy_key_test.sh` |
 | Follow the installation guide on a clean Debian, in a privileged container | `deploy/tests/install_guide_test.sh elora:dev` |
 | Test the release steps; the second needs Docker | `scripts/tests/release_test.sh` and `scripts/tests/release_image_test.sh` |

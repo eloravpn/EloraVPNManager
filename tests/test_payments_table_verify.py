@@ -94,6 +94,7 @@ class TestGetPaymentsFilters(unittest.TestCase):
     def _mock_query_db(self):
         db = MagicMock()
         query = MagicMock()
+        query.options.return_value = query
         query.filter.return_value = query
         query.order_by.return_value = query
         query.count.return_value = 0

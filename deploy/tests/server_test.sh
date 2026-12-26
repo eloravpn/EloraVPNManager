@@ -21,10 +21,10 @@ finish() {
   code=$?
   trap - EXIT
   if [ "$code" -ne 0 ]; then
-    echo "--- FAILED, last output and log lines:"
+    echo "--- FAILED, programs that hold ports:"
+    ss -tulpn || true
+    echo "--- last output and log lines:"
     tail -n 40 "$work/output" 2>/dev/null || true
-    echo "--- who uses ports 80 and 443:"
-    ss -tuanp 'sport = :80 or sport = :443' || true
     for container in $(in_project container --all); do
       docker logs --tail 40 "$container" 2>&1 || true
     done
