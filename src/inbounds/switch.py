@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Query, Session, joinedload
 
+from src.hosts.models import Host
 from src.inbounds import writer
 from src.inbounds.links import (
     CANNOT_WRITE,
@@ -77,21 +78,35 @@ def _plain(address: Optional[str]) -> str:
     return (address or "").strip().strip("[]").rstrip(".").lower()
 
 
-def copied(link: InboundLink, internal_only: bool) -> InboundLink:
+def is_of_host(address: Optional[str], host: Host) -> bool:
+    plain = _plain(address)
+    own = (host.domain, host.link_address, host.ip)
+    return bool(plain) and plain in map(_plain, own)
+
+
+def copied(link: InboundLink, hidden: bool) -> InboundLink:
     """The link for the same inbound on another host; it follows x-ui.
 
-    The admin checks it before customers see it when it had fixed values, or an
-    address that may still lead to the old server."""
+    The admin checks it before customers see it when it had fixed values, or may
+    still lead to the old server. `hidden`: a blank link needs that check too."""
     host = link.inbound.host
-    old = {_plain(one) for one in (host.domain, host.link_address, host.ip)}
     values = switched(link)
-    if _plain(values["address"]) in old:
+    moved = is_of_host(link.address, host)
+    if moved:
         values["address"] = None
+    # behind a CDN these choose the server
+    names = [values["sni"], *(values["host"] or "").split(",")]
+    hidden = (
+        hidden
+        or link.pinned
+        or values["address"]
+        or (moved and values["port"])
+        or any(is_of_host(name, host) for name in names)
+    )
     return InboundLink(
         **values,
-        domain=None if _plain(link.domain) in old else link.domain,
-        enable=bool(link.enable)
-        and not (link.pinned or values["address"] or internal_only),
+        domain=None if is_of_host(link.domain, host) else link.domain,
+        enable=bool(link.enable) and not hidden,
         develop=bool(link.develop),
         pinned=False,
     )

@@ -15,6 +15,7 @@ from src.hosts.check import TOTAL_SECONDS
 from src.hosts.models import Host, HostZone
 from src.hosts.schemas import HostConnection, HostCreate, HostModify, PickedInbound
 from src.inbounds import accounts
+from src.inbounds.links import host_address
 from src.inbounds.models import Inbound, InboundLink
 from src.inbounds.refresh import (
     NO_ANSWER,
@@ -26,8 +27,8 @@ from src.inbounds.refresh import (
 )
 from src.inbounds.remote import is_available
 from src.inbounds.schemas import InboundCreate
-from src.inbounds.switch import copied
-from src.inbounds.writer import has_flow
+from src.inbounds.switch import copied, is_of_host
+from src.inbounds.writer import defaults, has_flow
 from src.logger import logger
 
 TAKEN = "Host already exists"
@@ -96,6 +97,8 @@ def _checked(
         db_host = service.get_host(db, host_id, lock=lock)
         if not db_host:
             raise HTTPException(status_code=404, detail="Host not found")
+    if not db.query(HostZone.id).filter_by(id=values.host_zone_id).first():
+        raise HTTPException(status_code=404, detail="Host Zone not found")
     service.require_password(db_host, values)
     if _taken(db, db_host, values):
         raise HTTPException(status_code=409, detail=TAKEN)
@@ -189,24 +192,31 @@ def _save(
                 flow=one.flow if allowed else None,
             ),
             settings,
-            _copied_links(sources.get(key), key, settings),
+            _copied_links(sources.get(key), db_host, key, settings),
         )
     if found:
         db_host.last_contact_at, db_host.last_error = datetime.utcnow(), None
+    db.flush()
+    db.refresh(db_host)  # before the commit: it may be deleted right after
     db.commit()
-    db.refresh(db_host)
     return db_host
 
 
 def _copied_links(
-    source: Optional[Inbound], key: int, settings: Dict[str, Any]
+    source: Optional[Inbound], db_host: Host, key: int, settings: Dict[str, Any]
 ) -> List[InboundLink]:
-    """Empty when there is nothing to copy, or x-ui has another inbound under the id."""
-    theirs = source and source.settings
+    """One blank link when there is nothing to copy, or x-ui has another inbound
+    under the id. Empty without a source."""
+    if not source:
+        return []
+    address = defaults(settings, host_address(db_host)).address
+    hidden = settings["internal_only"] or is_of_host(address, source.host)
+    blank = [InboundLink(pinned=False, enable=not hidden)]
+    theirs = source.settings
     if not theirs or (source.key, theirs["protocol"], theirs.get("port")) != (
         key,
         settings["protocol"],
         settings["port"],
     ):
-        return []
-    return [copied(link, settings["internal_only"]) for link in source.links]
+        return blank
+    return [copied(link, hidden) for link in source.links] or blank

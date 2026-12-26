@@ -233,6 +233,22 @@ class HostCheckTest(CheckCase):
         self.assertTrue(second.internal_only)
         self.assertEqual((third.available, third.can_flow), (False, False))
 
+    def test_texts_and_ids_that_cannot_be_saved(self):
+        stream = {"network": "n\n" + "x" * 200, "security": "s\n" + "x" * 200}
+        first, second = self.run_check(
+            inbounds=(
+                inbound(1, protocol="p\n" + "x" * 200, streamSettings=stream),
+                inbound(2147483648),
+            )
+        ).inbounds
+        for value, letter in (
+            (first.protocol, "p"),
+            (first.network, "n"),
+            (first.security, "s"),
+        ):
+            self.assertEqual(value, letter + "x" * 127)
+        self.assertFalse(second.available)
+
     def test_at_most_500_inbounds(self):
         result = self.run_check(inbounds=[inbound(key) for key in range(1, 503)])
         self.assertEqual(len(result.inbounds), 500)

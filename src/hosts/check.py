@@ -383,15 +383,27 @@ class _Check:
                 unreadable += 1
                 continue
             network, security = params["network"], params["security"]
+            texts = {
+                "remark": remark,
+                "protocol": params["protocol"],
+                "network": network,
+                "security": security,
+            }
             self.found.append(
                 CheckedInbound(
                     key=key,
-                    # a name that can be saved
-                    remark=UNSAFE_TEXT.sub("", remark)[:128],
+                    port=params["port"],
+                    enable=params["enable"],
+                    internal_only=params["internal_only"],
                     flow=default_flow(params),
                     can_flow=has_flow(params, network, security),
-                    available=is_available(params),
-                    **params,
+                    # the ids that PickedInbound takes
+                    available=0 <= key <= 2147483647 and is_available(params),
+                    # x-ui's texts, and a name that can be saved
+                    **{
+                        name: text and UNSAFE_TEXT.sub("", text)[:128]
+                        for name, text in texts.items()
+                    },
                 )
             )
 

@@ -186,7 +186,9 @@ def refresh_host(db: Session, db_host: Host) -> Optional[str]:
     host_id, db_inbounds = db_host.id, detached_inbounds(db, db_host)
     items, options, error = None, None, NO_ANSWER
     try:
-        with XUI(host=HostConnection.from_orm(db_host), timeout=STEP_SECONDS) as xui:
+        conn = HostConnection.from_orm(db_host)
+        db.commit()  # no transaction stays open while x-ui is asked
+        with XUI(host=conn, timeout=STEP_SECONDS) as xui:
             items, options = read_lists(xui, [i.key for i in db_inbounds])
     except Exception as failure:
         logger.warning(f"Host {host_id} was not refreshed: {type(failure).__name__}")

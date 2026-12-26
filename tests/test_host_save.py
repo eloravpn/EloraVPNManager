@@ -3,11 +3,12 @@
 import unittest
 from unittest.mock import patch
 
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from src.activity.models import ActivityLog
 from src.hosts import save
-from src.hosts.models import Host
+from src.hosts.models import Host, HostZone
 from src.inbounds import accounts, refresh
 from src.inbounds.models import Inbound, InboundLink
 from src.inbounds.refresh import refresh_host
@@ -220,6 +221,29 @@ class CreateTest(SaveCase):
             answer = self.create(picked(1), status=409)
         self.assertEqual(answer["detail"], "Host already exists")
         self.assertEqual((self.count(Host), self.count(Inbound)), (1, 0))
+
+    def test_a_zone_deleted_meanwhile(self):
+        def remove():
+            with Session(self.engine) as other:
+                other.query(HostZone).delete()
+                other.commit()
+
+        self.while_reading = remove
+        answer = self.create(picked(1), status=404)
+        self.assertEqual(answer["detail"], "Host Zone not found")
+        self.assertEqual(self.count(Host), 1)
+
+    def test_a_host_deleted_right_after_the_save(self):
+        def remove(session):
+            if session in self.web:
+                with Session(self.engine) as other:
+                    other.query(Host).filter_by(domain=NEW["domain"]).delete()
+                    other.commit()
+
+        event.listen(Session, "after_commit", remove)
+        self.addCleanup(event.remove, Session, "after_commit", remove)
+        self.assertEqual(self.create()["name"], "New")
+        self.assertEqual(self.count(Host), 1)
 
 
 class EditTest(SaveCase):
@@ -439,6 +463,44 @@ class CopyTest(SaveCase):
         last = rows[None]  # as in x-ui, so blank
         self.assertEqual((last.port, last.sni, last.security), (None, None, None))
         self.assertEqual(self.count(InboundLink), 8)
+
+    def test_a_blank_link_that_leads_to_the_old_server_is_hidden(self):
+        self.rows[0]["shareAddrStrategy"] = "custom"
+        for address in self.ADDRESSES:
+            for own in (True, False):  # copied, and the blank one instead
+                with self.subTest(address=address, own=own):
+                    self.rows[0]["shareAddr"] = address
+                    if own:
+                        self.link(remark="own", sni="own.example.com")
+                    (link,) = self.copy()
+                    self.assertEqual(link.remark, "own" if own else None)
+                    self.assertIsNone(link.address)
+                    self.assertFalse(link.enable)
+                    self.assertIn(f"@{address}:443?", self.preview(link.id))
+                    self.db.query(InboundLink).delete()
+                    self.delete_copy()
+        # not a copy, so the admin chose this address in x-ui
+        host_id = self.create(picked(1))["id"]
+        self.assertTrue(self.inbounds_of(host_id)[1].links[0].enable)
+
+    def test_a_copy_with_the_link_address_of_the_old_host_is_hidden(self):
+        self.link(remark="own")
+        one = picked(1, copy_of=1000)
+        host_id = self.create(one, link_address="cdn.example.com")["id"]
+        self.assertFalse(self.inbounds_of(host_id)[1].links[0].enable)
+
+    def test_links_that_name_the_old_server_are_hidden_but_not_changed(self):
+        for address in self.ADDRESSES:
+            self.link(remark="sni", sni=address)
+            self.link(remark="host", network="ws", host=f"a.example.net, {address}")
+            self.link(remark="port", address=address, port=8443)
+            rows = {link.remark: link for link in self.copy()}
+            self.assertEqual([link.enable for link in rows.values()], [False] * 3)
+            self.assertEqual(rows["sni"].sni, address)
+            self.assertIn(address, rows["host"].host)
+            self.assertEqual((rows["port"].address, rows["port"].port), (None, 8443))
+            self.db.query(InboundLink).delete()
+            self.delete_copy()
 
     def test_only_the_same_id_type_and_port_is_copied(self):
         self.link(remark="own", sni="own.example.com")

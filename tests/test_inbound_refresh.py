@@ -1002,6 +1002,19 @@ class RoutesTest(RefreshCase):
         self.assertIn("RuntimeError", logs.output[0])
         self.assertNotIn("pl4nted", logs.output[0])
 
+    def test_no_transaction_is_open_while_x_ui_is_asked(self):
+        self.add_inbound()
+        open_ = []
+
+        def sign_in(**values):
+            open_.append(self.db.in_transaction())
+            return self.xui
+
+        self.xui_class.side_effect = sign_in
+        with patch.object(refresh, "GetDB", _Db(self.db)):
+            refresh.refresh_saved_host(1)
+        self.assertEqual(open_, [False])
+
     def test_a_host_deleted_before_its_refresh_is_not_contacted(self):
         with patch.object(refresh, "GetDB", _Db(self.db)):
             refresh.refresh_saved_host(9)
