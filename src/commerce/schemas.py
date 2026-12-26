@@ -258,6 +258,8 @@ class PaymentResponse(PaymentBase):
     verified_at: Optional[datetime] = None
     # who approved or rejected a bot top-up; empty for older ones
     reviewed_by: Optional[str] = None
+    # canceled after it was approved; reviewed_by is still who approved it
+    reversed: bool = False
     created_at: datetime
     modified_at: datetime
 
