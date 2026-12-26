@@ -79,8 +79,8 @@ const Transactions = () => {
         <UserSelect name="user_id" label="Customer" />
         <TextField name="order_id" label="Order ID" type="number" />
         <TextField name="payment_id" label="Payment ID" type="number" />
-        <DatePicker name="start_date" label="From" />
-        <DatePicker name="end_date" label="To (included)" />
+        <DatePicker day name="start_date" label="From" />
+        <DatePicker day name="end_date" label="To (included)" />
       </FilterDrawer>
       <CancelOrder ref={cancelRef} onDone={refresh} />
       <ReversePayment ref={reverseRef} onDone={refresh} />

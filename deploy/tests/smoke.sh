@@ -118,7 +118,8 @@ field() { python3 -c 'import json, sys; print(json.load(sys.stdin)[sys.argv[1]])
 same "version" "$(curl -fsS "$url/api/version" | field version)" "$version"
 same "managed by Docker" "$(curl -fsS "$url/api/version" | field managed_by_docker)" True
 
-curl -fsS "$url/" | grep -q '<div id="root">' || fail "/ is not the panel"
+page=$(curl -fsS "$url/")
+grep -q '<div id="root">' <<<"$page" || fail "/ is not the panel"
 script=$(curl -fsS "$url/static/asset-manifest.json" | python3 -c 'import json, sys; print(json.load(sys.stdin)["files"]["main.js"])')
 curl -fsS "$url$script" -o /dev/null || fail "panel file $script does not load"
 echo "ok: the panel loads"
@@ -148,6 +149,8 @@ assert config.AVAILABLE_SERVICES == [
 ], config.AVAILABLE_SERVICES
 EOF
 echo "ok: .env values"
+# the first start made an owner of that login
+same "log in" "$(curl -s -o /dev/null -w '%{http_code}' -d username=admin --data-urlencode "password=p\$a'ss word" "$url/api/admin/token")" 200
 
 # running sync jobs get as long to finish as systemd gave them
 same "seconds to stop" "$(docker inspect -f '{{.Config.StopTimeout}}' "$elora")" 90

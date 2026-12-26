@@ -150,6 +150,7 @@ def approve_topup(
     verify: Optional[bool] = None,
     paid_at: Optional[datetime] = None,
     created_by: Optional[str] = None,
+    reviewed_by: Optional[str] = None,
 ) -> Payment:
     """Approve and credit exactly once. final_amount=None approves as submitted.
 
@@ -186,6 +187,7 @@ def approve_topup(
             bonus_threshold_applied=rule.threshold,
             bonus_percent_applied=rule.percent,
             reviewed_by_admin_id=admin_id,
+            reviewed_by=reviewed_by,
             reviewed_at=now,
             paid_at=paid_at or now,
             payment_account_id=payment_account_id,
@@ -235,13 +237,23 @@ def approve_topup(
 
 
 def adjust_and_approve(
-    db: Session, *, payment_id: int, admin_id: int, new_amount: int
+    db: Session,
+    *,
+    payment_id: int,
+    admin_id: int,
+    new_amount: int,
+    reviewed_by: Optional[str] = None,
 ) -> Payment:
     """Adjust = approve with a corrected amount. Bonus is recomputed on it."""
     if new_amount <= 0:
         raise InvalidAmount()
     return approve_topup(
-        db, payment_id=payment_id, admin_id=admin_id, final_amount=new_amount
+        db,
+        payment_id=payment_id,
+        admin_id=admin_id,
+        final_amount=new_amount,
+        created_by=reviewed_by,
+        reviewed_by=reviewed_by,
     )
 
 
@@ -252,6 +264,7 @@ def reject_topup(
     admin_id: Optional[int],
     reason: Optional[str] = None,
     user_id: Optional[int] = None,
+    reviewed_by: Optional[str] = None,
 ) -> Payment:
     """user_id (customer cancel) adds the owner to the claim: nobody cancels another's payment."""
     owner = [] if user_id is None else [Payment.user_id == user_id]
@@ -267,6 +280,7 @@ def reject_topup(
             status=PaymentStatus.canceled,
             reject_reason=reason,
             reviewed_by_admin_id=admin_id,
+            reviewed_by=reviewed_by,
             reviewed_at=datetime.utcnow(),
         )
         .execution_options(synchronize_session=False)

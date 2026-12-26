@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import logging
-from typing import Callable, Iterable, List, Optional
+from typing import Callable, List, Optional
 
 from src.commerce.models import Payment, PaymentAccount
 from src.commerce.schemas import PaymentStatus
 from src.topup import flow, messages, resume, service
+from src.topup.access import AdminAccess
 from src.topup.bonus import BonusRule, calculate_bonus, parse_toman_amount
 from src.topup.messenger import Button, Messenger
 from src.topup.receipt import is_pdf
@@ -34,14 +35,14 @@ class TopupAdmin:
     def __init__(
         self,
         session_factory,
-        admin_ids: Iterable[int],
+        access: AdminAccess,
         customer: Messenger,
         admin: Messenger,
     ):
         self._session = (
             session_factory  # callable -> context manager yielding a Session
         )
-        self._admins = set(admin_ids)
+        self._access = access
         self._customer = customer
         self._admin = admin
 
@@ -50,7 +51,7 @@ class TopupAdmin:
     def handle_callback(
         self, *, user_id: int, chat_id: int, data: str, message_id: Optional[int] = None
     ) -> str:
-        if user_id not in self._admins:
+        if not self._access.is_admin(user_id):
             return messages.NOT_ADMIN
         parts = data.split(":")
         try:
@@ -91,7 +92,7 @@ class TopupAdmin:
 
     def list_pending(self, user_id: int, chat_id: int) -> None:
         """Admin view of open bot top-ups (spec section 10, screen B)."""
-        if user_id not in self._admins:
+        if not self._access.is_admin(user_id):
             self._admin.send_text(chat_id, messages.NOT_ADMIN)
             return
         with self._session() as db:
@@ -121,10 +122,15 @@ class TopupAdmin:
         )
 
     def approve(self, admin_id: int, payment_id: int) -> str:
+        reviewer = self._access.username_of(admin_id)
         with self._session() as db:
             try:
                 payment = service.approve_topup(
-                    db, payment_id=payment_id, admin_id=admin_id
+                    db,
+                    payment_id=payment_id,
+                    admin_id=admin_id,
+                    created_by=reviewer,
+                    reviewed_by=reviewer,
                 )
             except service.AlreadyProcessed as error:
                 return messages.ALREADY_PROCESSED.format(
@@ -140,10 +146,15 @@ class TopupAdmin:
     def reject(
         self, admin_id: int, payment_id: int, reason: Optional[str] = None
     ) -> str:
+        reviewer = self._access.username_of(admin_id)
         with self._session() as db:
             try:
                 payment = service.reject_topup(
-                    db, payment_id=payment_id, admin_id=admin_id, reason=reason
+                    db,
+                    payment_id=payment_id,
+                    admin_id=admin_id,
+                    reason=reason,
+                    reviewed_by=reviewer,
                 )
             except service.AlreadyProcessed as error:
                 return messages.ALREADY_PROCESSED.format(
@@ -234,7 +245,7 @@ class TopupAdmin:
         self, user_id: int, chat_id: int, text: Optional[str]
     ) -> None:
         """One-shot: the typed text is the reason and the request is rejected with it."""
-        if user_id not in self._admins:
+        if not self._access.is_admin(user_id):
             self._admin.send_text(chat_id, messages.NOT_ADMIN)
             return
         reason = (text or "").strip()[: messages.REJECT_MAX]
@@ -273,7 +284,7 @@ class TopupAdmin:
     def handle_adjust_input(
         self, chat_id: int, text: Optional[str], user_id: Optional[int] = None
     ) -> None:
-        if user_id is not None and user_id not in self._admins:
+        if user_id is not None and not self._access.is_admin(user_id):
             self._admin.send_text(chat_id, messages.NOT_ADMIN)
             return
         amount = parse_toman_amount(text or "")
@@ -320,6 +331,7 @@ class TopupAdmin:
         payment_id: int,
         preview_message_id: Optional[int] = None,
     ) -> str:
+        reviewer = self._access.username_of(admin_id)
         with self._session() as db:
             state = flow.get_step(db, chat_id, "admin")
             if (
@@ -332,7 +344,11 @@ class TopupAdmin:
             card_message_id = state.payload.get("card_message_id")
             try:
                 payment = service.adjust_and_approve(
-                    db, payment_id=payment_id, admin_id=admin_id, new_amount=amount
+                    db,
+                    payment_id=payment_id,
+                    admin_id=admin_id,
+                    new_amount=amount,
+                    reviewed_by=reviewer,
                 )
             except service.AlreadyProcessed as error:
                 flow.clear(db, chat_id, "admin")
@@ -369,14 +385,17 @@ class TopupAdmin:
     # ---- cards ---------------------------------------------------------------
 
     def post_card(self, payment_id: int) -> None:
-        """Send a new request's card to every admin."""
+        """Send a new request's card to every admin who gets receipts.
+
+        Raises when nobody got it, so the caller can report it another way."""
         with self._session() as db:
             payment = db.get(Payment, payment_id)
             text = self._card_text(db, payment)
             receipt_ref = payment.receipt_file_id
         receipt = self._fetch_receipt(receipt_ref)
         caption = messages.RECEIPT_CAPTION.format(id=payment_id)
-        for admin_id in self._admins:
+        posted = False
+        for admin_id in self._access.receipt_recipients():
             if receipt is not None and is_pdf(
                 receipt
             ):  # by its bytes, not its declared type
@@ -389,7 +408,15 @@ class TopupAdmin:
                 )
             elif receipt is not None:
                 _best_effort(self._admin.send_photo, admin_id, receipt, caption)
-            self._admin.send_text(admin_id, text, self._card_buttons(payment_id))
+            try:
+                self._admin.send_text(admin_id, text, self._card_buttons(payment_id))
+                posted = True
+            except Exception:  # one admin who blocked the bot must not stop the others
+                logger.exception(
+                    "could not post top-up card %s to an admin", payment_id
+                )
+        if not posted:
+            raise RuntimeError(f"no admin got the card of top-up {payment_id}")
 
     def _fetch_receipt(self, receipt_ref: Optional[str]) -> Optional[bytes]:
         """Receipt bytes from the customer bot. Telegram file_ids are per-bot, so the

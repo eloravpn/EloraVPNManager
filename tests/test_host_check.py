@@ -1163,7 +1163,7 @@ class EndpointTest(unittest.TestCase):
     def test_the_request_does_not_print_the_password(self):
         self.assertNotIn("n3w", repr(self.body(password="n3w")))
 
-    def test_both_need_an_admin(self):
+    def test_both_need_an_owner(self):
         routes = {
             route.path: route
             for route in router.middleware_router.routes
@@ -1172,7 +1172,7 @@ class EndpointTest(unittest.TestCase):
         self.assertEqual(len(routes), 2)
         for route in routes.values():
             self.assertIn(
-                Admin.get_current, [d.call for d in route.dependant.dependencies]
+                Admin.get_owner, [d.call for d in route.dependant.dependencies]
             )
 
 

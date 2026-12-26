@@ -18,7 +18,8 @@ import HttpService from 'components/httpService';
 import Http from 'components/httpService/Http';
 import api from 'components/httpService/api';
 import { getOffer, getOfferResults } from 'services/discountService';
-import { getDayPersian, separateNum } from 'utils';
+import { separateNum } from 'utils';
+import { showMoment } from 'utils/moments';
 
 const PAGE = 20;
 const money = (n) => separateNum(n, ',', '');
@@ -106,7 +107,7 @@ const DiscountResults = () => {
             <TableBody>
               {uses.uses.map((u) => (
                 <TableRow key={u.id}>
-                  <TableCell>{getDayPersian(u.created_at)}</TableCell>
+                  <TableCell>{showMoment(u.created_at)}</TableCell>
                   <TableCell>{u.customer || '—'}</TableCell>
                   <TableCell>{u.order_id ? `#${u.order_id}` : '—'}</TableCell>
                   <TableCell>{u.service || '—'}</TableCell>

@@ -3,12 +3,14 @@ from __future__ import annotations
 import hashlib
 from datetime import timezone
 
-from telebot import types
 
 from src import config
+from src.admins import directory
+from src.admins.directory import AlertKind
 from src.logger import logger
 from src.database import GetDB
 from src.telegram import bot, payment_bot, utils
+from src.telegram.topup import command_menu
 from src.telegram.topup.messenger import TelebotMessenger
 from src.telegram.user import captions, discount_messages, purchase
 from src.telegram.user import messages as user_messages
@@ -16,6 +18,7 @@ from src.telegram.user.keyboard import BotUserKeyboard
 from src.topup import accounts as topup_accounts
 from src.topup import admin as topup_admin
 from src.topup import flow, messages, resume, service
+from src.topup.access import AdminAccess
 from src.topup.bonus import parse_toman_amount
 from src.topup.messenger import Button
 from src.topup.receipt import (
@@ -28,7 +31,13 @@ from src.topup.receipt import (
 
 messenger = TelebotMessenger(bot)
 admin_messenger = TelebotMessenger(payment_bot) if payment_bot else None
-ADMIN_IDS = {config.TELEGRAM_ADMIN_ID}
+admin_access = AdminAccess(
+    is_admin=directory.is_admin,
+    is_owner=directory.is_owner,
+    username_of=directory.username_of,
+    receipt_recipients=lambda: directory.recipients(AlertKind.receipts),
+    record=directory.record_by_telegram,
+)
 CANCEL_WORDS = {"/cancel", "انصراف"}
 REPROMPT_CONTENT_TYPES = [
     "text",
@@ -54,12 +63,12 @@ def _fmt(amount):
 
 
 admin = (
-    topup_admin.TopupAdmin(GetDB, ADMIN_IDS, messenger, admin_messenger)
+    topup_admin.TopupAdmin(GetDB, admin_access, messenger, admin_messenger)
     if admin_messenger is not None
     else None
 )
 accounts = (
-    topup_accounts.AccountAdmin(GetDB, ADMIN_IDS, admin_messenger)
+    topup_accounts.AccountAdmin(GetDB, admin_access, admin_messenger)
     if admin_messenger is not None
     else None
 )
@@ -123,10 +132,20 @@ def _begin_topup(chat_id, telegram_user):
     """The top-up start, from the menu or from a remembered plan."""
     user = utils.add_or_get_user(telegram_user=telegram_user)
     with GetDB() as db:
-        flow.clear(db, chat_id, "customer")  # whatever step was open is stale now
+        step = flow.get_step(db, chat_id, "customer")
+        amount = None  # of the top-up whose receipt is awaited
+        if step is not None and step.step == "UPLOAD_RECEIPT":
+            amount = step.payload["amount"]
+        else:
+            flow.clear(db, chat_id, "customer")  # any other open step is stale now
+        # shown first: while it is open, a receipt would be refused
         open_topup = service.get_open_topup(db, user.id)
         if open_topup is not None:
             return _show_open_request(chat_id, open_topup)
+        if amount is not None:
+            return messenger.send_text(
+                chat_id, messages.RECEIPT_AWAITED.format(amount=_fmt(amount))
+            )
     accounts = utils.get_available_payment_accounts(user_id=user.id)
     if not accounts:
         return messenger.send_html(
@@ -163,7 +182,9 @@ def _show_open_request(chat_id, payment):
 )
 def topup_start(message):
     with GetDB() as db:
-        resume.forget(db, message.chat.id)  # a menu start is not for a remembered plan
+        # a new menu start is not for a remembered plan; a kept top-up still is
+        if not purchase.receipt_awaited(db, message.chat.id):
+            resume.forget(db, message.chat.id)
     _begin_topup(message.chat.id, message.from_user)
 
 
@@ -251,7 +272,7 @@ def topup_cancel_request(call):
             return messenger.send_text(chat_id, messages.NOT_FOUND)
         amount = _fmt(payment.submitted_amount)
     messenger.send_text(chat_id, messages.CANCELLED_BY_CUSTOMER.format(id=payment_id))
-    for admin_id in ADMIN_IDS if admin_messenger else ():
+    for admin_id in admin_access.receipt_recipients() if admin_messenger else ():
         try:
             admin_messenger.send_text(
                 admin_id,
@@ -270,9 +291,16 @@ def topup_pick(call):
     ids = _ids(call.data, "tu:dest:", 1)
     if ids is None:
         return bot.answer_callback_query(call.id)
+    user = utils.add_or_get_user(telegram_user=call.from_user)
+    with GetDB() as db:
+        already_started = purchase.receipt_awaited(
+            db, call.message.chat.id
+        ) or service.has_open_topup(db, user.id)
+    if already_started:  # an old bank list: the money may already be sent
+        bot.answer_callback_query(call.id)
+        return _begin_topup(call.message.chat.id, call.from_user)
     account_id = ids[0]
     # only what topup_start offered: button data can be forged
-    user = utils.add_or_get_user(telegram_user=call.from_user)
     offered = utils.get_available_payment_accounts(user_id=user.id)
     account = next((a for a in offered if a.id == account_id), None)
     if account is None:
@@ -312,6 +340,10 @@ def topup_amount(message):
     if user.banned:
         return _refuse_banned(message.chat.id)
     with GetDB() as db:
+        has_open_topup = service.has_open_topup(db, user.id)
+    if has_open_topup:  # no bank details: a second receipt would be refused
+        return _begin_topup(message.chat.id, message.from_user)
+    with GetDB() as db:
         state = flow.get_step(db, message.chat.id, "customer")
         account_id = state.payload.get("account_id") if state else None
     # the account may have been switched off since it was offered
@@ -335,7 +367,12 @@ def topup_amount(message):
         )
     with GetDB() as db:
         flow.set_step(
-            db, message.chat.id, "customer", "UPLOAD_RECEIPT", {"amount": amount}
+            db,
+            message.chat.id,
+            "customer",
+            "UPLOAD_RECEIPT",
+            # both: another update may have cleared the row since it was read
+            {"account_id": account_id, "amount": amount},
         )
     messenger.send_html(message.chat.id, messages.account_details(account))
     messenger.send_text(
@@ -463,25 +500,6 @@ def topup_admin_help(message):
     accounts.help(message.from_user.id, message.chat.id)
 
 
-def register_payment_bot_commands():
-    """Fill the Telegram command menu: full list for admins, start/help for everyone else."""
-
-    def to_commands(pairs):
-        return [types.BotCommand(name, description) for name, description in pairs]
-
-    try:
-        payment_bot.set_my_commands(
-            to_commands(messages.PUBLIC_COMMANDS), scope=types.BotCommandScopeDefault()
-        )
-        for admin_id in ADMIN_IDS:
-            payment_bot.set_my_commands(
-                to_commands(messages.ADMIN_COMMANDS),
-                scope=types.BotCommandScopeChat(admin_id),
-            )
-    except Exception:
-        logger.exception("could not set payment bot command menu")
-
-
 def topup_account_callback(call):
     if call.data == "ta:pend":
         admin.list_pending(call.from_user.id, call.message.chat.id)
@@ -493,7 +511,7 @@ def topup_account_callback(call):
 
 
 def topup_account_text(message):
-    accounts.handle_edit_input(message.chat.id, message.text)
+    accounts.handle_edit_input(message.from_user.id, message.chat.id, message.text)
 
 
 def topup_admin_adjust_text(message):
@@ -528,4 +546,4 @@ if payment_bot is not None and admin is not None:
         func=lambda m: _admin_step(m.chat.id) in topup_accounts.EDIT_STEPS
         and (m.text or "")[:1] != "/"
     )(topup_account_text)
-    register_payment_bot_commands()
+    command_menu.refresh_all()

@@ -16,6 +16,7 @@ def set_bonus_rule(
     threshold: Optional[int],
     percent: Optional[int],
     admin_id: int,
+    admin_username: Optional[str] = None,
 ) -> PaymentAccount:
     """Set one account's bonus rule and audit the change in the same commit."""
     if threshold is not None and threshold < 0:
@@ -33,6 +34,7 @@ def set_bonus_rule(
     db.add(
         BonusAuditLog(
             admin_id=admin_id,
+            admin_username=admin_username,
             entity="payment_account",
             entity_id=account_id,
             action="bonus_update",
