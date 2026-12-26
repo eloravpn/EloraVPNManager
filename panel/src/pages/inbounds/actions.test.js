@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Notification from 'components/toast';
@@ -225,4 +225,31 @@ test('Add inbounds opens the Hosts page', async () => {
   );
   await click('Add inbounds');
   expect(screen.getByText('The hosts')).toBeInTheDocument();
+});
+
+test.each([
+  ['a delete that worked', (done) => done.resolve({ data: {} }), 0],
+  [
+    'accounts that were not removed',
+    (done) => done.reject(refused('accounts_not_removed', 'The server was not reached.')),
+    1
+  ]
+])('leaving the page before the answer to %s', async (_, answer, messages) => {
+  const done = {};
+  const { delete: remove } = serve([inbound]);
+  remove.mockImplementation(
+    () => new Promise((resolve, reject) => Object.assign(done, { resolve, reject }))
+  );
+  const page = render(
+    <MemoryRouter>
+      <Inbounds />
+    </MemoryRouter>
+  );
+  await screen.findByText('Main');
+  await action(3, 'Delete');
+  await click('Delete', await dialog());
+  page.unmount();
+  await act(async () => answer(done));
+  expect(Notification.danger).toHaveBeenCalledTimes(messages);
+  if (messages) expect(Notification.danger).toHaveBeenCalledWith('The server was not reached.');
 });

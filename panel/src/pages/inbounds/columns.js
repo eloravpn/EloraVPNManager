@@ -43,8 +43,8 @@ const columns = [
   {
     headerName: 'Accounts',
     field: 'enable',
-    renderCell: ({ row }) => <StateCell {...accountsState(row)} wrap />,
-    minWidth: 170
+    renderCell: ({ row }) => <StateCell {...accountsState(row)} />,
+    minWidth: 290
   },
   {
     headerName: 'x-ui state',

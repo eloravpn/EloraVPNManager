@@ -32,12 +32,13 @@ const ConfirmRequest = forwardRef(({ onDone }, ref) => {
     HttpService()
       [method](...(config ? [url, config] : [url]))
       .then(() => {
-        if (asked.current === sent) modal.current.close();
+        // no dialog any more when the admin left the page meanwhile
+        if (asked.current === sent) modal.current?.close();
         onDone();
       })
       .catch((err) => {
         const { code, message } = err?.response?.data?.detail ?? {};
-        if (code !== 'accounts_not_removed' || asked.current !== sent) {
+        if (code !== 'accounts_not_removed' || asked.current !== sent || !modal.current) {
           Http.error(err);
           return;
         }

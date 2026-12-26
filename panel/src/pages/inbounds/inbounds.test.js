@@ -72,15 +72,15 @@ test('editing an inbound sends its own fields, with the hidden type', async () =
   expect(await screen.findByText('Renamed')).toBeInTheDocument();
 });
 
-test('the type can be changed until x-ui has been read', async () => {
+test('the type is x-ui’s to say, also before the first read', async () => {
   const { put } = await openPage([{ ...inbound, x_ui_state: 'not_read', flow: null }]);
   await action(3, 'Edit');
   await screen.findByText('Edit inbound');
-  await choose('type', 'VMESS');
+  expect(field('type')).toBeNull();
   await click('Save');
 
   await waitFor(() => expect(put).toHaveBeenCalled());
-  expect(put.mock.calls[0][1]).toMatchObject({ type: 'vmess', flow: null });
+  expect(put.mock.calls[0][1]).toMatchObject({ type: 'trojan', flow: null });
 });
 
 test.each([

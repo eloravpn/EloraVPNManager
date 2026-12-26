@@ -86,7 +86,7 @@ export const linkState = (link, inbound) => {
 };
 
 /** A state in a list. A phone has no tooltips, so there the note takes the lines it needs. */
-export const StateCell = ({ text, color, note, wrap }) => (
+export const StateCell = ({ text, color, note }) => (
   <Tooltip title={note} fullWidth>
     <Stack alignItems="flex-start" minWidth={0}>
       <Chip
@@ -97,7 +97,7 @@ export const StateCell = ({ text, color, note, wrap }) => (
           m: 0,
           height: 'auto',
           minHeight: 24,
-          '& .MuiChip-label': { whiteSpace: { xs: 'normal', sm: wrap ? 'normal' : 'nowrap' } }
+          '& .MuiChip-label': { whiteSpace: { xs: 'normal', sm: 'nowrap' } }
         }}
       />
       {note && (

@@ -23,8 +23,8 @@ const columns = [
   {
     headerName: 'Accounts',
     field: 'enable',
-    renderCell: ({ row }) => <StateCell {...hostAccounts(row)} wrap />,
-    minWidth: 170
+    renderCell: ({ row }) => <StateCell {...hostAccounts(row)} />,
+    minWidth: 290
   },
   {
     headerName: 'Last contact',

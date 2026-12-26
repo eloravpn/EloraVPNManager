@@ -108,12 +108,6 @@ const AddEdit = (props) => {
                 <TextField name="key" label="x-ui id" helperText="The inbound's ID in x-ui" />
               </Grid>
             )}
-            {/* after the first read x-ui says the type */}
-            {inbound.x_ui_state === 'not_read' && (
-              <Grid item xs={12} md={4}>
-                <Select name="type" label="Type" options={types} />
-              </Grid>
-            )}
             <Grid item xs={12} md={4}>
               <Select name="flow" label="Flow" options={flows} />
             </Grid>
@@ -135,7 +129,7 @@ const AddEdit = (props) => {
             onDelete={() => send(asked)}
             onDeleteLoading={postDataLoading}
             onDeleteLabel="Turn off"
-            title={`Turn off the accounts of "${inbound.remark}"? Customers no longer get its links, and its accounts are turned off on the server.`}
+            title={`Turn off the accounts of "${inbound.remark ?? 'No Name'}"? Customers no longer get its links, and its accounts are turned off on the server.`}
           />
         </Form>
       )}
