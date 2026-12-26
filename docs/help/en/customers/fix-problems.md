@@ -10,7 +10,7 @@ Find your problem below. If the steps do not help, message support with the deta
    - If the end date has not come and there is data left, message support before you pay.
    - Otherwise, renew it, as described in [Renew or reserve](renew.md). A free service cannot be renewed. Buy a new one.
 3. If it is «فعال» (on), update the subscription in the app and try another connection.
-4. Check that no more devices are connected than the page allows.
+4. Check that no more devices are connected than the page of the service shows.
 5. Turn the VPN off and check that your own internet works.
 6. Copy the link again from the bot and add it to the app again.
 
