@@ -32,7 +32,7 @@ FIELDS: Dict[str, Tuple[str, str]] = {  # subject: (shown, named only)
     ),
     "host": (
         "name host_zone_id port enable master type",
-        "domain ip username password api_path",
+        "domain ip link_address username password api_path",
     ),
     "zone": ("name description max_account enable", ""),
     "inbound": (

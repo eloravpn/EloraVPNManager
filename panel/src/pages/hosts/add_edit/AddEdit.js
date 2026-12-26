@@ -65,6 +65,8 @@ const initialForm = {
 // the form's own fields from a saved host; a blank password keeps the saved one
 const editForm = (host) => ({
   ...Object.fromEntries([...Object.keys(initialForm), 'id'].map((key) => [key, host[key]])),
+  // the server leaves out an ip that is the domain
+  ip: host.ip ?? host.domain ?? '',
   password: ''
 });
 

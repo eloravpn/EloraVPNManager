@@ -9,7 +9,13 @@ from sqlalchemy.orm import Session
 from src.activity.changes import diff, snapshot
 from src.activity.service import record
 from src.hosts.models import Host, HostZone
-from src.hosts.schemas import HostCreate, HostModify, HostZoneCreate, HostZoneModify
+from src.hosts.schemas import (
+    HostCreate,
+    HostModify,
+    HostZoneCreate,
+    HostZoneModify,
+    clean_path,
+)
 from src.inbounds.models import Inbound
 from src.inbounds.schemas import InboundCreate
 import src.inbounds.service as inbound_service
@@ -54,13 +60,20 @@ def _record_host(
     )
 
 
+def filled_ip(host: HostCreate, db_host: Optional[Host] = None) -> str:
+    """A blank ip is the domain, and an ip that was the domain follows it."""
+    followed = db_host is not None and host.ip == db_host.ip == db_host.domain
+    return host.domain if followed or not host.ip else host.ip
+
+
 def create_host(db: Session, host: HostCreate, db_host_zone: HostZone = None):
     db_host = Host(
         name=host.name,
         host_zone_id=1 if db_host_zone is None else db_host_zone.id,
         domain=host.domain,
         port=host.port,
-        ip=host.ip,
+        ip=filled_ip(host),
+        link_address=host.link_address,
         username=host.username,
         password=host.password,
         api_path=host.api_path,
@@ -92,9 +105,9 @@ def connection_moved(db_host: Host, modify: HostModify) -> bool:
     def target(host):
         # the same address the x-ui client uses
         return (
-            host.domain or host.ip or "",
+            (host.domain or host.ip or "").strip(),
             host.port,
-            (host.api_path or "").strip().rstrip("/"),
+            clean_path(host.api_path or ""),
         )
 
     https_off = bool(db_host.master) and not modify.master
@@ -107,13 +120,17 @@ def update_host(db: Session, db_host: Host, modify: HostModify):
         raise PasswordRequired()
 
     before = snapshot("host", db_host)
+    ip = filled_ip(modify, db_host)  # reads the old domain
     db_host.name = modify.name
     db_host.host_zone_id = modify.host_zone_id
     db_host.domain = modify.domain
     db_host.username = modify.username
     if new_password:
         db_host.password = modify.password
-    db_host.ip = modify.ip
+    db_host.ip = ip
+    # a client that does not know the field must not clear it
+    if "link_address" in modify.__fields_set__:
+        db_host.link_address = modify.link_address
     db_host.port = modify.port
     db_host.api_path = modify.api_path
     db_host.master = modify.master

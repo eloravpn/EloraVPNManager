@@ -31,6 +31,7 @@ class Host(Base):
     username = Column(String(34))
     password = Column(String(128))
     ip = Column(String(128), unique=True, index=True)
+    link_address = Column(String(128))  # for customer links, before the domain
     port = Column(Integer, index=True)
     api_path = Column(String(400))
     enable = Column(Boolean, default=True)

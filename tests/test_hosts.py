@@ -4,6 +4,7 @@ from datetime import datetime
 from unittest.mock import patch
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy import create_engine, text
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError
@@ -15,11 +16,18 @@ import src.users.models  # noqa: F401
 from src.activity.models import ActivityLog
 from src.database import Base
 from src.hosts.models import Host, HostZone
-from src.hosts.schemas import HostConnection, HostCreate, HostModify, HostResponse
+from src.hosts.schemas import (
+    HostCheckRequest,
+    HostConnection,
+    HostCreate,
+    HostModify,
+    HostResponse,
+)
 from src.hosts.service import (
     PasswordRequired,
     connection_moved,
     copy_host,
+    create_host,
     get_hosts,
     host_search,
     update_host,
@@ -182,10 +190,138 @@ class HostPasswordTest(unittest.TestCase):
         self.assertFalse(connection_moved(self.host, self.modify(master=True)))
 
     def test_the_ip_counts_when_there_is_no_domain(self):
+        # a write refuses a blank domain, old rows still have one
+        modify = self.modify(ip="192.0.2.99").copy(update={"domain": ""})
         self.host.domain = ""
-        self.assertTrue(
-            connection_moved(self.host, self.modify(domain="", ip="192.0.2.99"))
+        self.assertTrue(connection_moved(self.host, modify))
+
+    def test_a_missing_leading_slash_does_not_move_the_connection(self):
+        self.host.api_path = "s/panel/api/"
+        self.assertFalse(connection_moved(self.host, self.modify()))
+
+    def test_a_blank_ip_is_stored_as_the_domain(self):
+        for blank in (None, "", "  "):
+            fields = self.modify().dict()
+            fields.update(
+                domain=f"new{len(blank or '')}.example.com", ip=blank, password="n3w"
+            )
+            host = create_host(self.db, HostCreate(**fields), self.other_zone)
+            self.assertEqual(host.ip, host.domain)
+            self.assertIsNone(HostResponse.from_orm(host).ip)
+            self.db.delete(host)
+            self.db.commit()
+        update_host(self.db, self.host, self.modify(ip=""))
+        self.assertEqual(self.host.ip, "panel.example.com")
+
+    def test_an_ip_that_was_the_domain_follows_it(self):
+        self.host.ip = self.host.domain
+        self.db.commit()
+        # an old client sends back what it read
+        update_host(
+            self.db, self.host, self.modify(domain="a.example.com", password="n3w")
         )
+        self.assertEqual(self.host.ip, "a.example.com")
+        update_host(
+            self.db,
+            self.host,
+            self.modify(domain="b.example.com", ip="192.0.2.50", password="n3w"),
+        )
+        self.assertEqual(self.host.ip, "192.0.2.50")
+        update_host(
+            self.db, self.host, self.modify(domain="c.example.com", password="n3w")
+        )
+        self.assertEqual(self.host.ip, "192.0.2.50")
+
+    def test_an_edit_without_link_address_keeps_it(self):
+        update_host(self.db, self.host, self.modify(link_address="cdn.example.com"))
+        self.assertEqual(self.host.link_address, "cdn.example.com")
+        (entry,) = self.db.query(ActivityLog).all()
+        self.assertIn("link_address", str(entry.details))
+        self.assertNotIn("cdn.example.com", str(entry.details))
+        update_host(self.db, self.host, self.modify(name="New"))
+        self.assertEqual(self.host.link_address, "cdn.example.com")
+        update_host(self.db, self.host, self.modify(link_address=" "))
+        self.assertIsNone(self.host.link_address)
+
+    def request(self, schema, **changes):
+        data = {**self.modify().dict(), "password": "n3w", **changes}
+        return schema(**data)
+
+    def test_addresses_and_paths_are_normalised_for_save_and_test(self):
+        for given, stored in (
+            (" panel.example.com ", "panel.example.com"),
+            ("192.0.2.1", "192.0.2.1"),
+            ("2001:db8::1", "[2001:db8::1]"),
+            ("[2001:db8::1]", "[2001:db8::1]"),
+            ("my_host", "my_host"),
+        ):
+            for schema in (HostCreate, HostModify, HostCheckRequest):
+                body = self.request(schema, domain=given)
+                self.assertEqual(body.domain, stored, (schema, given))
+            body = self.request(HostModify, link_address=given)
+            self.assertEqual(body.link_address, stored)
+        for given, stored in (
+            ("", ""),
+            (" / ", ""),
+            ("a/b/", "/a/b"),
+            ("//a/b", "/a/b"),
+        ):
+            for schema in (HostCreate, HostModify, HostCheckRequest):
+                body = self.request(schema, api_path=given)
+                self.assertEqual(body.api_path, stored, (schema, given))
+        self.assertIsNone(self.request(HostModify, link_address="").link_address)
+
+    def test_refused_values(self):
+        addresses = (
+            "http://panel.example.com",
+            "panel.example.com:2053",
+            "panel.example.com/x",
+            "panel example.com",
+            "user@panel.example.com",
+            "192.0.2.300",
+            "[panel.example.com]",
+            "[192.0.2.1]",
+            "[2001:db8::1",
+            "2001:db8::1%eth0",
+            "a..example.com",
+            "a" * 129,
+        )
+        cases = [
+            (field, value)
+            for field in ("domain", "link_address")
+            for value in addresses
+        ]
+        for schema in (HostCreate, HostModify, HostCheckRequest):
+            for field, value in cases:
+                if schema is HostCheckRequest and field == "link_address":
+                    continue
+                with self.subTest((schema, value)):
+                    with self.assertRaises(ValidationError):
+                        self.request(schema, **{field: value})
+            for field, value in (("port", 0), ("port", 65536), ("api_path", "a" * 400)):
+                with self.subTest((schema, field)):
+                    with self.assertRaises(ValidationError):
+                        self.request(schema, **{field: value})
+        for field, length in (
+            ("name", 129),
+            ("username", 35),
+            ("password", 129),
+            ("ip", 129),
+        ):
+            for schema in (HostCreate, HostModify):
+                with self.subTest((schema, field)):
+                    with self.assertRaises(ValidationError):
+                        self.request(schema, **{field: "a" * length})
+        with self.assertRaises(ValidationError):
+            self.request(HostCreate, domain=" ")
+
+    def test_a_response_never_fails_on_an_old_row(self):
+        for name in "name domain port username ip api_path enable master".split():
+            setattr(self.host, name, None)
+        self.host.link_address = "http://odd value:1/" + "a" * 200
+        body = HostResponse.from_orm(self.host)
+        self.assertEqual((body.domain, body.ip), (None, None))
+        self.assertEqual(body.link_address, self.host.link_address)
 
     def test_the_endpoint_explains_why_the_password_is_needed(self):
         # modify_host is also the name of the zone endpoint, so go through the routes

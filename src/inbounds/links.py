@@ -38,7 +38,7 @@ def own_values(link: InboundLink) -> Own:
 
 
 def host_address(host: Host) -> str:
-    return host.domain or host.ip or ""
+    return host.link_address or host.domain or host.ip or ""
 
 
 def values_of(link: InboundLink) -> Own:
@@ -151,7 +151,9 @@ def link_search(q: str):
                                 Inbound.settings[("address",)].as_string().is_(None),
                                 Inbound.host.has(
                                     func.coalesce(
-                                        func.nullif(Host.domain, ""), Host.ip
+                                        func.nullif(Host.link_address, ""),
+                                        func.nullif(Host.domain, ""),
+                                        Host.ip,
                                     ).ilike(text)
                                 ),
                             ),

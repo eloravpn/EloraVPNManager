@@ -79,6 +79,15 @@ test('editing keeps the saved password unless a new one is typed', async () => {
   expect(put.mock.calls[0]).toEqual(['hosts/1', { ...saved, name: 'New', id: 1, password: '' }]);
 });
 
+test('an ip that the server leaves out is filled with the domain', async () => {
+  const { put, field } = openForm({ ...row, ip: null, domain: '192.0.2.10' });
+  expect(field('ip')).toHaveValue('192.0.2.10');
+  await save();
+
+  await waitFor(() => expect(put).toHaveBeenCalled());
+  expect(put.mock.calls[0][1].ip).toBe('192.0.2.10');
+});
+
 test('a new host needs a password', async () => {
   const { post, field } = openForm('');
   expect(screen.queryByText(HELPER)).not.toBeInTheDocument();

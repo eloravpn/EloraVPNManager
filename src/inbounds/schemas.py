@@ -8,6 +8,10 @@ from pydantic.utils import GetterDict
 from src.hosts.schemas import HostResponse
 from src.inbounds.writer import FINGERPRINTS, NETWORKS, SECURITIES, UNSAFE_TEXT
 
+# Inbound.accounts_off: turning off the accounts in x-ui
+ACCOUNTS_OFF_PENDING = "pending"
+ACCOUNTS_OFF_DONE = "done"
+
 
 class InboundType(str, Enum):
     default = "vless"

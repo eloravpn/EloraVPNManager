@@ -1,5 +1,6 @@
 """Links that take their blank values from x-ui, next to pinned ones."""
 
+import base64
 import json
 from unittest.mock import patch
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -169,6 +170,45 @@ class SubscriptionTest(FollowingCase):
         self.read(security="reality", reality={"sni": "real.example.com"})
         found = get_links_of_zone(self.db, self.host.host_zone_id, "real.example")
         self.assertEqual(len(found), 1)
+
+    def host_of(self):
+        (link,) = self.links()
+        return urlsplit(link).hostname
+
+    def test_the_order_of_addresses(self):
+        link = self.add()
+        self.host.link_address = "cdn.example.com"
+        self.db.commit()
+        self.assertEqual(self.host_of(), "cdn.example.com")
+        self.assertEqual(self.inbound.link_defaults["address"], "cdn.example.com")
+        self.read(address="advertised.example.com")
+        self.assertEqual(self.host_of(), "advertised.example.com")
+        self.db.get(InboundLink, link.id).address = "own.example.com"
+        self.db.commit()
+        self.assertEqual(self.host_of(), "own.example.com")
+
+    def test_a_pinned_link_ignores_the_link_address(self):
+        self.add_link(self.inbound, remark="Pinned")
+        before = self.links()
+        self.host.link_address = "cdn.example.com"
+        self.db.commit()
+        self.assertEqual(self.links(), before)
+
+    def test_q_finds_the_link_address_instead_of_the_panel_address(self):
+        self.add()
+        self.host.link_address = "cdn.example.com"
+        self.db.commit()
+        self.assertEqual(len(self.links(q="cdn.example")), 1)
+        self.assertEqual(self.links(q=self.host.domain), [])
+
+    def test_vmess_gets_an_ipv6_address_without_brackets(self):
+        self.add()
+        self.host.link_address = "[2001:db8::1]"
+        self.read(protocol="vmess", settings={})
+        (link,) = self.links()
+        self.assertEqual(
+            json.loads(base64.b64decode(link[len("vmess://") :]))["add"], "2001:db8::1"
+        )
 
     def test_q_does_not_match_a_value_that_the_link_replaces(self):
         self.add(sni="own.example.com", remark="Own")
