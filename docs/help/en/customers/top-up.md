@@ -38,6 +38,11 @@ If you came from buying a service, the message can have a «🛍 ادامه خر
 - **Your request was rejected.** Read the reason in the message, if there is one. If you did pay, send the receipt to support. If the receipt was not readable, start a new top-up and send a clearer picture.
 - **The bot does not accept the amount.** Send a whole number in Toman, not in Rial.
 - **The bot does not accept the receipt.** Send a picture or a PDF, not a text or a link. If the file is larger than 10 MB, send a picture instead.
-- **The bot says you have no top-up waiting for a receipt.** The 24 hours are over, or the top-up was not started. If you have already paid, send the receipt to support.
+- **The bot says you have no top-up waiting for a receipt.** The 24 hours are over, the top-up was not started, or you sent «انصراف». If you have already paid, do not pay again. Start a top-up with the same bank and the same amount and send the same receipt, or send the receipt to support.
 - **The bot says it is still waiting for your receipt.** You started a top-up and have not sent the receipt. If you have paid, send the receipt now. If you have not paid and want another bank or amount, send «انصراف», then press «💰 افزایش موجودی» again.
 - **There is no bank account to choose.** Message support from the link the bot gives you.
+
+## Related pages
+
+- [Buy a service](buy.md)
+- [Fix problems](fix-problems.md)
