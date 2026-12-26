@@ -3,7 +3,7 @@ import string
 from enum import Enum
 from typing import Optional, List, Union, Tuple
 
-from sqlalchemy import or_
+from sqlalchemy import String, cast, or_
 from sqlalchemy.orm import Session
 
 from src.activity.changes import diff, snapshot
@@ -77,13 +77,42 @@ def create_host(db: Session, host: HostCreate, db_host_zone: HostZone = None):
     return db_host
 
 
+PASSWORD_REQUIRED = (
+    "Enter the password again: the panel address, port, path or HTTPS changed"
+)
+
+
+class PasswordRequired(ValueError):
+    pass
+
+
+def connection_moved(db_host: Host, modify: HostModify) -> bool:
+    """True when the saved password would be sent somewhere else, or unencrypted."""
+
+    def target(host):
+        # the same address the x-ui client uses
+        return (
+            host.domain or host.ip or "",
+            host.port,
+            (host.api_path or "").strip().rstrip("/"),
+        )
+
+    https_off = bool(db_host.master) and not modify.master
+    return https_off or target(db_host) != target(modify)
+
+
 def update_host(db: Session, db_host: Host, modify: HostModify):
+    new_password = (modify.password or "").strip()
+    if not new_password and connection_moved(db_host, modify):
+        raise PasswordRequired()
+
     before = snapshot("host", db_host)
     db_host.name = modify.name
     db_host.host_zone_id = modify.host_zone_id
     db_host.domain = modify.domain
     db_host.username = modify.username
-    db_host.password = modify.password
+    if new_password:
+        db_host.password = modify.password
     db_host.ip = modify.ip
     db_host.port = modify.port
     db_host.api_path = modify.api_path
@@ -114,7 +143,7 @@ def copy_host(db: Session, db_host: Host):
         port=db_host.port,
         ip=ip,
         username=db_host.username,
-        password=db_host.password,
+        password="",  # the made-up domain may belong to someone else
         api_path=db_host.api_path,
         enable=False,
         master=db_host.master,
@@ -150,6 +179,15 @@ def copy_host(db: Session, db_host: Host):
     return new_db_host
 
 
+def host_search(q: str):
+    return or_(
+        Host.name.ilike(f"%{q}%"),
+        Host.domain.ilike(f"%{q}%"),
+        Host.ip.ilike(f"%{q}%"),
+        cast(Host.port, String).ilike(f"%{q}%"),
+    )
+
+
 def get_hosts(
     db: Session,
     offset: Optional[int] = None,
@@ -158,21 +196,18 @@ def get_hosts(
     q: str = None,
     enable: int = -1,
     return_with_count: bool = True,
+    host_zone_id: int = 0,
 ) -> Tuple[List[Host], int]:
     query = db.query(Host)
+
+    if host_zone_id:
+        query = query.filter(Host.host_zone_id == host_zone_id)
 
     if enable >= 0:
         query = query.filter(Host.enable == (True if enable > 0 else False))
 
     if q:
-        query = query.filter(
-            or_(
-                Host.name.ilike(f"%{q}%"),
-                Host.domain.ilike(f"%{q}%"),
-                Host.ip.ilike(f"%{q}%"),
-                Host.port.ilike(f"%{q}%"),
-            )
-        )
+        query = query.filter(host_search(q))
 
     if sort:
         query = query.order_by(*(opt.value for opt in sort))

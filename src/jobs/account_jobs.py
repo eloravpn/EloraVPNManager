@@ -3,6 +3,8 @@ from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 from uuid import UUID
 
+from requests.exceptions import InvalidHeader
+
 from src import scheduler, config
 from src.logger import logger
 from src.activity.actor import as_job
@@ -19,7 +21,7 @@ from src.accounts.service import (
 )
 from src.commerce.service import get_reserved_order
 from src.database import GetDB
-from src.hosts.schemas import HostResponse
+from src.hosts.schemas import HostConnection
 from src.hosts.service import get_host
 from src.inbounds.service import get_inbounds
 from src.middleware.x_ui import XUI
@@ -57,9 +59,14 @@ def _get_xui_for_host(
         return None
 
     try:
-        xui = XUI(host=HostResponse.from_orm(host))
+        xui = XUI(host=HostConnection.from_orm(host))
         cache[host_id] = xui
         return xui
+    except InvalidHeader as error:
+        # its text quotes the API token
+        logger.error(f"Could not connect to host {host.name}: {type(error).__name__}")
+        cache[host_id] = None
+        return None
     except Exception as error:
         logger.error(f"Could not connect to host {host.name}: {error}")
         cache[host_id] = None
@@ -89,9 +96,7 @@ def delete_client_in_all_inbounds(db, db_account: Account) -> None:
                 inbound.key, db_account.email
             )
 
-            logger.info(
-                f"Account unique Email for this inbound is {account_unique_email} and uuid is {db_account.uuid}"
-            )
+            logger.info(f"Account id {db_account.id}, inbound key {inbound.key}")
 
             client_stat = xui.api.get_client_stat(email=account_unique_email)
 

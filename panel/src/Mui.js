@@ -138,7 +138,8 @@ const Mui = (props) => {
           toastOptions={{
             // Define default options
             className: '',
-            duration: 1500
+            duration: 1500,
+            error: { duration: 5000 }
           }}
         />
         <GlobalStyles styles={{ ':root': cssVars }} />

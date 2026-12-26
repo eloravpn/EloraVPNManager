@@ -29,6 +29,7 @@ The other fields are notes about the inbound. What the customer's app receives c
 
 - Only owners can open this page.
 - One host cannot have two inbounds with the same **Key**.
+- **Test** on the **Hosts** page says when an inbound that is on here is missing or off in 3x-ui.
 - After you add an inbound, all active accounts of its zone are added to it within about a minute.
 - Elora names its customers on the server with the key, an underscore and the client ID, for example `3_ali`. A client you made by hand in 3x-ui with a name like this is removed. Clients with other names are left alone.
 - A change of **Domain** on an existing inbound is not saved. This does not affect customers.

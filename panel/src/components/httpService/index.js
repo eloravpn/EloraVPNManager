@@ -35,7 +35,8 @@ const HttpService = () => {
       if (status === 403 && RIGHTS_ANSWERS.includes(data?.detail))
         window.dispatchEvent(new Event(ADMIN_CHANGED));
       // One shared id so parallel failing requests show a single toast, not one each.
-      if (error.code === 'ERR_NETWORK')
+      // `quiet` is for a caller that shows the error itself
+      if (error.code === 'ERR_NETWORK' && !error.config?.quiet)
         toast.error('Cannot reach the server. Check your connection and try again.', {
           id: 'network-error'
         });

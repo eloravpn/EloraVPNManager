@@ -54,6 +54,8 @@ def modify_host(
 
     try:
         db_host = service.update_host(db=db, db_host=db_host, modify=host)
+    except service.PasswordRequired:
+        raise HTTPException(status_code=400, detail=service.PASSWORD_REQUIRED)
     except IntegrityError as error:
         raise HTTPException(status_code=409, detail="Host already exists")
 
@@ -107,6 +109,7 @@ def get_hosts(
     sort: str = None,
     enable: int = -1,
     q: str = None,
+    zone_id: int = 0,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_owner),
 ):
@@ -122,7 +125,13 @@ def get_hosts(
                 )
 
     hosts, count = service.get_hosts(
-        db=db, offset=offset, limit=limit, enable=enable, q=q, sort=sort
+        db=db,
+        offset=offset,
+        limit=limit,
+        enable=enable,
+        q=q,
+        sort=sort,
+        host_zone_id=zone_id,
     )
 
     return {"hosts": hosts, "total": count}

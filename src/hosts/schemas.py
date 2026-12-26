@@ -1,8 +1,8 @@
 from datetime import datetime
 from enum import Enum
-from typing import List
+from typing import List, Optional
 
-from pydantic import BaseModel, root_validator, validator
+from pydantic import BaseModel, Field, root_validator, validator
 
 
 class HostType(str, Enum):
@@ -49,7 +49,6 @@ class Host(BaseModel):
     domain: str
     port: int
     username: str
-    password: str
     ip: str
     api_path: str
     enable: bool
@@ -57,8 +56,39 @@ class Host(BaseModel):
     type: HostType = HostType.x_ui_sanaei
 
 
+class HostConnection(BaseModel):
+    """What the x-ui client needs to sign in. Internal: never an API response."""
+
+    id: Optional[int]
+    name: str = ""
+    domain: str = ""
+    ip: str = ""
+    port: int
+    username: str = ""
+    password: str = Field("", repr=False)
+    api_path: str = ""
+    master: bool = False
+    type: HostType = HostType.x_ui_sanaei
+
+    @validator("name", "domain", "ip", "username", "password", "api_path", pre=True)
+    def empty_text(cls, value):
+        return "" if value is None else value
+
+    @property
+    def address(self) -> str:
+        return self.domain or self.ip
+
+    class Config:
+        orm_mode = True
+
+
+class HostCheckRequest(HostConnection):
+    password: Optional[str] = Field(None, repr=False)
+
+
 class HostResponse(Host):
     id: int
+    has_password: bool
     host_zone: HostZoneResponse
     created_at: datetime
     modified_at: datetime
@@ -71,6 +101,8 @@ class HostResponse(Host):
 
 
 class HostCreate(Host):
+    password: str = Field(..., repr=False)
+
     @validator("name")
     def validate_name(cls, name: str):
         if not name:
@@ -81,6 +113,7 @@ class HostCreate(Host):
 
 class HostModify(Host):
     id: int
+    password: Optional[str] = Field(None, repr=False)
 
     @validator("name")
     def validate_name(cls, name: str):

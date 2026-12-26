@@ -146,6 +146,7 @@ OWNER = {
     "DELETE /api/inbounds/{inbound_id}",
     "GET /api/inbounds/{inbound_id}",
     "PUT /api/inbounds/{inbound_id}",
+    "POST /api/middleware/hosts/test-connection",
     "POST /api/middleware/hosts/{host_id}/test-connection",
     "POST /api/middleware/inbounds/{inbound_id}/delete-all-clients",
     "POST /api/payment-accounts/",

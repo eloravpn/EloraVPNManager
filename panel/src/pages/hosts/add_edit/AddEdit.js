@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { DialogActions, Grid } from '@mui/material';
 import { Form, Formik } from 'formik';
 import TextField from 'components/formik/textfield';
@@ -10,10 +10,19 @@ import Http from 'components/httpService/Http';
 import Switch from 'components/formik/switch';
 import Button from 'components/button';
 import useHostZones from '../../../hooks/useHostZones';
+import HostCheckDialog from '../check';
+
+const PORT_RANGE = 'Port must be a whole number between 1 and 65535';
 
 const validationSchema = yup.object({
   name: yup.string().required(),
-  port: yup.number().required(),
+  port: yup
+    .number()
+    .typeError(PORT_RANGE)
+    .integer(PORT_RANGE)
+    .min(1, PORT_RANGE)
+    .max(65535, PORT_RANGE)
+    .required('Port is required'),
   host_zone_id: yup.number().required(),
   type: yup.string().required(),
   enable: yup.boolean().required(),
@@ -34,6 +43,9 @@ const validationSchema = yup.object({
     .required()
 });
 
+// what a connection check needs; the other fields may still be empty
+const CHECK_FIELDS = ['domain', 'ip', 'port', 'type', 'password'];
+
 const types = [{ id: 'X-UI-MHSANAEI', name: 'X-UI-MHSANAEI' }];
 
 const initialForm = {
@@ -50,10 +62,22 @@ const initialForm = {
   host_zone_id: ''
 };
 
+// the form's own fields from a saved host; a blank password keeps the saved one
+const editForm = (host) => ({
+  ...Object.fromEntries([...Object.keys(initialForm), 'id'].map((key) => [key, host[key]])),
+  password: ''
+});
+
+const passwordHelp = (host) => {
+  if (!host?.id) return null;
+  return host.has_password ? 'Leave empty to keep the saved password' : 'No password saved';
+};
+
 const AddEdit = (props) => {
   const { refrence, initial, createRow, editRow } = props;
   const [postDataLoading, setPostDataLoading] = useState(false);
   const { getHostZones, hostZones, isLoading } = useHostZones();
+  const checkRef = useRef();
 
   useEffect(() => {
     getHostZones();
@@ -90,15 +114,33 @@ const AddEdit = (props) => {
       });
   };
 
+  const testConnection = async ({ values, touched, validateForm, setTouched }) => {
+    const errors = await validateForm();
+    const invalid = CHECK_FIELDS.filter((name) => errors[name]);
+    if (invalid.length) {
+      setTouched({ ...touched, ...Object.fromEntries(invalid.map((name) => [name, true])) });
+      return;
+    }
+    checkRef.current.run(
+      `${api.middleware}/hosts/test-connection`,
+      values,
+      values.name || values.domain
+    );
+  };
+
   return (
     <Formik
-      initialValues={initial || initialForm}
-      validationSchema={validationSchema}
+      initialValues={initial?.id ? editForm(initial) : initialForm}
+      validationSchema={
+        initial?.id
+          ? validationSchema
+          : validationSchema.shape({ password: yup.string().required() })
+      }
       onSubmit={(values) => {
-        initial.id ? handleEdit(values) : handleCreate(values);
+        initial?.id ? handleEdit(values) : handleCreate(values);
       }}
     >
-      {() => (
+      {(form) => (
         <Form>
           <Grid container spacing={12} rowSpacing={2}>
             <Grid item xs={12} md={4}>
@@ -119,7 +161,12 @@ const AddEdit = (props) => {
               <TextField name="username" label="Username" />
             </Grid>
             <Grid item xs={12} md={4}>
-              <TextField name="password" label="Password" type="password" />
+              <TextField
+                name="password"
+                label="Password"
+                type="password"
+                helperText={passwordHelp(initial)}
+              />
             </Grid>
             <Grid item xs={12} md={4}>
               <TextField name="ip" label="IP" />
@@ -143,6 +190,9 @@ const AddEdit = (props) => {
             </Grid>
           </Grid>
           <DialogActions>
+            <Button variant="outlined" onClick={() => testConnection(form)} sx={{ mr: 'auto' }}>
+              Test connection
+            </Button>
             <Button variant="text" color="inherit" onClick={() => refrence.current.changeStatus()}>
               Cancel
             </Button>
@@ -150,6 +200,7 @@ const AddEdit = (props) => {
               Save
             </Button>
           </DialogActions>
+          <HostCheckDialog ref={checkRef} />
         </Form>
       )}
     </Formik>

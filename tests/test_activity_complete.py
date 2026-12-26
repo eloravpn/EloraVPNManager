@@ -113,6 +113,7 @@ ROUTES = {
     ("PUT", "/api/payment-accounts/{account_id}"): ("payment_account.edited",),
     ("DELETE", "/api/payment-accounts/{account_id}"): ("payment_account.deleted",),
     ("POST", "/api/middleware/hosts/{host_id}/test-connection"): "changes nothing",
+    ("POST", "/api/middleware/hosts/test-connection"): "changes nothing",
     ("POST", "/api/middleware/inbounds/{inbound_id}/delete-all-clients"): (
         "inbound.clients_deleted",
     ),
