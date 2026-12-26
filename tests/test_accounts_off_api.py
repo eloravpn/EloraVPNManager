@@ -226,15 +226,6 @@ class SwitchTest(ApiCase):
             self.assertEqual(answer["accounts_off"], after)
             self.assertEqual(self.is_on("7_bob"), state is None)
 
-    def test_a_copy_has_nothing_to_turn_off(self):
-        self.add_server_inbound()
-        copy = self.call("POST", "/hosts/1/copy")
-        self.assertIsNone(copy["accounts_off"])
-        self.xui.down = True
-        self.call("DELETE", f"/hosts/{copy['id']}")
-        self.assertEqual(self.sign_ins, 0)
-        self.assertEqual(self.ids(), [1000])
-
     def test_a_host_without_a_password_cannot_be_turned_on(self):
         self.elsewhere(Host, 1, enable=False, password="")
         answer = self.edit_host(400, enable=True)

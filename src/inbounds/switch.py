@@ -73,6 +73,30 @@ def switched(link: InboundLink) -> Dict[str, Any]:
     return result
 
 
+def _plain(address: Optional[str]) -> str:
+    return (address or "").strip().strip("[]").rstrip(".").lower()
+
+
+def copied(link: InboundLink, internal_only: bool) -> InboundLink:
+    """The link for the same inbound on another host; it follows x-ui.
+
+    The admin checks it before customers see it when it had fixed values, or an
+    address that may still lead to the old server."""
+    host = link.inbound.host
+    old = {_plain(one) for one in (host.domain, host.link_address, host.ip)}
+    values = switched(link)
+    if _plain(values["address"]) in old:
+        values["address"] = None
+    return InboundLink(
+        **values,
+        domain=None if _plain(link.domain) in old else link.domain,
+        enable=bool(link.enable)
+        and not (link.pinned or values["address"] or internal_only),
+        develop=bool(link.develop),
+        pinned=False,
+    )
+
+
 def _alpns(link: InboundLink) -> Optional[List[str]]:
     try:
         alpns = link.alpns

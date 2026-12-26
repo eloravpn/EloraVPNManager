@@ -12,7 +12,7 @@ import FilterDrawer from 'components/filter_drawer';
 import PageHeader from 'components/page_header';
 import { Form, Formik } from 'formik';
 import api from 'components/httpService/api';
-import { Alert, Danger } from 'pages/components/alert';
+import { Danger } from 'pages/components/alert';
 import Http from 'components/httpService/Http';
 import Notification from 'components/toast';
 import Button from 'components/button';
@@ -30,13 +30,11 @@ const Hosts = () => {
   const gridRef = useRef();
   const filterRef = useRef();
   const deleteRef = useRef();
-  const copyRef = useRef();
   const checkRef = useRef();
   const switchRef = useRef();
 
   const [item, setItem] = useState([]);
   const [isLoadingDelete, setIsLoadingDelete] = useState(false);
-  const [isLoadingCopy, setIsLoadingCopy] = useState(false);
 
   const { hostZones, isLoading: isLoadingZones, getHostZones } = useHostZones();
   useEffect(() => {
@@ -81,22 +79,6 @@ const Hosts = () => {
       });
   };
 
-  const handleCopy = () => {
-    setIsLoadingCopy(true);
-    HttpService()
-      .post(`${api.hosts}/${item?.id}/copy`)
-      .then((res) => {
-        gridRef.current.createRow(res.data);
-        copyRef.current.close();
-      })
-      .catch((err) => {
-        Http.error(err);
-      })
-      .finally(() => {
-        setIsLoadingCopy(false);
-      });
-  };
-
   const handleTestConnection = ({ row }) => {
     checkRef.current.run(`${api.middleware}/hosts/${row.id}/test-connection`, undefined, row.name);
   };
@@ -122,13 +104,6 @@ const Hosts = () => {
       <FilterDrawer ref={filterRef} gridRef={gridRef} initialValues={EMPTY_FILTERS}>
         <SelectBadge name="enable" options={GLOBAL.allEnableStatus} label="Status" />
       </FilterDrawer>
-
-      <Alert
-        refrence={copyRef}
-        onSubmit={handleCopy}
-        isLoadingSubmit={isLoadingCopy}
-        title={`Make a copy of ${item?.name}?`}
-      />
 
       <HostCheckDialog ref={checkRef} />
       <SwitchLinks ref={switchRef} />
@@ -211,12 +186,6 @@ const Hosts = () => {
               icon: 'edit',
               color: 'primary',
               name: 'Edit'
-            },
-            {
-              onClick: (data) => handleAlert(data, copyRef),
-              icon: 'content_copy',
-              color: 'primary',
-              name: 'Copy'
             }
           ]}
           paginateServ={false}

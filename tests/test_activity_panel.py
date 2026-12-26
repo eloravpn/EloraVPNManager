@@ -522,10 +522,10 @@ class ServersTest(PanelCase):
 
     def test_host(self):
         host_id = self.life(
-            "/hosts/", self.HOST, dict(password="new-password", port=8443), copy=True
+            "/hosts/", self.HOST, dict(password="new-password", port=8443)
         )
-        created, edited, copied, deleted = self.rows(
-            "host.created", "host.edited", "host.copied", "host.deleted"
+        created, edited, deleted = self.rows(
+            "host.created", "host.edited", "host.deleted"
         )
         self.assertEqual(
             edited.details,
@@ -535,7 +535,6 @@ class ServersTest(PanelCase):
                 "also_changed": ["password"],
             },
         )
-        self.assertEqual(copied.details["copy_of"], host_id)
         self.assertIn("Berlin", deleted.summary)
         self.no_secrets()
 

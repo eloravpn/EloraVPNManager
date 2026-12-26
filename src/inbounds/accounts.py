@@ -120,7 +120,7 @@ def one_at_a_time(
             lock.release()
 
 
-def _refused(code: str, message: str) -> HTTPException:
+def refused(code: str, message: str) -> HTTPException:
     return HTTPException(status_code=409, detail={"code": code, "message": message})
 
 
@@ -131,7 +131,7 @@ def locked(db: Session, host_id: int) -> Iterator[float]:
     db.commit()  # no transaction stays open while it waits
     lock = host_lock(host_id)
     if not lock.acquire(timeout=LOCK_SECONDS):
-        raise _refused("busy", BUSY)
+        raise refused("busy", BUSY)
     try:
         yield until
     finally:
@@ -465,9 +465,9 @@ def delete_on_server(
         if not done:
             if time.monotonic() >= until:
                 reason = TOO_SLOW
-            raise _refused("accounts_not_removed", f"{reason} {NOT_REMOVED}")
+            raise refused("accounts_not_removed", f"{reason} {NOT_REMOVED}")
     if _load(db, host_id, inbound_ids)[2] != before:
-        raise _refused("busy", BUSY)
+        raise refused("busy", BUSY)
 
 
 def ask_accounts_off(

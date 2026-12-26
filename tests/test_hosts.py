@@ -26,7 +26,6 @@ from src.hosts.schemas import (
 from src.hosts.service import (
     PasswordRequired,
     connection_moved,
-    copy_host,
     create_host,
     get_hosts,
     host_search,
@@ -99,39 +98,11 @@ class HostPasswordTest(unittest.TestCase):
 
     def test_requests_do_not_print_the_password(self):
         modify = self.modify(password="n3w")
-        create = HostCreate(**modify.dict())
+        create = HostCreate(**modify.dict(exclude={"inbounds"}))
         for body in (modify, create):
             self.assertEqual(body.password, "n3w")
             self.assertNotIn("n3w", repr(body))
             self.assertNotIn("n3w", str(body))
-
-    def test_a_copy_never_gets_the_saved_password(self):
-        # its made-up address belongs to someone else
-        copy = copy_host(self.db, self.host)
-        self.assertEqual((copy.password, copy.username), ("", "admin"))
-        self.assertFalse(HostResponse.from_orm(copy).has_password)
-        self.assertEqual(self.host.password, "s3cret")
-
-    def test_a_copy_gets_the_inbounds_without_their_links(self):
-        self.host.inbounds = [
-            Inbound(
-                key=7,
-                remark="  ",  # an old name that a new inbound may not have
-                enable=False,
-                type=InboundType.Trojan,
-                flow=InboundFlow.xtls_rprx_vision,
-                settings={"protocol": "trojan"},
-                links=[InboundLink(remark="link")],
-            )
-        ]
-        self.db.commit()
-        copy = copy_host(self.db, self.host)
-        (inbound,) = copy.inbounds
-        self.assertEqual(
-            (inbound.key, inbound.remark, inbound.enable, inbound.type, inbound.flow),
-            (7, "  ", False, InboundType.Trojan, InboundFlow.xtls_rprx_vision),
-        )
-        self.assertEqual((inbound.settings, inbound.links), (None, []))
 
     def test_the_response_shows_the_last_contact(self):
         body = HostResponse.from_orm(self.host)
@@ -201,7 +172,7 @@ class HostPasswordTest(unittest.TestCase):
 
     def test_a_blank_ip_is_stored_as_the_domain(self):
         for blank in (None, "", "  "):
-            fields = self.modify().dict()
+            fields = self.modify().dict(exclude={"inbounds"})
             fields.update(
                 domain=f"new{len(blank or '')}.example.com", ip=blank, password="n3w"
             )
@@ -244,7 +215,11 @@ class HostPasswordTest(unittest.TestCase):
         self.assertIsNone(self.host.link_address)
 
     def request(self, schema, **changes):
-        data = {**self.modify().dict(), "password": "n3w", **changes}
+        data = {
+            **self.modify().dict(exclude={"inbounds"}),
+            "password": "n3w",
+            **changes,
+        }
         return schema(**data)
 
     def test_addresses_and_paths_are_normalised_for_save_and_test(self):

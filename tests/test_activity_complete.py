@@ -16,10 +16,15 @@ KNOWN = set(EVENTS) | set(BOT_ACTIONS)
 
 # ROUTES and JOBS: a tuple of actions, or a string with the reason for none.
 ROUTES = {
-    ("POST", "/api/hosts/"): ("host.created",),
-    ("PUT", "/api/hosts/{host_id}"): ("host.edited", "inbound.accounts_off"),
+    ("POST", "/api/hosts/"): ("host.created", "host.copied", "inbound.created"),
+    ("PUT", "/api/hosts/{host_id}"): (
+        "host.edited",
+        "inbound.created",
+        "inbound.edited",
+        "inbound.deleted",
+        "inbound.accounts_off",
+    ),
     ("DELETE", "/api/hosts/{host_id}"): ("host.deleted",),
-    ("POST", "/api/hosts/{host_id}/copy"): ("host.copied",),
     ("POST", "/api/host-zones/"): ("zone.created",),
     ("PUT", "/api/host-zones/{host_zone_id}"): ("zone.edited",),
     ("DELETE", "/api/host-zones/{host_zone_id}"): ("zone.deleted",),

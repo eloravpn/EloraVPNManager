@@ -143,7 +143,9 @@ class InboundTest(InboundsApiCase):
     def create(self, **values):
         values = {"remark": "New", "host_id": self.host.id, "key": 5, **values}
         host = self.db.get(Host, values["host_id"])
-        return router.service.create_inbound(self.db, host, InboundCreate(**values))
+        inbound = router.service.create_inbound(self.db, host, InboundCreate(**values))
+        self.db.commit()
+        return inbound
 
     def modify(self, inbound, **changes):
         fields = ("id", "remark", "host_id", "key", "type", "flow", "enable")

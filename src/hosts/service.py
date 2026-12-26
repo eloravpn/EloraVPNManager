@@ -1,5 +1,3 @@
-import random
-import string
 from enum import Enum
 from typing import Optional, List, Union, Tuple
 
@@ -19,9 +17,7 @@ from src.hosts.schemas import (
 )
 from src.inbounds.accounts import is_on, switched
 from src.inbounds.models import Inbound
-from src.inbounds.schemas import InboundCreate
 from src.inbounds.service import switches_only
-import src.inbounds.service as inbound_service
 
 HostSortingOptions = Enum(
     "HostSortingOptions",
@@ -79,7 +75,13 @@ class PasswordRequired(ValueError):
     """Its text is for the admin."""
 
 
-def create_host(db: Session, host: HostCreate, db_host_zone: HostZone = None):
+def create_host(
+    db: Session,
+    host: HostCreate,
+    db_host_zone: HostZone = None,
+    copy_of: Optional[int] = None,
+):
+    """`copy_of`: the id of the host it was copied from. The caller commits."""
     require_password(None, host)
     db_host = Host(
         name=host.name,
@@ -98,9 +100,10 @@ def create_host(db: Session, host: HostCreate, db_host_zone: HostZone = None):
 
     db.add(db_host)
     db.flush()
-    _record_host(db, "host.created", db_host)
-    db.commit()
-    db.refresh(db_host)
+    if copy_of is None:
+        _record_host(db, "host.created", db_host)
+    else:
+        _record_host(db, "host.copied", db_host, {"copy_of": copy_of})
     return db_host
 
 
@@ -132,6 +135,7 @@ def require_password(
 
 
 def update_host(db: Session, db_host: Host, modify: HostModify):
+    """The caller commits."""
     require_password(db_host, modify)
     new_password = (modify.password or "").strip()
     turned = bool(modify.enable) != bool(db_host.enable)
@@ -163,57 +167,7 @@ def update_host(db: Session, db_host: Host, modify: HostModify):
     changes = diff("host", before, db_host)
     if changes:
         _record_host(db, "host.edited", db_host, changes)
-    db.commit()
-    db.refresh(db_host)
-
     return db_host
-
-
-def copy_host(db: Session, db_host: Host):
-
-    ip = ".".join(map(str, (random.randint(0, 255) for _ in range(4))))
-
-    domain_prefix = "".join(random.choice(string.ascii_lowercase) for _ in range(3))
-
-    new_domain = domain_prefix + "." + db_host.domain
-
-    new_db_host = Host(
-        name=db_host.name + " Clone",
-        host_zone_id=db_host.host_zone_id,
-        domain=new_domain,
-        port=db_host.port,
-        ip=ip,
-        username=db_host.username,
-        password="",  # the made-up domain may belong to someone else
-        api_path=db_host.api_path,
-        enable=False,
-        master=db_host.master,
-        type=db_host.type,
-    )
-
-    db.add(new_db_host)
-    db.flush()
-    _record_host(db, "host.copied", new_db_host, {"copy_of": db_host.id})
-    db.commit()
-    db.refresh(new_db_host)
-
-    for db_inbound in db_host.inbounds:
-        # not checked: an old row may have a blank name
-        new_inbound = InboundCreate.construct(
-            remark=db_inbound.remark,
-            host_id=new_db_host.id,
-            key=db_inbound.key,
-            enable=bool(db_inbound.enable),
-            flow=db_inbound.flow,
-            type=db_inbound.type,
-        )
-
-        # no link: its address would be the made-up one
-        inbound_service.create_inbound(
-            db=db, db_host=new_db_host, inbound=new_inbound, with_link=False
-        )
-
-    return new_db_host
 
 
 def host_search(q: str):

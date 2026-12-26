@@ -6,6 +6,8 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field, root_validator, validator
 
+from src.inbounds.writer import UNSAFE_TEXT
+
 
 class HostType(str, Enum):
     # default = "X-UI-MHSANAEI"
@@ -210,13 +212,64 @@ class HostWrite(Host):
         return link_address or None
 
 
+# these two are here because the schemas of the inbounds import this module
+class InboundFlow(str, Enum):
+    xtls_rprx_vision = "xtls-rprx-vision"
+    xtls_rprx_vision_udp443 = "xtls-rprx-vision-udp443"
+
+
+class SafeTexts(BaseModel):
+    @validator("*")
+    def refuse_unsafe_text(cls, value):
+        if isinstance(value, str) and UNSAFE_TEXT.search(value):
+            raise ValueError("Control characters are not allowed")
+
+        return value
+
+
+MAX_INBOUNDS = 500  # of one host, in a check and in a request
+
+
+class PickedInbound(SafeTexts):
+    """What the admin chooses for an x-ui inbound; x-ui itself is asked for the rest."""
+
+    key: int = Field(..., ge=0, le=2147483647)
+    remark: str = Field(..., max_length=128)
+    flow: Optional[InboundFlow] = None
+    copy_of: Optional[int] = Field(None, ge=1, le=2147483647)
+
+    @validator("remark")
+    def validate_remark(cls, remark: str):
+        if not remark.strip():
+            raise ValueError("Remark can not be blank")
+
+        return remark
+
+
+def each_key_once(cls, inbounds):
+    if len({one.key for one in inbounds or ()}) < len(inbounds or ()):
+        raise ValueError("The same x-ui inbound is there twice")
+
+    return inbounds
+
+
 class HostCreate(HostWrite):
     password: str = Field(..., max_length=128, repr=False)
+    inbounds: List[PickedInbound] = Field([], max_items=MAX_INBOUNDS)
+
+    _inbounds = validator("inbounds", allow_reuse=True)(each_key_once)
 
 
 class HostModify(HostWrite):
+    """`inbounds` names the new and edited ones; the others stay as they are."""
+
     id: int
     password: Optional[str] = Field(None, max_length=128, repr=False)
+    inbounds: Optional[List[PickedInbound]] = Field(None, max_items=MAX_INBOUNDS)
+    removed_inbounds: List[int] = []
+    elora_only: bool = False  # leaves the accounts of the removed ones on the server
+
+    _inbounds = validator("inbounds", allow_reuse=True)(each_key_once)
 
 
 class HostsResponse(BaseModel):

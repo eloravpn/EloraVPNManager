@@ -198,13 +198,45 @@ class HostCheckTest(CheckCase):
             self.assertEqual(self.steps[key][0], "ok", key)
         self.assertEqual(self.steps["inbounds"], ("ok", "2 inbounds found"))
         self.assertEqual(
-            [i.dict() for i in result.inbounds],
-            [
-                dict(key=1, remark="In 1", protocol="vless", port=443, enable=True),
-                dict(key=2, remark="In 2", protocol="vless", port=443, enable=False),
-            ],
+            [(i.key, i.remark, i.enable) for i in result.inbounds],
+            [(1, "In 1", True), (2, "In 2", False)],
         )
         self.xui.close.assert_called_once_with()
+
+    def test_what_the_form_needs_to_know_about_each_inbound(self):
+        tls = {"network": "tcp", "security": "tls"}
+        result = self.run_check(
+            inbounds=(
+                inbound(1, streamSettings=tls),
+                inbound(2, listen="127.0.0.1", remark="a\nb" + "x" * 200),
+                inbound(3, protocol="wireguard"),
+            )
+        )
+        first, second, third = result.inbounds
+        self.assertEqual(
+            first.dict(),
+            dict(
+                key=1,
+                remark="In 1",
+                protocol="vless",
+                port=443,
+                enable=True,
+                network="tcp",
+                security="tls",
+                flow="xtls-rprx-vision",
+                can_flow=True,
+                internal_only=False,
+                available=True,
+            ),
+        )
+        self.assertEqual(second.remark, "ab" + "x" * 126)
+        self.assertTrue(second.internal_only)
+        self.assertEqual((third.available, third.can_flow), (False, False))
+
+    def test_at_most_500_inbounds(self):
+        result = self.run_check(inbounds=[inbound(key) for key in range(1, 503)])
+        self.assertEqual(len(result.inbounds), 500)
+        self.assertEqual(self.steps["inbounds"], ("ok", "502 inbounds found"))
 
     # address and port
 
@@ -1101,6 +1133,7 @@ class CustomerAddressesTest(unittest.TestCase):
 class EndpointTest(unittest.TestCase):
     def setUp(self):
         self.host = db_host(link())
+        self.db = MagicMock()
         for target, name, value in (
             (router.service, "get_host", self.host),
             (router, "check_host", "result"),
@@ -1119,8 +1152,17 @@ class EndpointTest(unittest.TestCase):
 
     def post(self, **changes):
         return router.test_unsaved_host_connection(
-            self.body(**changes), db=None, admin=None
+            self.body(**changes), db=self.db, admin=None
         )
+
+    def test_no_transaction_stays_open_while_x_ui_is_asked(self):
+        self.check_host.side_effect = lambda *args, **values: (
+            self.db.commit.assert_called_once_with()
+        )
+        router.test_host_connection(1, db=self.db, admin=None)
+        self.db.reset_mock()
+        self.post(id=1)
+        self.assertEqual(self.check_host.call_count, 2)
 
     def test_a_saved_host(self):
         result = router.test_host_connection(1, db=MagicMock(), admin=None)

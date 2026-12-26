@@ -15,6 +15,7 @@ from src.hosts.schemas import (
     HostZoneCreate,
     HostZoneModify,
 )
+from src.hosts.save import save_host
 from src.inbounds import accounts
 from src.inbounds.refresh import refresh_saved_host
 from src.inbounds.schemas import ACCOUNTS_OFF_PENDING
@@ -37,13 +38,7 @@ def add_host(
             detail=f"Host Zone not found with id {host.host_zone_id}",
         )
 
-    try:
-        db_host = service.create_host(db=db, db_host_zone=db_host_zone, host=host)
-    except service.PasswordRequired as error:
-        raise HTTPException(status_code=400, detail=str(error))
-    except IntegrityError:
-        raise HTTPException(status_code=409, detail="Host already exists")
-
+    db_host = save_host(db, None, host, db_host_zone)
     if db_host.enable:
         background_tasks.add_task(db.commit)  # it stays open until they end
         background_tasks.add_task(refresh_saved_host, db_host.id)
@@ -58,17 +53,15 @@ def modify_host(
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_owner),
 ):
-    db_host = service.get_host(db, host_id, lock=True)
+    """`inbounds` names the new and edited ones; only `removed_inbounds` removes."""
+    db_host = service.get_host(db, host_id)
     if not db_host:
         raise HTTPException(status_code=404, detail="Host not found")
+    db_host_zone = service.get_host_zone(db, host.host_zone_id)
+    if not db_host_zone:
+        raise HTTPException(status_code=404, detail="Host Zone not found")
 
-    try:
-        db_host = service.update_host(db=db, db_host=db_host, modify=host)
-    except service.PasswordRequired as error:
-        raise HTTPException(status_code=400, detail=str(error))
-    except IntegrityError as error:
-        raise HTTPException(status_code=409, detail="Host already exists")
-
+    db_host = save_host(db, db_host, host, db_host_zone)
     if db_host.enable:
         background_tasks.add_task(db.commit)  # it stays open until they end
         background_tasks.add_task(refresh_saved_host, db_host.id)
@@ -76,19 +69,6 @@ def modify_host(
         # at once: the address may be corrected now
         accounts.turn_off_after(background_tasks, db, host_id)
     return db_host
-
-
-@host_router.post("/hosts/{host_id}/copy", tags=["Host"], response_model=HostResponse)
-def copy_host(
-    host_id: int,
-    db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_owner),
-):
-    db_host = service.get_host(db, host_id=host_id)
-    if not db_host:
-        raise HTTPException(status_code=404, detail="Host not found")
-
-    return service.copy_host(db=db, db_host=db_host)
 
 
 @host_router.get("/hosts/{host_id}", tags=["Host"], response_model=HostResponse)

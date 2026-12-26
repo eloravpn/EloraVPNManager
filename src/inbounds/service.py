@@ -1,5 +1,6 @@
+from datetime import datetime
 from enum import Enum
-from typing import List, Tuple, Optional, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -8,6 +9,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from src.activity.changes import diff, snapshot
 from src.activity.service import record
 from src.hosts.models import Host
+from src.hosts.schemas import PickedInbound
 from src.inbounds.accounts import is_on, switched
 from src.inbounds.links import link_search, name_of
 from src.inbounds.models import Inbound, InboundLink
@@ -56,8 +58,15 @@ def record_link(
 
 
 def create_inbound(
-    db: Session, db_host: Host, inbound: InboundCreate, with_link: bool = True
+    db: Session,
+    db_host: Host,
+    inbound: InboundCreate,
+    settings: Optional[Dict[str, Any]] = None,
+    links: Sequence[InboundLink] = (),
 ):
+    """`settings` as read from x-ui. The caller commits."""
+    # customers cannot reach one that listens only on its own server
+    shown = not (settings or {}).get("internal_only")
     db_inbound = Inbound(
         remark=inbound.remark,
         host_id=db_host.id,
@@ -65,8 +74,9 @@ def create_inbound(
         enable=inbound.enable,
         flow=inbound.flow,
         type=inbound.type,
-        # Elora makes no account without a password, so none is left to turn off
-        accounts_off=None if db_host.enable or db_host.password else ACCOUNTS_OFF_DONE,
+        settings=settings,
+        # nothing is on there yet
+        accounts_off=None if db_host.enable else ACCOUNTS_OFF_DONE,
         # unused, but the previous version cannot show a row without them
         port=0,
         domain="",
@@ -76,16 +86,25 @@ def create_inbound(
         path="",
         develop=False,
         security=InboundSecurity.tls,
-        # every field as in x-ui
-        links=[InboundLink(pinned=False)] if with_link else [],
+        # one with every field as in x-ui
+        links=list(links) or [InboundLink(pinned=False, enable=shown)],
     )
 
     db.add(db_inbound)
     db.flush()
     _record_inbound(db, "inbound.created", db_inbound)
-    db.commit()
-    db.refresh(db_inbound)
     return db_inbound
+
+
+def edit_picked(db: Session, db_inbound: Inbound, picked: PickedInbound) -> None:
+    """The caller commits."""
+    before = snapshot("inbound", db_inbound)
+    db_inbound.remark, db_inbound.flow = picked.remark, picked.flow
+    changes = diff("inbound", before, db_inbound)
+    if changes:
+        # an edit of its host may have asked to keep the old time
+        db_inbound.modified_at = datetime.utcnow()
+        _record_inbound(db, "inbound.edited", db_inbound, changes)
 
 
 def update_inbound(db: Session, db_inbound: Inbound, modify: InboundModify):
@@ -166,10 +185,9 @@ def get_inbounds(
 
 
 def remove_inbound(db: Session, db_inbound: Inbound):
+    """The caller commits."""
     _record_inbound(db, "inbound.deleted", db_inbound)
     db.delete(db_inbound)
-    db.commit()
-    return db_inbound
 
 
 def get_inbound(db: Session, inbound_id: int, lock: bool = False):

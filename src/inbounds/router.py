@@ -100,6 +100,7 @@ def delete_inbound(
         if not db_inbound:  # deleted meanwhile
             raise HTTPException(status_code=404, detail="Inbound not found")
         service.remove_inbound(db=db, db_inbound=db_inbound)
+        db.commit()
     return {}
 
 

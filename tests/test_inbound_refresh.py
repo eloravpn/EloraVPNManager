@@ -965,9 +965,10 @@ class RoutesTest(RefreshCase):
         (endpoint,) = [
             route.endpoint
             for route in hosts_router.host_router.routes
-            if method in route.methods and "copy" not in route.path
+            if method in route.methods
         ]
-        saved = {name: getattr(self.host, name) for name in HostModify.__fields__}
+        fields = HostModify.__fields__.keys() & Host.__table__.columns.keys()
+        saved = {name: getattr(self.host, name) for name in fields}
         body = schema(**{**saved, **changes})
         tasks = BackgroundTasks()
         endpoint(*args, body, tasks, db=self.db, admin=None)

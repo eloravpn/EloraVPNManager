@@ -44,17 +44,14 @@ def test_host_connection(
     selected = {i.key: i.remark for i in db_host.inbounds if i.enable}
     addresses = customer_addresses(db_host)  # loads the links, so before the detaching
     db_inbounds = detached_inbounds(db, db_host)
+    conn = HostConnection.from_orm(db_host)
+    db.commit()  # no transaction stays open while x-ui is asked
 
     def on_list(items):
         apply_list(db, db_inbounds, items)
         record_contact(db, host_id, None)
 
-    return check_host(
-        HostConnection.from_orm(db_host),
-        selected,
-        addresses,
-        on_list=on_list,
-    )
+    return check_host(conn, selected, addresses, on_list=on_list)
 
 
 @middleware_router.post(
@@ -98,6 +95,7 @@ def test_unsaved_host_connection(
             if service.connection_moved(db_host, host):
                 raise HTTPException(status_code=400, detail=service.PASSWORD_REQUIRED)
             password = db_host.password
+        db.commit()  # no transaction stays open while x-ui is asked
 
     return check_host(HostConnection(**{**host.dict(), "password": password}))
 
