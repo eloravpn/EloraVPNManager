@@ -85,7 +85,7 @@ def write(params: dict, own: Own, *, host_address: str, uuid: str, flow: Optiona
 - Always `type`. VLESS: `encryption` (default `none`). `security` for VLESS and Trojan always; for Shadowsocks only `tls`.
 - Transport: tcp with an http header → `headerType=http`, `path`, `host`; ws, httpupgrade → `path`, `host`; grpc → `serviceName`, `authority`, `mode=multi`; kcp → `headerType`, `seed`, `mtu`, `tti`; xhttp → `path`, `host`, `mode`, `x_padding_bytes` (from `extra.xPaddingBytes`), `extra` as compact JSON. Empty values are left out. Own `path` and `host` count only for tcp-with-header, ws, httpupgrade, xhttp. Another own network drops x-ui's transport values and uses own path and host only.
 - TLS: `sni`, `fp`, `alpn` (comma), `ech`, `vcn`, `pcs` (comma), `cs`; `cs` without a fingerprint → `fp=unsafe`. REALITY: `sni`, `pbk`, `sid`, `fp`, `pqv`, `spx`; VLESS also `support-x25519mlkem768=true`. Without a public key → `NoLink`.
-- `spx` from x-ui's value `seed`: `"/" + sha256(seed + "|" + uuid).hexdigest()[:15]`, plus the seed's `?query` when it has one. An own `spx` is used as it is.
+- `spx` from x-ui's value `seed`: `"/" + sha256(seed + "|" + uuid).hexdigest()[:15]`, plus the seed's `?query` when it has one. An own `spx` is used as it is. (x-ui hashes its own subscription ID instead of the UUID; any path works.)
 - Another own security drops x-ui's values of the old one. An own fingerprint `none` leaves `fp` out, also with `cs`.
 - `flow` for VLESS: tcp with tls or reality, or `encryption` set; Trojan: tcp with reality; never for others.
 - Shadowsocks on tcp with an http header: no `type`, `headerType`, `host`, `path`; instead `plugin=obfs-local;obfs=http;obfs-host=<host>`.
