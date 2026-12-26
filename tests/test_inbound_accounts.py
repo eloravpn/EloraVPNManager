@@ -12,7 +12,8 @@ from src import config
 from src.accounts.models import Account, AccountUsedTraffic
 from src.activity.models import ActivityLog
 from src.hosts.models import Host, HostZone
-from src.inbounds import accounts
+from src.hosts.schemas import InboundFlow, PickedInbound
+from src.inbounds import accounts, refresh
 from src.inbounds.accounts import (
     NotReached,
     accounts_are_off,
@@ -23,12 +24,15 @@ from src.inbounds.accounts import (
     turn_off_waiting,
 )
 from src.inbounds.models import Inbound
+from src.inbounds.schemas import InboundModify
+from src.inbounds.service import edit_picked, update_inbound
 from src.jobs import account_jobs
 from src.middleware.x_ui import MHSANAEI, XUIAuthenticationError
 from tests.test_inbound_refresh import OLD, RefreshCase, reply
 from tests.test_phase1_jobs_capacity import _Db
 
 EDITED = datetime(2026, 2, 2)
+VISION = "xtls-rprx-vision"
 
 
 class FreshDb(_Db):
@@ -62,13 +66,14 @@ class XUI:
         self.gone = {}  # traffic rows whose client no longer exists, by email
         self.broken = set()  # ids that cannot be read, but are listed
 
-    def add(self, key, *emails, enable=True, up=0, down=0, uuid="u"):
+    def add(self, key, *emails, enable=True, up=0, down=0, uuid="u", flow=""):
         for email in emails:
             self.inbounds.setdefault(key, {})[email] = {
                 "id": uuid,
                 "enable": enable,
                 "up": up,
                 "down": down,
+                "flow": flow,
             }
 
     def client(self, email):
@@ -114,7 +119,7 @@ class XUI:
             key,
             protocol=self.protocols.get(key, "vless"),
             clients=[
-                {"email": email, "id": c["id"], "enable": c["enable"]}
+                {"email": email, **{k: c[k] for k in ("id", "enable", "flow")}}
                 for email, c in clients.items()
             ],
             clientStats=[
@@ -161,6 +166,10 @@ class XUI:
             "enable", emails, lambda e: self.client(e).update(enable=True)
         )
 
+    def bulk_set_flow(self, emails, flow):
+        value = MHSANAEI._normalize_flow(flow) or ""
+        return self._change("flow", emails, lambda e: self.client(e).update(flow=value))
+
     def bulk_delete_clients(self, emails, keep_traffic=False):
         self.test.assertFalse(keep_traffic)
 
@@ -176,7 +185,12 @@ class XUI:
         self._call("add")
         for entry in entries:
             client = entry["client"]
-            self.add(entry["inboundIds"][0], client["email"], uuid=client["id"])
+            self.add(
+                entry["inboundIds"][0],
+                client["email"],
+                uuid=client["id"],
+                flow=client.get("flow", ""),
+            )
         return True
 
     def close(self):
@@ -665,6 +679,7 @@ class StillOnTest(AccountsCase):
             (Inbound, 1000, {"enable": None}, {"enable": True}),
             (Inbound, 1000, {"key": 5}, {"key": 1}),
             (Host, 1, {"enable": False}, {"enable": True}),
+            (Inbound, 1000, {"flow": InboundFlow(VISION)}, {"flow": None}),
         ):
             self.elsewhere(model, id_, **off)
             self.assertFalse(still_on(self.db, inbound), off)
@@ -983,6 +998,134 @@ class WaitingTest(AccountsCase):
             self.run_waiting()
         self.assertEqual(self.saved(2000).accounts_off, "done")
         self.assertEqual(list(accounts._failed), [1])
+
+
+class FlowTest(AccountsCase):
+    def setUp(self):
+        super().setUp()
+        self.bob, self.eve = self.add_account("bob"), self.add_account("eve")
+        self.inbound = self.add_inbound(flow=InboundFlow(VISION), flow_pending=True)
+        self.xui.add(1, "1_bob", uuid=self.bob.uuid)
+        self.xui.add(1, "1_eve", uuid=self.eve.uuid, flow=VISION)
+        self.tcp = True
+
+    def get_inbound(self, key):
+        obj = XUI.get_inbound(self.xui, key)
+        if obj and not self.tcp:
+            obj["streamSettings"] = {"network": "ws", "security": "none"}
+        return obj
+
+    def clean_up(self):
+        self.db.expire_all()
+        with patch.object(self.xui, "get_inbound", self.get_inbound):
+            with self.assertLogs("uvicorn.default") as logs:
+                accounts.logger.warning("one line at least")
+                account_jobs.clean_up_inbounds()
+        self.assertNotIn("pl4nted", "".join(logs.output))
+
+    def sent(self):
+        return [call[1] for call in self.xui.calls if call[0] == "flow"]
+
+    def flows(self):
+        return {email: c["flow"] for email, c in self.xui.inbounds[1].items()}
+
+    def pending(self):
+        return self.saved().flow_pending
+
+    def test_set_and_cleared_only_by_the_read_that_proves_it(self):
+        self.xui.add(1, "someone", "x_1")
+        self.xui.add(1, "1_gone")  # this run deletes it
+        self.clean_up()
+        self.assertEqual(self.sent(), [("1_bob",)])
+        self.assertTrue(self.pending())
+        self.clean_up()
+        self.assertEqual(len(self.sent()), 1)
+        self.assertFalse(self.pending())
+        self.assertEqual(self.saved().modified_at, OLD)
+        self.assertEqual((self.flows()["someone"], self.flows()["x_1"]), ("", ""))
+
+    def test_an_empty_flow_clears_it_on_the_server(self):
+        self.elsewhere(Inbound, 1000, flow=None, modified_at=OLD)
+        self.clean_up()
+        self.assertEqual(self.sent(), [("1_eve",)])
+        self.assertEqual(self.flows(), {"1_bob": "", "1_eve": ""})
+        self.clean_up()
+        self.assertFalse(self.pending())
+
+    def test_where_x_ui_allows_no_flow_none_is_wanted(self):
+        self.tcp = False  # WebSocket instead of TCP with REALITY
+        self.clean_up()
+        self.assertEqual(self.sent(), [("1_eve",)])
+        self.clean_up()
+        self.assertFalse(self.pending())
+
+    def test_a_skipped_client_or_a_refusal_keeps_the_flag(self):
+        self.xui.skipped = {"1_bob"}
+        self.clean_up()
+        self.clean_up()
+        self.assertTrue(self.pending())
+        with patch.object(self.xui, "bulk_set_flow", return_value=False) as refused:
+            self.clean_up()
+        refused.assert_called_once()
+        self.assertTrue(self.pending())
+
+    def test_without_the_flag_nothing_is_compared(self):
+        for flag in (None, False):
+            self.elsewhere(Inbound, 1000, flow_pending=flag)
+            self.clean_up()
+        self.assertEqual(self.sent(), [])
+
+    def test_an_unreadable_copy_keeps_the_flag(self):
+        self.xui.add(1, "1_bob", uuid=self.bob.uuid, flow=VISION)
+        self.clean_up()  # saves a copy
+        self.elsewhere(Inbound, 1000, flow_pending=True, flow=None)
+        with patch.object(refresh, "settings_of", side_effect=ValueError):
+            self.clean_up()
+        self.assertEqual(self.sent(), [])
+        self.assertTrue(self.pending())
+
+    def test_edited_again_while_the_job_reads(self):
+        self.xui.add(1, "1_bob", uuid=self.bob.uuid, flow=VISION)
+        # after still_on, before the flag is cleared
+        with patch.object(
+            accounts,
+            "_elora_clients",
+            side_effect=lambda *args: self.elsewhere(Inbound, 1000, flow=None) or [],
+        ):
+            self.clean_up()
+        self.assertTrue(self.pending())
+
+
+class FlowEditTest(AccountsCase):
+    def edit(self, row, flow, db=None):
+        update_inbound(
+            db or self.db,
+            row,
+            InboundModify(id=1000, remark="in", host_id=1, key=1, flow=flow),
+        )
+
+    def test_only_another_value_sets_the_flag(self):
+        inbound = self.add_inbound()
+        for flow, flag in ((None, None), (VISION, True)):
+            self.edit(inbound, flow)
+            self.assertEqual(self.saved().flow_pending, flag)
+        self.elsewhere(Inbound, 1000, flow_pending=False)
+        self.db.expire_all()
+        self.edit(inbound, VISION)
+        self.assertFalse(self.saved().flow_pending)
+
+    def test_the_edit_of_a_picked_inbound_sets_it_too(self):
+        inbound = self.add_inbound()
+        for flow, flag in ((None, None), (VISION, True)):
+            edit_picked(self.db, inbound, PickedInbound(key=1, remark="in", flow=flow))
+            self.db.commit()
+            self.assertEqual(self.saved().flow_pending, flag)
+
+    def test_a_flag_that_a_job_cleared_meanwhile_is_set_again(self):
+        inbound = self.add_inbound(flow_pending=True)
+        self.elsewhere(Inbound, 1000, flow_pending=False)
+        self.edit(inbound, VISION)
+        self.assertTrue(self.saved().flow_pending)
 
 
 class LogTest(unittest.TestCase):

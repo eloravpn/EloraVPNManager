@@ -876,6 +876,30 @@ class MHSANAEI:
             logger.warning(f"bulk_disable_clients failed: {type(error).__name__}")
             return False
 
+    def bulk_set_flow(self, emails: List[str], flow: Optional[str]) -> bool:
+        """x-ui 3.5.0 and newer."""
+        valid_emails = self._dedupe_emails(emails)
+        if not valid_emails:
+            return True
+        try:
+            data = self._request(
+                "POST",
+                "/clients/bulkAdjust",
+                json_body={
+                    "emails": valid_emails,
+                    # without a value x-ui would keep the old one
+                    "flow": self._normalize_flow(flow) or "none",
+                },
+            )
+            if data and data.get("success") is True:
+                self._log_bulk_skipped("bulk_set_flow", data)
+                return True
+            logger.warning("bulk_set_flow was refused")
+            return False
+        except Exception as error:
+            logger.warning(f"bulk_set_flow failed: {type(error).__name__}")
+            return False
+
     def get_inbound_client_stats(
         self,
         inbound_id: int,

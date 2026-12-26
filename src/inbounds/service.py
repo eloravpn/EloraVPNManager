@@ -96,10 +96,19 @@ def create_inbound(
     return db_inbound
 
 
+def _set_flow(db_inbound: Inbound, flow: Optional[str]) -> None:
+    if (db_inbound.flow or None) != (flow or None):
+        db_inbound.flow_pending = True  # the cleanup job gives it to the accounts
+        # written also when it was set here: the job may have cleared it since
+        flag_modified(db_inbound, "flow_pending")
+    db_inbound.flow = flow
+
+
 def edit_picked(db: Session, db_inbound: Inbound, picked: PickedInbound) -> None:
     """The caller commits."""
     before = snapshot("inbound", db_inbound)
-    db_inbound.remark, db_inbound.flow = picked.remark, picked.flow
+    db_inbound.remark = picked.remark
+    _set_flow(db_inbound, picked.flow)
     changes = diff("inbound", before, db_inbound)
     if changes:
         # an edit of its host may have asked to keep the old time
@@ -120,7 +129,7 @@ def update_inbound(db: Session, db_inbound: Inbound, modify: InboundModify):
     db_inbound.remark = modify.remark
     db_inbound.key = modify.key
     db_inbound.enable = modify.enable
-    db_inbound.flow = modify.flow
+    _set_flow(db_inbound, modify.flow)
     db_inbound.type = modify.type
     switched(db_inbound, was_on, moved)
     changes = diff("inbound", before, db_inbound)

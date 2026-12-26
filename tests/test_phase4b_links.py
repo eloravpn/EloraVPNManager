@@ -27,6 +27,8 @@ def run_cleanup(clients, accounts_by_email, zone=1, uuid_match=(), update_ok=Tru
         host_id=1,
         enable=True,
         flow=None,
+        flow_pending=None,
+        settings=None,
         protocol="trojan",
         host=SimpleNamespace(id=1, name="DE", enable=True, host_zone_id=zone),
     )

@@ -19,6 +19,7 @@ from src.commerce.service import get_reserved_order
 from src.database import GetDB
 from src.hosts.service import get_host
 from src.inbounds.accounts import (
+    apply_flow,
     count_traffic,
     one_at_a_time,
     sign_in,
@@ -238,6 +239,7 @@ def clean_up_inbounds() -> None:
                         )
                         continue
 
+                    saved = inbound.settings
                     if not (
                         apply_reply(db, inbound, remote_inbound)
                         and still_on(db, inbound)
@@ -344,6 +346,19 @@ def clean_up_inbounds() -> None:
                             logger.info(
                                 f"Successfully deleted {len(emails_to_delete)} client(s) in inbound {inbound.key}"
                             )
+
+                    # the same object: this reply could not be read
+                    if inbound.settings is not saved:
+                        apply_flow(
+                            db,
+                            xui,
+                            inbound,
+                            [
+                                client
+                                for client in remote_inbound_clients
+                                if client.get("email") not in emails_to_delete
+                            ],
+                        )
 
                 except Exception as error:
                     db.rollback()

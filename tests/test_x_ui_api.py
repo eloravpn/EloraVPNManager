@@ -7,6 +7,7 @@ import requests
 from fastapi import HTTPException
 
 from src import config
+from src.hosts.schemas import InboundFlow
 from src.hosts.check import check_host
 from src.hosts.schemas import HostConnection, HostType
 from src.inbounds.refresh import contact_error
@@ -548,6 +549,21 @@ class TestMHSANAEIEndpoints(unittest.TestCase):
         )
         self.assertEqual(second_call["json"], {"emails": ["7_u1", "7_u2"]})
 
+    def test_bulk_set_flow_sends_none_to_clear_it(self):
+        self.session.request.return_value = _json_response(200, {"success": True})
+        for flow, value in (
+            (InboundFlow.xtls_rprx_vision, "xtls-rprx-vision"),
+            (None, "none"),
+            ("", "none"),
+        ):
+            self.assertTrue(self.client.bulk_set_flow(["1_a", "1_a", "1_b"], flow))
+            sent = self.session.request.call_args.kwargs
+            self.assertTrue(sent["url"].endswith("/panel/api/clients/bulkAdjust"))
+            self.assertEqual(sent["json"], {"emails": ["1_a", "1_b"], "flow": value})
+
+        self.session.request.return_value = _json_response(404, {})
+        self.assertFalse(self.client.bulk_set_flow(["1_a"], None))
+
     def test_get_inbound_clients_returns_empty_list_when_settings_empty_and_none_on_error(
         self,
     ):
@@ -772,6 +788,8 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
             host_id=1,
             enable=True,
             flow=None,
+            flow_pending=None,
+            settings=None,
             protocol="trojan",
             host=_make_db_host(),
         )

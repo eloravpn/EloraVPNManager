@@ -34,6 +34,7 @@ from src.hosts.schemas import HostConnection
 from src.inbounds.models import Inbound
 from src.inbounds.refresh import contact_error, find_row
 from src.inbounds.schemas import ACCOUNTS_OFF_DONE, ACCOUNTS_OFF_PENDING
+from src.inbounds.writer import has_flow
 from src.logger import logger
 from src.middleware.x_ui import SIGN_IN_MESSAGES, XUI, XUIAuthenticationError
 
@@ -164,7 +165,12 @@ def still_on(db: Session, inbound: Inbound) -> bool:
     """Ask it after reading x-ui and before a change there. Commits."""
     found = (
         _row(db, inbound)
-        .filter(Inbound.enable.is_(True), Inbound.host.has(Host.enable.is_(True)))
+        .filter(
+            Inbound.enable.is_(True),
+            Inbound.host.has(Host.enable.is_(True)),
+            # else an account is added with a flow that was already proven gone
+            Inbound.flow.is_not_distinct_from(inbound.flow),
+        )
         .with_entities(Inbound.id)
         .first()
     )
@@ -331,6 +337,33 @@ def _elora_clients(xui: XUI, clients: List[Any]) -> List[Dict[str, Any]]:
         and isinstance(client.get("email"), str)
         and xui.api.get_account_real_email(client["email"])
     ]
+
+
+def apply_flow(
+    db: Session, xui: XUI, inbound: Inbound, clients: List[Dict[str, Any]]
+) -> None:
+    """After an edit of the flow: gives it to Elora's accounts among `clients`, until
+    a read shows it on all of them. Call it with the host's lock. Commits."""
+    settings = inbound.settings
+    if not inbound.flow_pending or not settings:
+        return
+    flow, wanted = inbound.flow, ""
+    if flow and has_flow(settings, settings.get("network"), settings["security"]):
+        wanted = flow.value
+    wrong = [
+        client["email"]
+        for client in _elora_clients(xui, clients)
+        if (client.get("flow") or "") != wanted
+    ]
+    if wrong:
+        # success is no proof, the next run reads again
+        xui.api.bulk_set_flow(wrong, wanted or None)
+        return
+    _row(db, inbound).filter(Inbound.flow.is_not_distinct_from(flow)).update(
+        {"flow_pending": False, "modified_at": Inbound.modified_at},
+        synchronize_session=False,
+    )
+    db.commit()
 
 
 def _in_time(until: Optional[float]) -> None:
