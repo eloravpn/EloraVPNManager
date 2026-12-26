@@ -15,7 +15,7 @@ To type a code:
 
 The bot keeps one code for you. A code from a new link takes the place of the old one. A code lowers the price of a purchase. It adds nothing to a top-up.
 
-The code is not held for you. It can end while your top-up waits for approval, and then you need more balance.
+The code is not held for you. It can end or run out of uses while your top-up waits for approval, and then you need more balance.
 
 ## Invite a friend
 
