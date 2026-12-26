@@ -72,7 +72,7 @@ The **Zone** list above the table shows the hosts of one zone.
 ## Rules and limits
 
 - Only owners can open this page.
-- Add each server only once. Two hosts for the same server turn each other's accounts on and off.
+- Do not add the same inbound of a server under two hosts. Each host would turn the accounts of the other on and off. If you delete one of the two hosts, the accounts of the other stop too, until Elora makes them again a few minutes later.
 - Turn **Use HTTPS** on whenever the 3x-ui panel has a certificate. With `http` the password travels without protection.
 - When you change the panel address, the port or the panel path, or turn **Use HTTPS** off, write the password or token again. This way a saved password never goes to a new place by itself. Another way to sign in also needs its own password or token.
 - Moving a host that is on to another server does not turn off the accounts on the old server. Turn the host off first and wait until it says **Off**. Then change the address and turn it on again. If you change the address while the host still says **Turning off**, accounts on the old server may stay on. Elora looks for its inbounds under the same IDs on the new server.
