@@ -5,6 +5,7 @@ from telebot import types
 from telebot.apihelper import ApiTelegramException
 
 import src.users.service as user_service
+from src.activity.bot import failed
 from src.discount import service as discount_service
 from src.logger import logger
 from src.telegram import bot, utils
@@ -68,6 +69,7 @@ def enter_code(call: types.CallbackQuery):
                 chat_id=call.from_user.id, text=dm.ASK_CODE, parse_mode="html"
             )
     except Exception as error:
+        failed(error)
         logger.error(error)
     finally:
         bot.answer_callback_query(callback_query_id=call.id)
@@ -89,6 +91,7 @@ def remove_code(call: types.CallbackQuery):
             )
             _show(call, text, keyboard)
     except Exception as error:
+        failed(error)
         logger.error(error)
     finally:
         bot.answer_callback_query(callback_query_id=call.id)
@@ -107,6 +110,7 @@ def use_code(call: types.CallbackQuery):
             parse_mode="html",
         )
     except Exception as error:
+        failed(error)
         logger.error(error)
     finally:
         bot.answer_callback_query(callback_query_id=call.id)
@@ -157,6 +161,7 @@ def renew_with_code(call: types.CallbackQuery):
                 parse_mode="html",
             )
     except Exception as error:
+        failed(error)
         logger.error(error)
     finally:
         bot.answer_callback_query(callback_query_id=call.id)

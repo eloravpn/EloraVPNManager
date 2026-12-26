@@ -10,6 +10,7 @@ from telebot.apihelper import ApiTelegramException
 
 import src.commerce.service as commerce_service
 import src.users.service as user_service
+from src.activity.bot import failed
 from src.logger import logger
 from src.telegram import bot, utils
 from src.telegram.user import history_messages as hm
@@ -140,9 +141,11 @@ def history(call: types.CallbackQuery):
         if "message is not modified" in str(error):
             toast = hm.NOT_CHANGED
         else:
+            failed(error)
             logger.error(f"history: {type(error).__name__}")
             toast = hm.FAILED
     except Exception as error:
+        failed(error)
         logger.error(f"history: {type(error).__name__}")
         toast = hm.FAILED
     finally:

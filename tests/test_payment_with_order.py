@@ -74,6 +74,7 @@ class TestCalculatePaymentOrderTotals(unittest.TestCase):
         self.assertEqual(res_neg["percent_discount_amount"], 100_000)
 
 
+@patch("src.commerce.service.record", MagicMock())  # the session is a mock
 class TestCreatePaymentWithOrder(unittest.TestCase):
     def _make_db(self):
         db = MagicMock()
@@ -203,6 +204,7 @@ class TestCreatePaymentWithOrder(unittest.TestCase):
         mock_notify.assert_not_called()
 
 
+@patch("src.commerce.service.record", MagicMock())  # the session is a mock
 class TestCreatePaymentNullAccountGuard(unittest.TestCase):
     def test_create_payment_without_payment_account_does_not_crash(self):
         db = MagicMock()

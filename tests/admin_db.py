@@ -9,6 +9,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from src.activity.models import ActivityLog
 from src.admins.models import AdminAccount, AdminAuditLog, AdminLinkCode
 from src.admins.passwords import hash_password, pwd_context
 from src.database import SESSION_OPTIONS, Base
@@ -31,7 +32,8 @@ def make_session(*extra_tables) -> Session:
         poolclass=StaticPool,
         connect_args={"check_same_thread": False},
     )
-    Base.metadata.create_all(engine, tables=[*ADMIN_TABLES, *extra_tables])
+    tables = list({*ADMIN_TABLES, ActivityLog.__table__, *extra_tables})
+    Base.metadata.create_all(engine, tables=tables)
     return sessionmaker(bind=engine, **SESSION_OPTIONS)()
 
 

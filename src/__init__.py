@@ -12,6 +12,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi_responses import custom_openapi
 
 from src.accounts.router import router as account_router
+from src.activity.actor import Actor
+from src.activity.service import record_now
 from src.admins import first_owner
 from src.admins.router import router as admin_router
 from src.admins.schemas import Admin
@@ -35,6 +37,7 @@ from src.notification.router import notification_router
 from src.subscription.router import router as subscription_router
 from src.users.router import router as user_router
 from src.config_setting.router import router as config_setting_router
+from src.activity.router import activity_router
 from src.referral.router import referral_router
 from src.system.router import router as system_router
 from src.users.schemas import UserResponse
@@ -106,6 +109,7 @@ app.include_router(monitoring_router, prefix="/api", tags=["Monitoring"])
 app.include_router(club_user_router, prefix="/api", tags=["ClubUser"])
 app.include_router(config_setting_router, prefix="/api", tags=["ConfigSettings"])
 app.include_router(referral_router, prefix="/api", tags=["Referral"])
+app.include_router(activity_router, prefix="/api", tags=["Activity"])
 app.include_router(payment_account_router, prefix="/api", tags=["PaymentAccounts"])
 
 app.include_router(system_router, prefix="/api", tags=["System"])
@@ -191,6 +195,11 @@ from src.club import jobs  # noqa
 @app.post(path="/api/restart")
 async def restart_server(admin: Admin = Depends(Admin.get_owner)):
     try:
+        record_now(
+            "system.restarted",
+            actor=Actor("admin", admin.username),
+            summary="Server restarted from the panel",
+        )
         os.kill(os.getpid(), signal.SIGTERM)
         return JSONResponse({"message": "Server restarting..."})
     except Exception as e:

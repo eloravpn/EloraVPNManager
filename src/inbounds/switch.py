@@ -20,6 +20,7 @@ from src.inbounds.links import (
 )
 from src.inbounds.models import PREVIEW_UUID, Inbound, InboundLink
 from src.inbounds.schemas import MAX_SWITCHED
+from src.inbounds.service import record_link
 
 PAUSED = "This inbound is missing in x-ui or has another type there."
 CHANGED = "Something changed. Check the links again."
@@ -156,5 +157,6 @@ def switch(db: Session, shown: Dict[int, str]) -> bool:
         for name, value in switched(link).items():
             setattr(link, name, value)
         link.pinned = False
+        record_link(db, "inbound_link.switched", link)
     db.commit()
     return True

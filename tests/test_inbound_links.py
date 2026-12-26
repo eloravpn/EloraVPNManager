@@ -17,6 +17,7 @@ from alembic.operations import Operations
 from sqlalchemy import create_engine, event, or_
 from sqlalchemy.orm import Session
 
+from src.activity.models import ActivityLog
 from src.accounts.models import Account
 from src.database import Base
 from src.hosts.models import Host, HostZone
@@ -134,7 +135,15 @@ class SameAnswersTest(unittest.TestCase):
     def setUp(self):
         self.engine = create_engine("sqlite://")
         self.addCleanup(self.engine.dispose)
-        models = (HostZone, Host, Inbound, InboundConfig, InboundLink, Account)
+        models = (
+            ActivityLog,
+            HostZone,
+            Host,
+            Inbound,
+            InboundConfig,
+            InboundLink,
+            Account,
+        )
         Base.metadata.create_all(self.engine, tables=[m.__table__ for m in models])
         self.db = Session(self.engine, autoflush=False, expire_on_commit=False)
         self.addCleanup(self.db.close)

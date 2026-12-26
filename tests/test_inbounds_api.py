@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 import src.hosts.service as host_service
 import src.inbounds.router as router
+from src.activity.models import ActivityLog
 from src.accounts.models import Account
 from src.admins.schemas import Admin
 from src.database import Base
@@ -70,7 +71,7 @@ class InboundsApiCase(unittest.TestCase):
             "connect",
             lambda connection, record: connection.execute("PRAGMA foreign_keys=ON"),
         )
-        models = (HostZone, Host, Inbound, InboundConfig, InboundLink)
+        models = (ActivityLog, HostZone, Host, Inbound, InboundConfig, InboundLink)
         Base.metadata.create_all(self.engine, tables=[m.__table__ for m in models])
         self.db = Session(self.engine, autoflush=False, expire_on_commit=False)
         self.addCleanup(self.db.close)

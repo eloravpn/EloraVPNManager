@@ -480,6 +480,19 @@
       ]
     },
     {
+      "path": "operators/reference/activity-log",
+      "audience": "operators",
+      "type": "reference",
+      "title": {
+        "en": "Activity Log",
+        "fa": "گزارش فعالیت‌ها"
+      },
+      "covers": [
+        "src/activity/",
+        "panel/src/pages/activity/"
+      ]
+    },
+    {
       "path": "operators/reference/automatic-jobs",
       "audience": "operators",
       "type": "reference",

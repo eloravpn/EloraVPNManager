@@ -6,6 +6,8 @@ from threading import Thread
 from telebot import TeleBot, apihelper
 
 from src import app
+from src.activity.bot import BotActivity
+from src.admins import directory
 from src.logger import logger
 
 from src.config import (
@@ -22,7 +24,7 @@ if TELEGRAM_API_TOKEN or TELEGRAM_PAYMENT_API_TOKEN:
     apihelper.proxy = {"http": TELEGRAM_PROXY_URL, "https": TELEGRAM_PROXY_URL}
 
 if TELEGRAM_API_TOKEN:
-    bot = TeleBot(TELEGRAM_API_TOKEN)
+    bot = TeleBot(TELEGRAM_API_TOKEN, use_class_middlewares=True)
 
     @app.on_event("startup")
     def start_bot():
@@ -38,6 +40,11 @@ if TELEGRAM_API_TOKEN:
                 continue
             spec = importlib.util.spec_from_file_location(name, file)
             spec.loader.exec_module(importlib.util.module_from_spec(spec))
+
+        # not at the top: it imports this package
+        from src.telegram.user.purchase import MENU_CAPTIONS
+
+        bot.setup_middleware(BotActivity(MENU_CAPTIONS, directory.log_name))
 
         thread = Thread(target=bot.infinity_polling, daemon=True)
         thread.start()

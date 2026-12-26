@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from sqlalchemy.dialects import postgresql
 
 import src.inbounds.router as router
+from src.activity.models import ActivityLog
 from src.inbounds import switch
 from src.inbounds.models import InboundLink
 from src.inbounds.schemas import SwitchRequest
@@ -174,6 +175,9 @@ class ApiTest(SwitchCase):
         self.post((link.id, found["new"]))
         self.db.expire_all()
         self.assertEqual((link.preview, link.pinned), (found["new"], False))
+        self.assertEqual(
+            self.db.query(ActivityLog.action).all()[-1][0], "inbound_link.switched"
+        )
         self.assertEqual((link.domain, link.enable), ("search", True))
         self.assertEqual((link.port, link.type, link.remark), (None, None, None))
         self.assertEqual(self.links(), [found["new"]])

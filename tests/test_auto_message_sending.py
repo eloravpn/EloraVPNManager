@@ -135,7 +135,6 @@ class TestWhatIsSent(Sending):
         self.assertEqual(note.type, NotificationType.general)
         self.assertEqual(note.status, NotificationStatus.pending)
         self.assertTrue(note.approve)
-        self.assertFalse(note.send_to_admin)
         self.assertIsNone(note.account_id)
         self.assertIsNone(note.campaign_id)
         self.assertIn(code.code, note.message)

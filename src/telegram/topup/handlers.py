@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import hashlib
 from datetime import timezone
-
+from functools import wraps
 
 from src import config
+from src.activity.actor import acting
+from src.activity.bot import failed, refused
+from src.activity.service import record_now
 from src.admins import directory
 from src.admins.directory import AlertKind
 from src.logger import logger
@@ -85,7 +88,7 @@ def post_admin_card(payment):
         if admin is None:
             raise RuntimeError("payment bot is not configured")
         admin.post_card(payment.id)
-    except Exception:
+    except Exception as error:
         # the customer was already told "submitted": the admin must hear about it another way
         logger.exception("could not post top-up card %s", payment.id)
         try:
@@ -98,6 +101,14 @@ def post_admin_card(payment):
             )
         except Exception:
             logger.exception("could not alert the admin about top-up %s", payment.id)
+        record_now(
+            "topup.card_failed",
+            user_id=payment.user_id,
+            payment_id=payment.id,
+            result="failed",
+            summary=f"Card of top-up {payment.id} not sent to the admin",
+            details={"reason": type(error).__name__},
+        )
 
 
 def _waiting_at(message, step):
@@ -326,6 +337,7 @@ def topup_pick(call):
 
 def _refuse_banned(chat_id):
     """A top-up started before the ban ends here: nobody pays for a balance they cannot use."""
+    refused("banned")
     with GetDB() as db:
         flow.clear(db, chat_id, "customer")
     messenger.send_html(chat_id, user_messages.banned_note())
@@ -393,7 +405,8 @@ def topup_receipt(message):
         return messenger.send_text(message.chat.id, messages.RECEIPT_TOO_LARGE)
     try:
         data = messenger.download_receipt(ref)
-    except Exception:
+    except Exception as error:
+        failed(error)
         logger.exception("could not download the receipt of chat %s", message.chat.id)
         return messenger.send_text(
             message.chat.id, messages.RECEIPT_DOWNLOAD_FAILED
@@ -469,7 +482,20 @@ def topup_cancel(message):
     messenger.send_text(message.chat.id, messages.CANCELLED)
 
 
+def by_payment_admin(handler):
+    """What the handler changes is logged under the name of who tapped or typed."""
+
+    @wraps(handler)
+    def run(update):
+        sender = update.from_user.id
+        with acting("admin", directory.log_name(sender) or str(sender)):
+            return handler(update)
+
+    return run
+
+
 # Admin cards are posted by the payment bot, so admin callbacks arrive there.
+@by_payment_admin
 def topup_admin_callback(call):
     text = admin.handle_callback(
         user_id=call.from_user.id,
@@ -500,6 +526,7 @@ def topup_admin_help(message):
     accounts.help(message.from_user.id, message.chat.id)
 
 
+@by_payment_admin
 def topup_account_callback(call):
     if call.data == "ta:pend":
         admin.list_pending(call.from_user.id, call.message.chat.id)
@@ -510,14 +537,17 @@ def topup_account_callback(call):
     payment_bot.answer_callback_query(call.id)
 
 
+@by_payment_admin
 def topup_account_text(message):
     accounts.handle_edit_input(message.from_user.id, message.chat.id, message.text)
 
 
+@by_payment_admin
 def topup_admin_adjust_text(message):
     admin.handle_adjust_input(message.chat.id, message.text, message.from_user.id)
 
 
+@by_payment_admin
 def topup_admin_reject_text(message):
     admin.handle_reject_input(message.from_user.id, message.chat.id, message.text)
 

@@ -15,6 +15,9 @@ export const isConfirmed = (row) =>
 
 export const verifyState = (row) => {
   if (!row.verify) return { main: 'Unverified' };
+  if (row.reviewed_by && row.reversed) {
+    return { main: `Approved by ${row.reviewed_by}`, sub: 'Reversed' };
+  }
   if (row.reviewed_by && row.status !== 'PENDING') {
     const verb = row.status === 'PAID' ? 'Approved' : 'Rejected';
     return { main: `${verb} by ${row.reviewed_by}` };

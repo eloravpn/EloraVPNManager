@@ -36,6 +36,9 @@ class DirectoryTest(unittest.TestCase):
             [(True, True), (True, False), (False, False)],
         )
         self.assertEqual(directory.username_of(2), "sara")
+        self.assertEqual(
+            [directory.log_name(i) for i in (2, 3, 0)], ["sara", None, None]
+        )
 
     def test_disabling_and_demoting_count_at_once(self):
         row = make_admin(self.db, "sara", telegram_id=2)
@@ -52,10 +55,12 @@ class DirectoryTest(unittest.TestCase):
         self.assertTrue(directory.is_admin(77))
         self.assertTrue(directory.is_owner(77))
         self.assertIsNone(directory.username_of(77))
+        self.assertEqual(directory.log_name(77), "77")
         for kind in AlertKind:
             self.assertEqual(directory.recipients(kind), [77])
         make_admin(self.db, "off", enable=False)
         self.assertFalse(directory.is_admin(77))
+        self.assertIsNone(directory.log_name(77))
         self.assertFalse(directory.is_owner(77))
         self.assertEqual(directory.recipients(AlertKind.receipts), [])
 

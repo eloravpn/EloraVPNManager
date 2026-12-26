@@ -1,8 +1,8 @@
 # Settings
 
-The **Settings** page holds the setup of the panel, the bots, the bank accounts and the invites. It has five tabs. Only owners can open it.
+The **Settings** page holds the setup of the panel, the bots, the bank accounts and the invites. It has six tabs. Only owners can open it.
 
-After a change in **Basic** or **Telegram Bot**, press **Save** and then **Restart server**. The change works only after the restart. **Commerce** and **Invite Friends** work at once.
+After a change in **Basic** or **Telegram Bot**, press **Save** and then **Restart server**. The change works only after the restart. **Commerce**, **Invite Friends** and **Activity Log** work at once.
 
 ## Basic
 
@@ -58,6 +58,10 @@ There is no field for the admin's Telegram account. Each admin [links their own]
 ## Invite Friends
 
 The rewards and the texts of the invites. The page on setting up Invite Friends explains each field.
+
+## Activity Log
+
+How many days the entries of the [Activity Log](activity-log.md) are kept. 0 keeps them forever.
 
 ## SSL
 

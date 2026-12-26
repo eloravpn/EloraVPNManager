@@ -6,6 +6,8 @@ from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
+from src.activity.actor import Actor
+from src.activity.service import record_now
 from src.admins import audit
 from src.admins.models import AdminAccount, AdminAuditLog, AdminLinkCode, AdminRole
 from src.admins.passwords import (
@@ -94,8 +96,9 @@ def sign_in(db: Session, username: str, password: str, address: str) -> str:
     throttle.succeed(name, address, limit_username=not trusted)
     row.last_login_at = datetime.utcnow()
     audit.record(db, "sign_in", actor_id=row.id, ip=address)
-    admin_id = row.id
+    admin_id, actor = row.id, Actor("admin", row.username)
     db.commit()
+    record_now("admin.signed_in", db=db, actor=actor, summary="Admin signed in")
     return create_admin_token(admin_id, session_version)
 
 
