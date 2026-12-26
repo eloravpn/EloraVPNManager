@@ -5,7 +5,6 @@ import Layout from '../layout';
 import LazyHelp from 'pages/help/LazyHelp';
 import Dashboard from '../pages/dashboard';
 import Inbounds from '../pages/inbounds';
-import InboundConfigs from 'pages/inbounds_configs';
 import Accounts from 'pages/accounts';
 import Admins from 'pages/admins';
 import AdminGate from 'layout/AdminGate';
@@ -93,7 +92,8 @@ const Routerr = () => {
           <Route path="admins" element={<Admins />} />
           <Route path="hosts" element={<Hosts />} />
           <Route path="inbounds" element={<Inbounds />} />
-          <Route path="inbounds/configs" element={<InboundConfigs />} />
+          {/* the old page of the links */}
+          <Route path="inbounds/configs" element={<Navigate to="/inbounds" replace />} />
           <Route path="zones" element={<Zones />} />
           <Route path="activity" element={<Activity />} />
           <Route path="settings" element={<Settings />} />

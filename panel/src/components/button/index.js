@@ -21,7 +21,8 @@ const Button = ({
   icon,
   size = 'medium',
   disabled = false,
-  fullWidth = false
+  fullWidth = false,
+  'aria-label': ariaLabel
 }) => {
   const handleClick = (e) => {
     e.preventDefault();
@@ -32,6 +33,7 @@ const Button = ({
     <Custom
       fullWidth={fullWidth}
       type={type}
+      aria-label={ariaLabel}
       variant={variant}
       color={color}
       loading={isLoading}

@@ -15,10 +15,10 @@ Older apps cannot show the data and the end date by themselves. For them the fir
 
 A connection appears when all of these are true:
 
-- its inbound config is enabled;
-- its inbound and its host are enabled;
+- its link is enabled on the **Inbounds** page;
+- **Accounts on** is on for its inbound, and its host is enabled;
 - its host is in the zone of the account;
-- **Develop** is off.
+- **Develop (test only)** is off.
 
 ## Options for testing
 
@@ -27,7 +27,7 @@ Add these to the end of the link, for example `?plain=true`. They are for you, n
 | Option | What it does |
 |---|---|
 | `plain=true` | Shows the connections as readable text |
-| `develop=true` | Adds the connections marked **Develop** |
+| `develop=true` | Adds the connections marked **Develop (test only)** |
 | `address=` | Puts one address in all connections, to test it |
 | `resolve=true` | Replaces domains with their IP address |
 | `q=` | Keeps only the connections that match the text |
@@ -44,7 +44,7 @@ Add these to the end of the link, for example `?plain=true`. They are for you, n
 
 ## Related pages
 
-- [Inbound Configs](inbound-configs.md)
+- [Inbounds and links](inbounds.md)
 - [Accounts](accounts.md)
-- [Servers and configs](../concepts/servers-and-configs.md)
+- [Servers and links](../concepts/servers-and-configs.md)
 - [Help a customer](../how-to/help-a-customer.md)

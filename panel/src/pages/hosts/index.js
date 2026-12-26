@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
+import toast from 'react-hot-toast';
 import CustomGrid from 'components/grid_data';
 import { Add } from '@mui/icons-material';
-import { Box, Typography } from '@mui/material';
+import { Box } from '@mui/material';
 import columns from './columns';
 import HttpService from 'components/httpService';
 import AddEdit from './add_edit';
+import HostCheckDialog from './check';
 import FilterDrawer from 'components/filter_drawer';
 import PageHeader from 'components/page_header';
 import { Form, Formik } from 'formik';
 import api from 'components/httpService/api';
 import { Alert, Danger } from 'pages/components/alert';
 import Http from 'components/httpService/Http';
+import Notification from 'components/toast';
 import Button from 'components/button';
 import SelectBadge from 'components/formik/badge';
 import GLOBAL from 'components/variables';
@@ -27,13 +30,11 @@ const Hosts = () => {
   const filterRef = useRef();
   const deleteRef = useRef();
   const copyRef = useRef();
-  const testResultRef = useRef();
+  const checkRef = useRef();
 
   const [item, setItem] = useState([]);
   const [isLoadingDelete, setIsLoadingDelete] = useState(false);
   const [isLoadingCopy, setIsLoadingCopy] = useState(false);
-  const [isTestingConnection, setIsTestingConnection] = useState(false);
-  const [testResult, setTestResult] = useState(null);
 
   const { hostZones, isLoading: isLoadingZones, getHostZones } = useHostZones();
   useEffect(() => {
@@ -95,78 +96,23 @@ const Hosts = () => {
   };
 
   const handleTestConnection = ({ row }) => {
-    setIsTestingConnection(true);
-    setItem(row); // Set the current host being tested
+    checkRef.current.run(`${api.middleware}/hosts/${row.id}/test-connection`, undefined, row.name);
+  };
 
+  const handleRefresh = ({ row }) => {
+    // an unreachable host takes seconds to fail
+    const waiting = toast.loading(`Refreshing ${row.name}...`);
     HttpService()
-      .post(`${api.middleware}/hosts/${row?.id}/test-connection`)
-      .then((res) => {
-        console.log(res.data);
-        const { result, message, error_type } = res.data;
-
-        setTestResult({
-          success: result === 'OK',
-          message: message || 'Connection test completed',
-          error_type: error_type || null,
-          host_name: row?.name || 'Unknown Host',
-          host_id: row?.id
-        });
-
-        // Open the test result dialog
-        testResultRef.current.open();
+      .post(`${api.middleware}/hosts/${row.id}/refresh`)
+      .then(({ data }) => {
+        // not this page's editRow: that would empty a form opened meanwhile
+        // no grid any more when the admin left the page meanwhile
+        gridRef.current?.editRow(data);
+        if (data.last_error) Notification.danger(data.last_error);
+        else Notification.success(`${row.name} was refreshed`);
       })
-      .catch((err) => {
-        // Handle network/API errors
-        let errorMessage = 'Failed to test connection';
-
-        if (err?.response?.data?.message) {
-          errorMessage = err.response.data.message;
-        } else if (err?.response?.data?.detail) {
-          errorMessage = err.response.data.detail;
-        } else if (err?.message) {
-          errorMessage = err.message;
-        } else if (err?.response?.status) {
-          errorMessage = `HTTP ${err.response.status}: Connection test failed`;
-        }
-
-        setTestResult({
-          success: false,
-          message: errorMessage,
-          error_type: 'NetworkError',
-          host_name: row?.name || 'Unknown Host',
-          host_id: row?.id
-        });
-
-        // Open the test result dialog
-        testResultRef.current.open();
-      })
-      .finally(() => {
-        setIsTestingConnection(false);
-      });
-  };
-
-  const getTestResultTitle = () => {
-    if (!testResult) return 'Connection Test';
-
-    return testResult.success
-      ? `Connection Successful - ${testResult.host_name}`
-      : `Connection Failed - ${testResult.host_name}`;
-  };
-
-  const getTestResultContent = () => {
-    if (!testResult) return '';
-
-    let content = testResult.message;
-
-    if (!testResult.success && testResult.error_type) {
-      content += `\n\nError Type: ${testResult.error_type}`;
-    }
-
-    if (testResult.host_id) {
-      content += `\nHost ID: ${testResult.host_id}`;
-    }
-
-    return content;
+      .catch((err) => Http.error(err))
+      .finally(() => toast.dismiss(waiting));
   };
 
   return (
@@ -182,30 +128,7 @@ const Hosts = () => {
         title={`Make a copy of ${item?.name}?`}
       />
 
-      <Alert
-        refrence={testResultRef}
-        heading="Connection test"
-        hideCancel
-        onSubmit={() => testResultRef.current.close()}
-        onSubmitLabel="Close"
-      >
-        <Box>
-          <Typography variant="h6" sx={{ mb: 2 }}>
-            {getTestResultTitle()}
-          </Typography>
-          <Typography
-            variant="body1"
-            sx={{
-              whiteSpace: 'pre-line',
-              color: testResult?.success ? 'success.main' : 'error.main',
-              fontFamily: 'monospace',
-              fontSize: '0.9rem'
-            }}
-          >
-            {getTestResultContent()}
-          </Typography>
-        </Box>
-      </Alert>
+      <HostCheckDialog ref={checkRef} />
 
       <Danger
         refrence={deleteRef}
@@ -257,11 +180,16 @@ const Hosts = () => {
           }
           moreActions={[
             {
-              onClick: (data) => handleTestConnection(data),
+              onClick: handleTestConnection,
               icon: 'info',
               color: 'green',
-              name: isTestingConnection ? 'Testing...' : 'Test',
-              disabled: isTestingConnection
+              name: 'Test'
+            },
+            {
+              onClick: handleRefresh,
+              icon: 'refresh',
+              color: 'primary',
+              name: 'Refresh'
             },
             {
               onClick: (data) => handleAlert(data, deleteRef),

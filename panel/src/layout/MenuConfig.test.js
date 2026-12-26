@@ -6,21 +6,13 @@ test('every page lights up exactly its own menu item', () => {
   expect(activePage('/users/3/statement')).toBe('users');
   expect(activePage('/campaigns/new')).toBe('campaigns');
   expect(activePage('/inbounds')).toBe('inbounds');
-  expect(activePage('/inbounds/configs')).toBe('inbounds/configs');
+  expect(activePage('/inbounds/configs')).toBe('inbounds');
   expect(activePage('/help/how-to/a')).toBe('help');
   expect(activePage('/ordersx')).toBeUndefined();
 });
 
 const pagesOf = (role) => visibleGroups(role).flatMap(({ items }) => items.map((i) => i.page));
-const OWNER_PAGES = [
-  'zones',
-  'hosts',
-  'inbounds',
-  'inbounds/configs',
-  'activity',
-  'admins',
-  'settings'
-];
+const OWNER_PAGES = ['zones', 'hosts', 'inbounds', 'activity', 'admins', 'settings'];
 
 test('owner pages are only in an owner’s menu', () => {
   expect(pagesOf('owner')).toEqual(expect.arrayContaining(OWNER_PAGES));

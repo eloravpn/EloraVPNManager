@@ -1,3 +1,5 @@
+import { hostContact, StateCell } from 'pages/inbounds/state';
+
 const columns = [
   {
     headerName: 'Name',
@@ -22,6 +24,13 @@ const columns = [
     headerName: 'Enabled',
     field: 'enable',
     renderCell: 'status'
+  },
+  {
+    headerName: 'Last contact',
+    field: 'last_contact_at',
+    renderCell: ({ row }) => <StateCell {...hostContact(row)} />,
+    flex: 1.5,
+    minWidth: 240
   },
   {
     headerName: 'Modified',

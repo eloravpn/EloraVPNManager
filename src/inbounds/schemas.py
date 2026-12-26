@@ -1,10 +1,15 @@
+import re
 from datetime import datetime
 from enum import Enum
-from typing import List, Optional
+from typing import Any, List, Optional
 
-from pydantic import BaseModel, validator, root_validator
+from pydantic import BaseModel, Field, validator
+from pydantic.utils import GetterDict
 
 from src.hosts.schemas import HostResponse
+
+# control characters, and halves of a pair, which cannot be written as UTF-8
+UNSAFE_TEXT = re.compile("[\x00-\x1f\x7f\ud800-\udfff]")
 
 
 class InboundType(str, Enum):
@@ -53,24 +58,56 @@ class InboundFlow(str, Enum):
     xtls_rprx_vision_udp443 = "xtls-rprx-vision-udp443"
 
 
-class InboundBase(BaseModel):
-    remark: str
+class SafeTexts(BaseModel):
+    @validator("*")
+    def refuse_unsafe_text(cls, value):
+        if isinstance(value, str) and UNSAFE_TEXT.search(value):
+            raise ValueError("Control characters are not allowed")
+
+        return value
+
+
+class InboundCreate(SafeTexts):
+    remark: str = Field(..., max_length=128)
     host_id: int
-    key: int
-    port: int
-    domain: str
-    request_host: str
-    sni: str
-    address: str
-    path: str
+    key: int = Field(..., ge=0, le=2147483647)
+    type: InboundType = InboundType.default
+    flow: Optional[InboundFlow] = None
+    enable: bool = True
+
+    @validator("remark")
+    def validate_remark(cls, remark: str):
+        if not remark.strip():
+            raise ValueError("Remark can not be blank")
+
+        return remark
+
+
+class InboundModify(InboundCreate):
+    id: int
+
+
+class InboundLinkCreate(SafeTexts):
+    remark: str = Field(..., max_length=128)
+    inbound_id: int
+    port: int = Field(..., ge=0, le=65535)  # old rows may have 0
+    domain: str = Field(..., max_length=128)
+    host: str = Field(..., max_length=128)
+    sni: str = Field(..., max_length=128)
+    address: str = Field(..., max_length=128)
+    path: str = Field(..., max_length=400)
+    pbk: Optional[str] = Field(None, max_length=400)
+    sid: Optional[str] = Field(None, max_length=400)
+    spx: Optional[str] = Field(None, max_length=400)
+    # saved as JSON in 400 characters: more of the longest value would not fit
+    alpns: Optional[List[ALPN]] = Field(None, max_items=33)
     enable: bool
     develop: bool
+    network: InboundNetwork = InboundNetwork.ws
+    finger_print: InboundFingerPrint = InboundFingerPrint.default
     security: InboundSecurity = InboundSecurity.default
     type: InboundType = InboundType.default
-    flow: Optional[InboundFlow]
 
-
-class InboundCreate(InboundBase):
     @validator("remark")
     def validate_remark(cls, remark: str):
         if not remark:
@@ -78,22 +115,94 @@ class InboundCreate(InboundBase):
 
         return remark
 
+    class Config:
+        # the columns are text; without validate_all a default stays a member
+        use_enum_values = True
+        validate_all = True
 
-class InboundModify(InboundBase):
+
+class InboundLinkModify(InboundLinkCreate):
     id: int
 
 
-class InboundResponse(InboundBase):
-    id: int
-    host: HostResponse
-    created_at: datetime
-    modified_at: datetime
+class ReadableAlpnGetter(GetterDict):
+    """One old row with an unreadable ALPN must not break the whole list."""
 
-    def dict(cls, *args, **kwargs):
-        return super().dict(*args, **kwargs)
+    def get(self, key: Any, default: Any = None) -> Any:
+        if key != "alpns":
+            return super().get(key, default)
+        try:
+            alpns = self._obj.alpns
+        except ValueError:
+            return None
+        readable = isinstance(alpns, list) and all(
+            isinstance(alpn, str) and not UNSAFE_TEXT.search(alpn) for alpn in alpns
+        )
+        return alpns if readable else None
+
+
+class InboundLinkResponse(BaseModel):
+    id: int
+    inbound_id: int
+    remark: Optional[str]
+    port: Optional[int]
+    domain: Optional[str]
+    host: Optional[str]
+    sni: Optional[str]
+    address: Optional[str]
+    path: Optional[str]
+    pbk: Optional[str]
+    sid: Optional[str]
+    spx: Optional[str]
+    alpns: Optional[List[str]]
+    enable: Optional[bool]
+    develop: Optional[bool]
+    network: Optional[str]
+    finger_print: Optional[str]
+    security: Optional[str]
+    type: Optional[str]
+    pinned: bool
+    preview: Optional[str]
+    created_at: Optional[datetime]
+    modified_at: Optional[datetime]
 
     class Config:
         orm_mode = True
+        getter_dict = ReadableAlpnGetter
+
+
+class SavedSettingsGetter(GetterDict):
+    """Reads these from the saved settings; the columns with such names are unused."""
+
+    def get(self, key: Any, default: Any = None) -> Any:
+        if key in ("port", "network", "security"):
+            return (self._obj.settings or {}).get(key)
+        return super().get(key, default)
+
+
+class InboundResponse(BaseModel):
+    id: int
+    remark: Optional[str]
+    host_id: int
+    host: HostResponse
+    key: int
+    type: InboundType
+    protocol: str
+    flow: Optional[InboundFlow]
+    enable: Optional[bool]
+    port: Optional[int]
+    network: Optional[str]
+    security: Optional[str]
+    x_ui_state: str
+    missing_since: Optional[datetime]
+    other_protocol: Optional[str]
+    links: List[InboundLinkResponse]
+    created_at: datetime
+    modified_at: datetime
+
+    class Config:
+        orm_mode = True
+        getter_dict = SavedSettingsGetter
 
 
 class InboundsResponse(BaseModel):

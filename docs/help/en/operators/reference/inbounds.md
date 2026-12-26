@@ -1,41 +1,87 @@
-# Inbounds
+# Inbounds and links
 
-An inbound is one entry on a server, made in its 3x-ui panel. The **Inbounds** page tells Elora which entries exist, so that it can add customers to them. Elora does not create the inbound on the server: make it in 3x-ui first.
+An inbound in Elora stands for one inbound on an x-ui server. Its links are what customers get in their subscription. Both are on the **Inbounds** page of the panel, which only owners can open.
 
-## Fields
+## Fields and columns
 
-Elora works with these fields:
+### The list of inbounds
+
+| Column | Meaning |
+|---|---|
+| **Name** | The name in Elora. Customers do not see it. |
+| **Host** | The x-ui server it is on. |
+| **Type** | Protocol, network and security. After the first read they come from x-ui. |
+| **Port** | The port in x-ui. It is empty until x-ui was read. |
+| **Accounts on** | Whether Elora manages accounts on this inbound and shows its links. |
+| **x-ui state** | What x-ui said last. See the next table. |
+| **Links** | The number of links, or for example "1 of 3 shown" when customers do not get all of them. |
+
+The search looks in the names of the inbound and its host, and in the name, search label, address, request host and SNI of its links.
+
+### x-ui state
+
+| State | Meaning | What to do |
+|---|---|---|
+| **OK** | x-ui has the inbound, and it is on. | Nothing. |
+| **Not read yet** | Elora has not read it from x-ui yet. | Wait, or refresh the host. |
+| **Off in x-ui** | The inbound is switched off in x-ui. | Switch it on in x-ui if customers should use it. |
+| **Not reached** | The server did not answer, or refused the sign-in. | Check the server and its sign-in details on the **Hosts** page. |
+| **Missing in x-ui** | x-ui has no inbound with this ID. | Correct the ID, or delete the inbound here. |
+| **Other type in x-ui** | x-ui has another protocol under this ID. | If the inbound has another ID now, edit the ID here. |
+| **Host is off** | The host is disabled. | Enable the host if customers should use it. |
+
+### An inbound
 
 | Field | Meaning |
 |---|---|
-| **Remark** | The name shown in the panel |
-| **Key** | The ID of the inbound in the 3x-ui panel. It must be exactly right |
-| **Host** | The server the inbound is on |
-| **Type** | The protocol: VLESS, VMESS, Trojan or Shadowsocks. It must match 3x-ui |
-| **Flow** | The flow of VLESS customers. Choose **None** if 3x-ui does not use one |
-| **Enable** | Off means Elora does not manage this inbound and its configs disappear from the subscription |
+| **Name** | Required, up to 128 characters. |
+| **Host** | The x-ui server. |
+| **x-ui id** | The ID of the inbound in x-ui. |
+| **Type** | Asked only until x-ui was read. After that, x-ui says it. |
+| **Flow** | The flow for the accounts and links of this inbound. |
+| **Accounts on** | See the list above. |
 
-The other fields are notes about the inbound. What the customer's app receives comes from the **Inbound Configs** page. These notes are **Port**, **Domain**, **Request Host**, **SNI**, **Address**, **Path**, **Security** and **Develop**. The form still asks for **Port**, **Domain** and **Security**.
+### A link
+
+| Field | Meaning |
+|---|---|
+| **Name** | The text that names the link for the customer. |
+| **Inbound** | The inbound it belongs to. You can move a link to another one. |
+| **Address**, **Port** | Where the customer's app connects. |
+| **Request Host**, **SNI**, **Path**, **ALPN**, **Finger Print**, **Security**, **Network** | Written into the link. They must fit the inbound in x-ui. |
+| **PBK**, **SID**, **SPX** | Needed only for REALITY: public key, short ID and spider path. |
+| **Search label** | Never in the link itself. The search uses it. |
+| **Type** | Only VLESS works today. Any other type is sent to customers as VLESS. |
+| **Enable** | Off: no customer gets the link. |
+| **Develop (test only)** | On: customers do not get the link in their normal subscription. |
 
 ## Actions
 
-**New inbound** at the top of the page adds an inbound. The **Host** list above the table shows the inbounds of one server. The other actions are in the ⋮ menu of each row.
-
-- **Edit** changes the fields.
-- **Delete Clients** removes all Elora customers from this inbound on the server. If the inbound is on, active customers are added again within about a minute.
-- **Delete** removes the inbound and its configs from Elora. Customers stay on the server.
+- **New inbound** adds an inbound that already exists in x-ui. It creates nothing in x-ui.
+- **Links** opens the links of an inbound. There you can add, edit, duplicate and delete them, and copy a sample. A sample does not work for connecting: each customer gets their own ID in the link.
+- **Duplicate** makes a copy of a link, with " Clone" after its name and **Develop (test only)** on. Edit it and switch that off when it is ready.
+- **Edit** changes the inbound.
+- **Delete clients** deletes the accounts that Elora made on this inbound from x-ui. While **Accounts on** is on, Elora adds active accounts again.
+- **Delete** removes the inbound and all its links from Elora. Customers no longer get these links. The inbound in x-ui stays.
+- **Refresh**, in the row's actions on the **Hosts** page, reads all inbounds of that host from x-ui at once.
 
 ## Rules and limits
 
-- Only owners can open this page.
-- One host cannot have two inbounds with the same **Key**.
+- One host cannot have two inbounds with the same **x-ui id**.
 - After you add an inbound, all active accounts of its zone are added to it within about a minute.
-- Elora names its customers on the server with the key, an underscore and the client ID, for example `3_ali`. A client you made by hand in 3x-ui with a name like this is removed. Clients with other names are left alone.
-- A change of **Domain** on an existing inbound is not saved. This does not affect customers.
-- **Delete Clients** closes its window even when the server refuses. Check the result in 3x-ui.
+- Elora names its customers on the server with the **x-ui id**, an underscore and the client ID, for example `3_ali`. A client you made by hand in x-ui with a name like this is removed. Clients with other names are left alone.
+- Elora reads x-ui by itself, whenever it adds new accounts. Use **Refresh** when you do not want to wait.
+- Customers get a link only when the link, its inbound and its host are all on, and the link is not for testing only.
+- To test a link with **Develop (test only)** on, add `?develop=true` to the end of a subscription link and open that link in your app.
+- Customers see a change after their app updates the subscription.
+- **Test** on the **Hosts** page says when an inbound that is on here is missing or off in x-ui.
+- While an inbound is **Missing in x-ui** or has **Other type in x-ui**, Elora adds, changes and deletes no accounts on it by itself. Customers keep its links. When x-ui has the right inbound again, Elora goes on.
+- Switching **Accounts on** off hides the links. It does not delete the accounts that are already in x-ui.
+- The settings of a link are not copied from x-ui. When you change the port or the security in x-ui, change the links too.
+- The old **Inbound Configs** page is gone. Its entries are the links here, and its address opens this page. Old entries without an inbound are not shown.
 
 ## Related pages
 
 - [Add a server](../how-to/add-a-server.md)
 - [Hosts](hosts.md)
-- [Inbound Configs](inbound-configs.md)
+- [Subscription link](subscription-link.md)

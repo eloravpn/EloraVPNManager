@@ -62,12 +62,10 @@ ROUTES = {
     ("POST", "/api/inbounds/"): ("inbound.created",),
     ("PUT", "/api/inbounds/{inbound_id}"): ("inbound.edited",),
     ("DELETE", "/api/inbounds/{inbound_id}"): ("inbound.deleted",),
-    ("POST", "/api/inbound-configs/"): ("inbound_config.created",),
-    ("PUT", "/api/inbound-configs/{inbound_config_id}"): ("inbound_config.edited",),
-    ("DELETE", "/api/inbound-configs/{inbound_config_id}"): ("inbound_config.deleted",),
-    ("POST", "/api/inbound-configs/{inbound_config_id}/copy"): (
-        "inbound_config.copied",
-    ),
+    ("POST", "/api/inbound-links/"): ("inbound_link.created",),
+    ("PUT", "/api/inbound-links/{link_id}"): ("inbound_link.edited",),
+    ("DELETE", "/api/inbound-links/{link_id}"): ("inbound_link.deleted",),
+    ("POST", "/api/inbound-links/{link_id}/copy"): ("inbound_link.copied",),
     ("POST", "/api/orders/"): ("order.created", "order.paid"),
     ("PUT", "/api/orders/{order_id}"): ("order.edited",),
     ("POST", "/api/orders/{order_id}/pay"): ("order.paid", "payment.paid"),
@@ -113,6 +111,11 @@ ROUTES = {
     ("PUT", "/api/payment-accounts/{account_id}"): ("payment_account.edited",),
     ("DELETE", "/api/payment-accounts/{account_id}"): ("payment_account.deleted",),
     ("POST", "/api/middleware/hosts/{host_id}/test-connection"): "changes nothing",
+    (
+        "POST",
+        "/api/middleware/hosts/{host_id}/refresh",
+    ): "copies state from the servers",
+    ("POST", "/api/middleware/hosts/test-connection"): "changes nothing",
     ("POST", "/api/middleware/inbounds/{inbound_id}/delete-all-clients"): (
         "inbound.clients_deleted",
     ),

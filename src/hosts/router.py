@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -15,6 +15,7 @@ from src.hosts.schemas import (
     HostZoneCreate,
     HostZoneModify,
 )
+from src.inbounds.refresh import refresh_saved_host
 
 host_router = APIRouter()
 host_zone_router = APIRouter()
@@ -23,6 +24,7 @@ host_zone_router = APIRouter()
 @host_router.post("/hosts/", tags=["Host"], response_model=HostResponse)
 def add_host(
     host: HostCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_owner),
 ):
@@ -38,6 +40,8 @@ def add_host(
     except IntegrityError:
         raise HTTPException(status_code=409, detail="Host already exists")
 
+    if db_host.enable:
+        background_tasks.add_task(refresh_saved_host, db_host.id)
     return db_host
 
 
@@ -45,6 +49,7 @@ def add_host(
 def modify_host(
     host_id: int,
     host: HostModify,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_owner),
 ):
@@ -54,9 +59,13 @@ def modify_host(
 
     try:
         db_host = service.update_host(db=db, db_host=db_host, modify=host)
+    except service.PasswordRequired:
+        raise HTTPException(status_code=400, detail=service.PASSWORD_REQUIRED)
     except IntegrityError as error:
         raise HTTPException(status_code=409, detail="Host already exists")
 
+    if db_host.enable:
+        background_tasks.add_task(refresh_saved_host, db_host.id)
     return db_host
 
 
@@ -107,6 +116,7 @@ def get_hosts(
     sort: str = None,
     enable: int = -1,
     q: str = None,
+    zone_id: int = 0,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_owner),
 ):
@@ -122,7 +132,13 @@ def get_hosts(
                 )
 
     hosts, count = service.get_hosts(
-        db=db, offset=offset, limit=limit, enable=enable, q=q, sort=sort
+        db=db,
+        offset=offset,
+        limit=limit,
+        enable=enable,
+        q=q,
+        sort=sort,
+        host_zone_id=zone_id,
     )
 
     return {"hosts": hosts, "total": count}

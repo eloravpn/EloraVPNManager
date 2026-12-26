@@ -19,10 +19,17 @@ from src.accounts.service import (
 )
 from src.commerce.service import get_reserved_order
 from src.database import GetDB
-from src.hosts.schemas import HostResponse
+from src.hosts.schemas import HostConnection
 from src.hosts.service import get_host
+from src.inbounds.refresh import (
+    NO_ANSWER,
+    apply_list,
+    apply_reply,
+    contact_error,
+    record_contact,
+)
 from src.inbounds.service import get_inbounds
-from src.middleware.x_ui import XUI
+from src.middleware.x_ui import XUI, XUIAuthenticationError
 from src.messages import (
     REMOVAL_WARNING_NOTIFICATION,
     USER_NOTIFICATION_ACCOUNT_EXPIRED_RESERVE,
@@ -46,8 +53,13 @@ def _close_xui_cache(cache: Dict[int, Optional[XUI]]) -> None:
 
 
 def _get_xui_for_host(
-    db, host_id: int, cache: Dict[int, Optional[XUI]], host_obj=None
+    db,
+    host_id: int,
+    cache: Dict[int, Optional[XUI]],
+    host_obj=None,
+    errors: Optional[Dict[int, Optional[str]]] = None,
 ) -> Optional[XUI]:
+    """`errors` gets the text for the admin when the sign-in fails."""
     if host_id in cache:
         return cache[host_id]
 
@@ -57,11 +69,18 @@ def _get_xui_for_host(
         return None
 
     try:
-        xui = XUI(host=HostResponse.from_orm(host))
+        xui = XUI(host=HostConnection.from_orm(host))
         cache[host_id] = xui
         return xui
     except Exception as error:
-        logger.error(f"Could not connect to host {host.name}: {error}")
+        # any other text can quote the API token or the panel path
+        ours = isinstance(error, XUIAuthenticationError)
+        logger.error(
+            f"Could not connect to host {host.name}: "
+            f"{error if ours else type(error).__name__}"
+        )
+        if errors is not None:
+            errors[host_id] = contact_error(error)
         cache[host_id] = None
         return None
 
@@ -79,6 +98,10 @@ def delete_client_in_all_inbounds(db, db_account: Account) -> None:
                 logger.info("Skip this inbound because it is disabled.")
                 continue
 
+            if inbound.paused:
+                logger.info("Skip this inbound: missing or another type in x-ui.")
+                continue
+
             xui = _get_xui_for_host(db, inbound.host_id, xui_cache, inbound.host)
             if xui is None:
                 continue
@@ -89,9 +112,7 @@ def delete_client_in_all_inbounds(db, db_account: Account) -> None:
                 inbound.key, db_account.email
             )
 
-            logger.info(
-                f"Account unique Email for this inbound is {account_unique_email} and uuid is {db_account.uuid}"
-            )
+            logger.info(f"Account id {db_account.id}, inbound key {inbound.key}")
 
             client_stat = xui.api.get_client_stat(email=account_unique_email)
 
@@ -127,6 +148,10 @@ def update_client_in_all_inbounds(
                 logger.info("Skip this inbound because it is disabled.")
                 continue
 
+            if inbound.paused:
+                logger.info("Skip this inbound: missing or another type in x-ui.")
+                continue
+
             xui = _get_xui_for_host(db, inbound.host_id, xui_cache, inbound.host)
             if xui is None:
                 continue
@@ -147,7 +172,7 @@ def update_client_in_all_inbounds(
                     enable=enable,
                     ip_limit=db_account.ip_limit,
                     flow=inbound.flow,
-                    protocol=inbound.type,
+                    protocol=inbound.protocol,
                 )
                 if not updated:
                     logger.error(
@@ -175,6 +200,8 @@ def clean_up_inbounds() -> None:
         xui_cache: Dict[int, Optional[XUI]] = {}
         try:
             inbounds, count = get_inbounds(db=db, enable=1)
+            # a rollback would expire them: a deleted or edited row in mid-run
+            db.expunge_all()
             for inbound in inbounds:
                 try:
                     if (
@@ -195,13 +222,21 @@ def clean_up_inbounds() -> None:
                     if xui is None:
                         continue
 
-                    remote_inbound_clients = xui.api.get_inbound_clients(inbound.key)
+                    remote_inbound = xui.api.get_inbound(inbound.key)
 
-                    if remote_inbound_clients is None:
+                    if remote_inbound is None:
                         logger.warning(
-                            f"Remote clients is None in Inbound Remark: {inbound.remark} with key {inbound.key} in {inbound.host.name}"
+                            f"No reply for Inbound Remark: {inbound.remark} with key {inbound.key} in {inbound.host.name}"
                         )
                         continue
+
+                    if not apply_reply(db, inbound, remote_inbound):
+                        logger.warning(
+                            f"Inbound {inbound.id} is paused or edited meanwhile: no cleanup"
+                        )
+                        continue
+
+                    remote_inbound_clients = xui.api.clients_in(remote_inbound)
 
                     emails_to_disable: List[str] = []
                     emails_to_enable: List[str] = []
@@ -249,7 +284,7 @@ def clean_up_inbounds() -> None:
                                     enable=by_email.enable,
                                     ip_limit=by_email.ip_limit,
                                     flow=inbound.flow,
-                                    protocol=inbound.type,
+                                    protocol=inbound.protocol,
                                 ):
                                     logger.error(
                                         f"Failed to update client {client_email} in inbound {inbound.key}; will retry"
@@ -302,7 +337,9 @@ def clean_up_inbounds() -> None:
                             )
 
                 except Exception as error:
-                    logger.error(error)
+                    logger.error(
+                        f"Could not clean up inbound {inbound.id}: {type(error).__name__}"
+                    )
         finally:
             _close_xui_cache(xui_cache)
     end = datetime.utcnow().timestamp()
@@ -315,11 +352,16 @@ def sync_new_accounts() -> None:
         start = datetime.utcnow().timestamp()
 
         xui_cache: Dict[int, Optional[XUI]] = {}
+        # by host: None once x-ui answered, else the error text
+        contacts: Dict[int, Optional[str]] = {}
+        remote_lists: Dict[int, Optional[List[dict]]] = {}
         try:
             active_accounts = get_accounts(
                 db=db, return_with_count=False, filter_enable=True, enable=True
             )
             inbounds, count = get_inbounds(db=db, enable=1)
+            # a rollback would expire them: a deleted or edited row in mid-run
+            db.expunge_all()
             for inbound in inbounds:
                 host_name = inbound.host.name if inbound.host else str(inbound.host_id)
                 try:
@@ -333,19 +375,35 @@ def sync_new_accounts() -> None:
 
                     logger.info(f"Host {host_name} Inbound Remark: {inbound.remark}")
 
+                    host_id = inbound.host_id
                     xui = _get_xui_for_host(
-                        db, inbound.host_id, xui_cache, inbound.host
+                        db, host_id, xui_cache, inbound.host, contacts
                     )
                     if xui is None:
                         continue
 
-                    remote_inbound_clients = xui.api.get_inbound_clients(inbound.key)
+                    contacts.setdefault(host_id, NO_ANSWER)
+                    remote_inbound = xui.api.get_inbound(inbound.key)
 
-                    if remote_inbound_clients is None:
+                    if remote_inbound is None:
                         logger.warning(
-                            f"Remote clients is None in Inbound Remark: {inbound.remark} with key {inbound.key} in {host_name}"
+                            f"No reply for Inbound Remark: {inbound.remark} with key {inbound.key} in {host_name}"
+                        )
+                        if host_id not in remote_lists:
+                            remote_lists[host_id] = xui.api.list_inbounds()
+                        if remote_lists[host_id] is not None:
+                            contacts[host_id] = None
+                            apply_list(db, [inbound], remote_lists[host_id])
+                        continue
+
+                    contacts[host_id] = None
+                    if not apply_reply(db, inbound, remote_inbound):
+                        logger.warning(
+                            f"Inbound {inbound.id} is paused or edited meanwhile: nothing added"
                         )
                         continue
+
+                    remote_inbound_clients = xui.api.clients_in(remote_inbound)
 
                     remote_emails = {
                         client.get("email", "")
@@ -354,7 +412,7 @@ def sync_new_accounts() -> None:
                     }
                     entries_to_add = []
                     flow_value = inbound.flow if inbound.flow else ""
-                    proto_value = inbound.type
+                    proto_value = inbound.protocol
 
                     for account in active_accounts:
                         if not account.enable:
@@ -390,9 +448,11 @@ def sync_new_accounts() -> None:
                             )
                 except Exception as error:
                     logger.error(
-                        f"Could not sync new accounts in host {host_name} inbound {inbound.remark}[{inbound.key}]: {error}"
+                        f"Could not sync new accounts in host {host_name} inbound {inbound.remark}[{inbound.key}]: {type(error).__name__}"
                     )
                     continue
+            for host_id, error_text in contacts.items():
+                record_contact(db, host_id, error_text)
         finally:
             _close_xui_cache(xui_cache)
         end = datetime.utcnow().timestamp()

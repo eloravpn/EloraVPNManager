@@ -26,6 +26,20 @@ Spec: [Orders, payments and accounting review](superpowers/specs/2026-12-22-orde
 | 3 | Accounting views: statement, money report | P-02, P-03, P-05 to P-07 | Released in v1.26.0; [plan](superpowers/plans/2026-12-22-accounting-views.md) |
 | 4 | One consistent panel | U-06 to U-08 | Released in v1.26.0; [plan](superpowers/plans/2026-12-22-one-consistent-panel.md) |
 
+## Hosts and inbounds
+
+Spec: [Merged inbounds and host setup](superpowers/specs/2026-12-24-merged-inbounds-design.md)
+
+| Phase | Outcome | Findings | Status |
+|---|---|---|---|
+| 1 | Safe reading from x-ui and a connection test that says what is wrong | H-05, H-06, H-08 | In review: [plan](superpowers/plans/2026-12-24-safe-host-reading.md) |
+| 2 | Inbounds and Inbound Configs are one entity; customers' links stay the same | H-01 | Built, not merged: [plan](superpowers/plans/2026-12-25-one-inbound-entity.md) |
+| 3 | Correct links for today's four types, following x-ui | H-02, H-03 | Approved |
+| 4 | New host form: connect, pick several inbounds, save; turning a host off turns off its inbounds; safe removal | H-04, H-07 | Approved |
+| 5 | More types: Shadowsocks 2022, Hysteria 1 and 2, TUIC, MASQUE, MTProto | H-09 | Approved |
+| 6 | All 14 x-ui types: WireGuard, AmneziaWG, HTTP, Mixed, Tunnel, TUN | - | Approved |
+| 7 | Old table and columns dropped; live checks | - | Approved |
+
 ## Docker and full CI/CD
 
 Spec: [Docker and full CI/CD](superpowers/specs/2026-12-24-docker-cicd-design.md). Plan: [implementation plan](superpowers/plans/2026-12-24-docker-cicd.md)

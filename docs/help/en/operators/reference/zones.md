@@ -23,11 +23,11 @@ A zone is a group of servers. Each account belongs to one zone and works on all 
 - An account you make by hand on the **Accounts** page is not checked against **Max Account**.
 - Turning **Enable** off does not stop sales or connections in the zone. To stop new accounts, set **Max Account** to 0, or remove the zone from the plans on the **Services** page.
 - A zone that has accounts or orders cannot be deleted.
-- Deleting an empty zone also deletes its hosts, inbounds and inbound configs from the panel. It cannot be undone.
+- Deleting an empty zone also deletes its hosts, inbounds and links from the panel. It cannot be undone.
 - In the sort list use **Created** or **Modified**. The other choices show an error on this page.
 
 ## Related pages
 
-- [Servers and configs](../concepts/servers-and-configs.md)
+- [Servers and links](../concepts/servers-and-configs.md)
 - [Hosts](hosts.md)
 - [Services](services.md)

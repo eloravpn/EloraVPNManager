@@ -1,4 +1,4 @@
-"""Idempotent script to seed local test accounts & sample inbound configs for QA testing
+"""Idempotent script to seed local test accounts & sample links for QA testing
 of subscription headers (modern apps) and legacy top-of-list Persian status configs.
 
 Run:
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from src.accounts.models import Account
 from src.database import SessionLocal
-from src.inbound_configs.models import InboundConfig
+from src.inbounds.models import InboundLink
 from src.inbounds.schemas import (
     InboundFingerPrint,
     InboundNetwork,
@@ -25,10 +25,10 @@ from src.subscription.service import (
     build_subscription_headers,
 )
 
-GB = 1024 ** 3
-MB = 1024 ** 2
+GB = 1024**3
+MB = 1024**2
 
-SAMPLE_INBOUND_CONFIGS = [
+SAMPLE_LINKS = [
     {
         "inbound_id": 2,
         "remark": "🇩🇪 Germany Test 1",
@@ -40,10 +40,10 @@ SAMPLE_INBOUND_CONFIGS = [
         "path": "/ws",
         "enable": True,
         "develop": False,
-        "finger_print": InboundFingerPrint.chrome,
-        "security": InboundSecurity.tls,
-        "network": InboundNetwork.ws,
-        "type": InboundType.VLESS,
+        "finger_print": InboundFingerPrint.chrome.value,
+        "security": InboundSecurity.tls.value,
+        "network": InboundNetwork.ws.value,
+        "type": InboundType.VLESS.value,
     },
     {
         "inbound_id": 2,
@@ -56,10 +56,10 @@ SAMPLE_INBOUND_CONFIGS = [
         "path": "/ws",
         "enable": True,
         "develop": False,
-        "finger_print": InboundFingerPrint.chrome,
-        "security": InboundSecurity.tls,
-        "network": InboundNetwork.ws,
-        "type": InboundType.VLESS,
+        "finger_print": InboundFingerPrint.chrome.value,
+        "security": InboundSecurity.tls.value,
+        "network": InboundNetwork.ws.value,
+        "type": InboundType.VLESS.value,
     },
 ]
 
@@ -150,10 +150,10 @@ def seed():
     db = SessionLocal()
     now_utc = datetime.utcnow().replace(microsecond=0)
     try:
-        # 1. Ensure sample inbound configs exist so VPN apps see real nodes
-        if db.query(InboundConfig).count() == 0:
-            for cfg in SAMPLE_INBOUND_CONFIGS:
-                db.add(InboundConfig(**cfg))
+        # 1. Ensure sample links exist so VPN apps see real nodes
+        if db.query(InboundLink).count() == 0:
+            for link in SAMPLE_LINKS:
+                db.add(InboundLink(**link))
             db.commit()
 
         # 2. Upsert the 7 QA test accounts
@@ -185,8 +185,12 @@ def seed():
         for case_name, acc, headers, remark in results:
             print(f"=== {case_name} ===")
             print(f"URL:        http://localhost:8000/api/sub/{acc.uuid}")
-            print(f"Legacy URL: http://localhost:8000/api/sub/{acc.uuid}?plain=true&info=true")
-            print(f"Header:     Subscription-Userinfo: {headers['Subscription-Userinfo']}")
+            print(
+                f"Legacy URL: http://localhost:8000/api/sub/{acc.uuid}?plain=true&info=true"
+            )
+            print(
+                f"Header:     Subscription-Userinfo: {headers['Subscription-Userinfo']}"
+            )
             print(f"Title:      {acc.user_title}")
             print(f"Legacy Top: {remark} (len={len(remark)})")
             print()

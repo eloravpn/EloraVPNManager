@@ -10,7 +10,7 @@ Give each person who works in the panel their own login, and see who did what.
 | Role | Can do |
 |---|---|
 | **Admin** | The daily work: customers, orders, payments, accounts, messages |
-| **Owner** | Everything an admin can, and also **Admins**, **Settings**, **Zones**, **Hosts**, **Inbounds**, **Inbound Configs**, bank accounts and their bonus rules |
+| **Owner** | Everything an admin can, and also **Admins**, **Settings**, **Zones**, **Hosts**, **Inbounds**, bank accounts and their bonus rules |
 
 - Have at least two owners. If one cannot sign in, the other can help.
 - An admin is never deleted, only disabled. Old payments and orders keep the username of the person who handled them. For the same reason a username never changes and is never used again.

@@ -10,26 +10,18 @@ import Http from 'components/httpService/Http';
 import Switch from 'components/formik/switch';
 import useHosts from 'hooks/useHosts';
 import Button from 'components/button';
+import { formValues } from 'utils';
+
+const KEY = 'x-ui id must be a whole number';
 
 const validationSchema = yup.object({
-  remark: yup.string().required(),
-  host_id: yup.number().required(),
-  key: yup.number().required(),
-  port: yup.number().required(),
-  security: yup.string().required(),
-  type: yup.string().required(),
-  enable: yup.boolean().required(),
-  develop: yup.boolean().required(),
-  domain: yup
-    .string()
-    .matches(
-      /(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9][a-z0-9-]{0,61}[a-z0-9]/,
-      'Is not in correct Domain'
-    )
-    .required()
+  remark: yup.string().trim().max(128).required().label('Name'),
+  host_id: yup.number().required().label('Host'),
+  key: yup.number().typeError(KEY).integer(KEY).required('x-ui id is required'),
+  type: yup.string().required()
 });
 
-const types = [
+export const types = [
   { id: 'vless', name: 'VLESS' },
   { id: 'vmess', name: 'VMESS' },
   { id: 'trojan', name: 'Trojan' },
@@ -42,28 +34,22 @@ const flows = [
   { id: 'xtls-rprx-vision-udp443', name: 'xtls-rprx-vision-udp443' }
 ];
 
-const securities = [
-  { id: 'tls', name: 'TLS' },
-  { id: 'reality', name: 'REALITY' },
-  { id: 'none', name: 'None' }
-];
-
 const initialForm = {
-  id: '',
   remark: '',
-  key: '',
   host_id: '',
-  port: '',
-  domain: 'test.elora',
-  request_host: '',
-  sni: '',
-  address: 'test.elora',
-  path: '',
-  enable: true,
-  develop: false,
+  key: '',
   type: 'vless',
-  security: ''
+  flow: null,
+  enable: true
 };
+
+// the form's own fields from a saved inbound; old rows may hold null
+const editForm = (inbound) => ({
+  ...formValues(initialForm, inbound),
+  id: inbound.id,
+  remark: inbound.remark ?? '',
+  enable: Boolean(inbound.enable)
+});
 
 const AddEdit = (props) => {
   const { refrence, initial, createRow, editRow } = props;
@@ -108,7 +94,7 @@ const AddEdit = (props) => {
 
   return (
     <Formik
-      initialValues={initial || initialForm}
+      initialValues={initial?.id ? editForm(initial) : initialForm}
       validationSchema={validationSchema}
       onSubmit={(values) => {
         initial.id ? handleEdit(values) : handleCreate(values);
@@ -118,48 +104,25 @@ const AddEdit = (props) => {
         <Form>
           <Grid container spacing={12} rowSpacing={2}>
             <Grid item xs={12} md={4}>
-              <TextField name="remark" label="Remark" />
+              <TextField name="remark" label="Name" />
             </Grid>
-            <Grid item xs={12} md={4}>
-              <TextField name="key" label="Key" helperText="Your inbounad id in X-UI panel" />
-            </Grid>
-            <Grid item xs={12} md={4}>
-              <TextField name="port" label="Port" helperText="Your inbounad port in X-UI panel" />
-            </Grid>
-            <Grid item xs={12} md={4}>
-              <TextField
-                name="domain"
-                label="Domain"
-                helperText="Your inbounad domain in X-UI panel"
-              />
-            </Grid>
-            <Grid item xs={12} md={4}>
-              <TextField name="request_host" label="Request Host" />
-            </Grid>
-            <Grid item xs={12} md={4}>
-              <TextField name="sni" label="SNI" />
-            </Grid>
-            <Grid item xs={12} md={4}>
-              <TextField name="address" label="Address" />
-            </Grid>
-            <Grid item xs={12} md={4}>
-              <TextField name="path" label="Path" />
-            </Grid>
-            <Grid item xs={12} md={4}>
-              <Select name="security" label="Security" options={securities} />
-            </Grid>{' '}
-            <Grid item xs={12} md={4}>
-              <Select name="flow" label="Flow" options={flows} />
-            </Grid>{' '}
-            <Grid item xs={12} md={4}>
-              <Select name="type" label="Type" options={types} />
-            </Grid>{' '}
             <Grid item xs={12} md={4}>
               <Select name="host_id" label="Host" options={hosts} isLoading={isLoading} />
             </Grid>
             <Grid item xs={12} md={4}>
-              <Switch name="enable" label="Enable" />
-              <Switch name="develop" label="Develop" />
+              <TextField name="key" label="x-ui id" helperText="The inbound's ID in x-ui" />
+            </Grid>
+            {/* after the first read x-ui says the type */}
+            {(!initial?.id || initial.x_ui_state === 'not_read') && (
+              <Grid item xs={12} md={4}>
+                <Select name="type" label="Type" options={types} />
+              </Grid>
+            )}
+            <Grid item xs={12} md={4}>
+              <Select name="flow" label="Flow" options={flows} />
+            </Grid>
+            <Grid item xs={12} md={4}>
+              <Switch name="enable" label="Accounts on" />
             </Grid>
           </Grid>
 

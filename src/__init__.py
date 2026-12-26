@@ -30,7 +30,6 @@ from src.logger import logger
 from src.database import Base, GetDB, engine
 from src.hosts.router import host_router as host_router
 from src.hosts.router import host_zone_router as host_zone_router
-from src.inbound_configs.router import router as inbound_config_router
 from src.inbounds.router import router as inbound_router
 from src.middleware.router import middleware_router
 from src.monitoring.router import router as monitoring_router
@@ -101,7 +100,6 @@ app.include_router(admin_router, prefix="/api", tags=["Admin"])
 app.include_router(user_router, prefix="/api", tags=["User"])
 app.include_router(account_router, prefix="/api", tags=["Account"])
 app.include_router(inbound_router, prefix="/api", tags=["Inbound"])
-app.include_router(inbound_config_router, prefix="/api", tags=["InboundConfig"])
 app.include_router(order_router, prefix="/api", tags=["Order"])
 app.include_router(service_router, prefix="/api", tags=["Service"])
 app.include_router(payment_router, prefix="/api", tags=["Payment"])

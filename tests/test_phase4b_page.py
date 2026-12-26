@@ -65,7 +65,7 @@ class PageCase(unittest.TestCase):
             ),
             (
                 None,
-                patch.object(sub_router, "get_inbound_configs", return_value=([], 0)),
+                patch.object(sub_router, "get_links_of_zone", return_value=[]),
             ),
             (
                 None,
