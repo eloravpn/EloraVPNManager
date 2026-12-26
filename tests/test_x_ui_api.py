@@ -273,6 +273,19 @@ class TestMHSANAEIAuthAndSession(unittest.TestCase):
             MHSANAEI(host=_make_connection(username="bearer"))
 
     @patch("src.middleware.x_ui._PanelSession")
+    def test_signing_in_logs_no_address(self, mock_session_cls):
+        session = mock_session_cls.return_value
+        ok = _json_response(200, {"success": True, "obj": "t1"})
+        session.get.return_value = session.post.return_value = ok
+        connection = _make_connection()
+        with self.assertLogs("uvicorn.default", "DEBUG") as logs:
+            xui = MHSANAEI(host=connection)
+        shown = "".join(logs.output)
+        self.assertNotIn(connection.domain, shown)
+        self.assertNotIn(xui._base_api_url, shown)
+        self.assertNotIn("://", shown)
+
+    @patch("src.middleware.x_ui._PanelSession")
     def test_every_request_uses_the_given_timeout(self, mock_session_cls):
         session = mock_session_cls.return_value
         ok = _json_response(200, {"success": True, "obj": "t1"})

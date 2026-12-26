@@ -162,7 +162,6 @@ class MHSANAEI:
             self._host.port,
             normalized_path,
         )
-        logger.debug(f"Base URL is: {base_url}")
         return base_url
 
     @staticmethod
@@ -298,7 +297,6 @@ class MHSANAEI:
         if pre_csrf:
             headers["X-CSRF-Token"] = pre_csrf
 
-        logger.debug(f"Try login with url: {login_url}")
         req = self._session.post(
             login_url,
             json=payload,
