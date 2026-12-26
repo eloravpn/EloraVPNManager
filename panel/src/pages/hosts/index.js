@@ -54,12 +54,12 @@ const Hosts = () => {
   };
 
   const createRow = (data) => {
-    gridRef.current.createRow(data);
+    gridRef.current?.createRow(data);
     setItem({});
   };
 
   const editRow = (data) => {
-    gridRef.current.editRow(data);
+    gridRef.current?.editRow(data);
     setItem({});
   };
 
@@ -186,6 +186,13 @@ const Hosts = () => {
               icon: 'edit',
               color: 'primary',
               name: 'Edit'
+            },
+            {
+              // the form takes the settings and the inbounds of this host for a new one
+              onClick: ({ row }) => handleEdit({ row: { ...row, id: undefined, copy_of: row.id } }),
+              icon: 'content_copy',
+              color: 'primary',
+              name: 'Copy'
             }
           ]}
           paginateServ={false}

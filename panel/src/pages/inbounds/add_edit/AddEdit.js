@@ -28,7 +28,7 @@ export const types = [
   { id: 'shadowsocks', name: 'Shadowsocks' }
 ];
 
-const flows = [
+export const flows = [
   { id: null, name: 'None' },
   { id: 'xtls-rprx-vision', name: 'xtls-rprx-vision' },
   { id: 'xtls-rprx-vision-udp443', name: 'xtls-rprx-vision-udp443' }
