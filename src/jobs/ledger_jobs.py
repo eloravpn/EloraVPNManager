@@ -1,6 +1,10 @@
 """A daily look at the books. It only reports: nothing here changes money."""
 
+from typing import Tuple
+
 from src import scheduler
+from src.activity.actor import as_job
+from src.activity.service import record_now
 from src.commerce.models import Order
 from src.commerce.schemas import OrderStatus
 from src.commerce.service import get_balance_differences
@@ -11,8 +15,8 @@ from src.telegram import utils
 MAX_LINES = 20
 
 
-def ledger_report(db) -> str:
-    """Text for the admin, empty when everything matches."""
+def ledger_report(db) -> Tuple[str, dict]:
+    """Text for the admin, empty when everything matches, and the counts."""
     lines = []
     differences = get_balance_differences(db)
     if differences:
@@ -36,14 +40,24 @@ def ledger_report(db) -> str:
             f"⚠️ {len(undeliverable)} paid order(s) without a service are never "
             f"delivered. Complete or cancel them: {ids}"
         )
-    return "\n".join(lines)
+    counts = {"balances": len(differences), "orders": len(undeliverable)}
+    return "\n".join(lines), counts
 
 
+@as_job("ledger check")
 def check_ledger() -> None:
     try:
         with GetDB() as db:
-            report = ledger_report(db)
+            report, counts = ledger_report(db)
         if report:
+            # first, so that it is kept when Telegram is not reached
+            record_now(
+                "ledger.mismatch",
+                result="failed",
+                summary=f"{counts['balances']} balances differ, "
+                f"{counts['orders']} paid orders cannot be delivered",
+                details=counts,
+            )
             utils.send_message_to_admin(message=report)
     except Exception:  # must not stop the scheduler
         logger.exception("ledger check failed")

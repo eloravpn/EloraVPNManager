@@ -38,8 +38,6 @@ Each admin chooses the groups they get under **Bot alerts** in their profile.
 | Top-ups that waited more than 3 hours | Payment | **Payment receipts** | Checked every 6 hours |
 | The customer canceled a request | Payment | **Payment receipts** | At once |
 | The card of a top-up reached no admin | Customer | **System problems** | At once. Decide it in the panel |
-| New order or new free test | Customer | **Customer messages** | At once |
-| A copy of a customer's message, for example when a service ends or the balance changes | Customer | **Customer messages** | After the customer got it, without sound |
 | A free test that failed | Customer | **System problems** | At once |
 | An order waits for room in a zone | Customer | **System problems** | Once for each order |
 | Error in an order | Customer | **System problems** | On every try, until you fix it |
@@ -47,11 +45,13 @@ Each admin chooses the groups they get under **Bot alerts** in their profile.
 | A balance does not match its transactions, or a paid order has no plan | Customer | **System problems** | Once a day, only when there is something to say |
 | An admin's Telegram was linked or unlinked | Customer | Always sent | At once, to the old account, the new one and every linked owner |
 
+New orders, new free tests and the messages customers get are not sent to admins. Owners find orders and tests in the [Activity Log](activity-log.md), and every message is on the [Notifications](notifications.md) page.
+
 ## Rules and limits
 
 - Several admins can use the bots. The first decision on a request counts.
 - Admins and owners have the same rights in the bots, with one difference: only owners can turn a bank account on or off or change its bonus.
-- If no admin wants **Payment receipts** or **System problems**, the linked owners get them anyway. **Customer messages** are different: if nobody wants them, nobody gets them.
+- If no admin wants **Payment receipts** or **System problems**, the linked owners get them anyway.
 - If no admin has linked a Telegram account, nobody gets any notice.
 - Press Start in both bots. Telegram does not let a bot write first.
 - A change of a token works after a restart. A linked account, a new role or a disabled admin counts at once.

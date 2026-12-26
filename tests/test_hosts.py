@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 import src.hosts.router as router
 import src.database as database
 import src.users.models  # noqa: F401
+from src.activity.models import ActivityLog
 from src.database import Base
 from src.hosts.models import Host, HostZone
 from src.hosts.schemas import HostConnection, HostCreate, HostModify, HostResponse
@@ -28,7 +29,12 @@ from src.inbounds.models import Inbound
 class HostPasswordTest(unittest.TestCase):
     def setUp(self):
         engine = create_engine("sqlite:///:memory:")
-        tables = [HostZone.__table__, Host.__table__, Inbound.__table__]
+        tables = [
+            ActivityLog.__table__,
+            HostZone.__table__,
+            Host.__table__,
+            Inbound.__table__,
+        ]
         Base.metadata.create_all(engine, tables=tables)
         self.db = Session(engine)
         self.addCleanup(self.db.close)

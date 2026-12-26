@@ -4,6 +4,7 @@ from typing import Optional, Any
 
 from sqlalchemy.orm import Session
 
+from src.activity.service import record
 from .models import ConfigSetting
 
 
@@ -32,12 +33,24 @@ def get_setting(db: Session, key: str, cast: Optional[type] = None) -> Optional[
     return None
 
 
+def _record_change(db: Session, key: str, change: str) -> None:
+    # never the value: some settings are secrets
+    record(
+        db,
+        "settings.edited",
+        summary=f"Setting {key} {change}",
+        details={"key": key, "change": change},
+    )
+
+
 def set_setting(db: Session, key: str, value: Any) -> None:
     """Set a configuration value in database"""
     value_type = get_value_type(value)
     serialized_value = serialize_value(value)
 
     setting = db.query(ConfigSetting).filter(ConfigSetting.key == key).first()
+    if setting is None or setting.value != serialized_value:
+        _record_change(db, key, "changed")
     if setting:
         setting.value = serialized_value
         setting.value_type = value_type
@@ -53,6 +66,7 @@ def delete_setting(db: Session, key: str) -> bool:
     """Delete a configuration value from database"""
     setting = db.query(ConfigSetting).filter(ConfigSetting.key == key).first()
     if setting:
+        _record_change(db, key, "deleted")
         db.delete(setting)
         db.commit()
         return True

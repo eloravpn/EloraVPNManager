@@ -45,6 +45,8 @@ You cannot disable yourself or change your own role. Change your own password in
 
 Open the **Activity** tab. It shows sign-ins, changes to admins, and changes to settings, bank accounts and orders, with the time and the IP address. For settings it shows only which ones changed, not their values. Nobody can change or delete these rows in the panel.
 
+What customers do, and all other events of the business, are in the [Activity Log](../reference/activity-log.md).
+
 Who approved or rejected a payment is on the **Payments** page.
 
 ## Check that it worked

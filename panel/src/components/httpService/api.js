@@ -1,4 +1,7 @@
 const api = {
+  activity: 'activity',
+  activityActions: 'activity/actions',
+  activitySettings: 'activity/settings',
   me: 'admin/me',
   admins: 'admins',
   notifications: 'notifications',

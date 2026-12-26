@@ -5,6 +5,7 @@ import unittest
 from datetime import datetime
 from unittest import mock
 
+from sqlalchemy import event
 from sqlalchemy.orm import sessionmaker
 
 from src.commerce import service as commerce_service
@@ -192,6 +193,50 @@ class PanelDecisionTest(ReviewerCase):
 
     def test_the_panel_is_told_the_reviewer(self):
         self.assertIn("reviewed_by", PaymentResponse.__fields__)
+        self.assertIn("reversed", PaymentResponse.__fields__)
+
+    def reverse(self, payment):
+        with mock.patch.object(commerce_service, "create_notification"):
+            commerce_service.reverse_payment(
+                self.db, payment, admin="boss", reason="fake"
+            )
+
+    def test_a_reversed_payment_is_not_a_rejected_one(self):
+        rejected = self.submit()
+        service.reject_topup(
+            self.db, payment_id=rejected.id, admin_id=HELPER, reason="blurry"
+        )
+        approved = self.submit()
+        self.tap("a", approved)
+        undone = self.submit()
+        self.tap("a", undone)
+        self.reverse(undone)
+
+        # the reports count by who approved it
+        self.assertEqual(
+            self.reviewer(undone), (PaymentStatus.canceled, "sara", HELPER)
+        )
+        rows, _ = commerce_service.get_payments(self.db)
+        self.assertEqual(
+            {row.id: row.reversed for row in rows},
+            {rejected.id: False, approved.id: False, undone.id: True},
+        )
+
+    def test_the_list_does_not_query_once_per_payment(self):
+        for _ in range(3):
+            payment = self.submit()
+            self.tap("a", payment)
+            self.reverse(payment)
+        self.db.expunge_all()
+        statements = []
+        event.listen(
+            self.db.get_bind(),
+            "before_cursor_execute",
+            lambda conn, cursor, statement, *args: statements.append(statement),
+        )
+        rows, _ = commerce_service.get_payments(self.db)
+        self.assertEqual([row.reversed for row in rows], [True] * 3)
+        self.assertEqual(len(statements), 3)  # count, payments, their transactions
 
 
 class AccountScreensTest(ReviewerCase):

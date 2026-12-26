@@ -115,6 +115,7 @@ class BulkExtendTest(unittest.TestCase):
             ),
             patch.object(router.service, "update_account", side_effect=capture),
             patch.object(router, "create_notification") as self.notify,
+            patch.object(router, "record"),
         ):
             router.bulk_extend_accounts(
                 db=MagicMock(),

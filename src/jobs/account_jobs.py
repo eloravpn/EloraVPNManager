@@ -7,6 +7,8 @@ from requests.exceptions import InvalidHeader
 
 from src import scheduler, config
 from src.logger import logger
+from src.activity.actor import as_job
+from src.activity.service import record
 from src.accounts.models import Account
 from src.accounts.service import (
     get_accounts,
@@ -598,6 +600,14 @@ def _apply_or_lift_ban(db, account: Account, banned_users: Dict[int, User]) -> b
     if user is not None and user.banned:
         if account.enable and _mark_ban(db, account, True, Account.enable):
             logger.info(f"Account {account.id} is disabled: its customer is banned")
+            record(
+                db,
+                "account.disabled",
+                user_id=account.user_id,
+                account_id=account.id,
+                summary=f"Account {account.email} disabled",
+                details={"reason": "customer banned"},
+            )
             update_account_status(db=db, db_account=account, enable=False)
             banned_users[user.id] = user
         return True
@@ -606,6 +616,14 @@ def _apply_or_lift_ban(db, account: Account, banned_users: Dict[int, User]) -> b
         db, account, False, Account.disabled_by_ban
     ):
         logger.info(f"Account {account.id} is enabled: the ban is lifted")
+        record(
+            db,
+            "account.enabled",
+            user_id=account.user_id,
+            account_id=account.id,
+            summary=f"Account {account.email} enabled",
+            details={"reason": "ban lifted"},
+        )
         update_account_status(db=db, db_account=account, enable=True)
     return False
 
@@ -624,6 +642,14 @@ def _review_account(db, account: Account, now: float, banned_users: Dict[int, Us
         logger.info(f"Account email: {account.email}")
         logger.info(f"Account Expire time: {account.expired_at}")
         logger.info(f"Account status: {account.enable}")
+        record(
+            db,
+            "account.expired",
+            user_id=account.user_id,
+            account_id=account.id,
+            summary=f"Account {account.email} ended, its time is over",
+            details={"reason": "time"},
+        )
         update_account_status(db=db, db_account=account, enable=False)
 
         _send_notification(
@@ -631,7 +657,6 @@ def _review_account(db, account: Account, now: float, banned_users: Dict[int, Us
             db_user=account.user,
             message=_expired_message(db, account, captions.EXPIRE_TIME),
             type_=NotificationType.account,
-            send_to_admin=True,
             keyboard=_expired_keyboard(db, account),
         )
 
@@ -642,6 +667,14 @@ def _review_account(db, account: Account, now: float, banned_users: Dict[int, Us
         logger.info(f"Account Expire time: {account.expired_at}")
         logger.info(f"Account status: {account.enable}")
 
+        record(
+            db,
+            "account.expired",
+            user_id=account.user_id,
+            account_id=account.id,
+            summary=f"Account {account.email} ended, its traffic is used up",
+            details={"reason": "traffic"},
+        )
         update_account_status(db=db, db_account=account, enable=False)
 
         _send_notification(
@@ -649,7 +682,6 @@ def _review_account(db, account: Account, now: float, banned_users: Dict[int, Us
             db_user=account.user,
             message=_expired_message(db, account, captions.EXCEEDED_DATA_LIMIT),
             type_=NotificationType.account,
-            send_to_admin=True,
             keyboard=_expired_keyboard(db, account),
         )
 
@@ -884,7 +916,6 @@ def _send_notification(
     message: str,
     type_: NotificationType,
     level: int = 0,
-    send_to_admin: bool = False,
     keyboard=None,
 ):
     create_notification(
@@ -896,12 +927,12 @@ def _send_notification(
             message=message,
             level=level,
             type=type_,
-            send_to_admin=send_to_admin,
             keyboard=keyboard,
         ),
     )
 
 
+@as_job("account review")
 def run_review_account_jobs():
     logger.info(f"Start Review Account Jobs")
     review_accounts()
@@ -910,6 +941,7 @@ def run_review_account_jobs():
     logger.info(f"End Review Account Jobs")
 
 
+@as_job("account removal")
 def run_remove_disabled_accounts_jobs():
     remove_disabled_accounts(config.REMOVE_DISABLED_ACCOUNTS_LAST_DAYS)
     remove_unused_test_accounts(config.REMOVE_UNUSED_TEST_ACCOUNTS_LAST_DAYS)

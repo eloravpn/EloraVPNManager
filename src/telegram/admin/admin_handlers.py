@@ -6,6 +6,7 @@ from telebot import types, custom_filters, util
 from telebot.apihelper import ApiTelegramException
 
 from src.accounts.service import get_account
+from src.activity.service import record_now
 from src.admins import directory
 from src.commerce.schemas import OrderStatus, TransactionType
 from src.database import GetDB
@@ -98,6 +99,16 @@ def approve_notification(call: types.CallbackQuery):
             )
         except Exception as error:
             logging.error(utils.safe_error_text(error))
+            record_now(
+                "notification.approved",
+                user_id=db_notification.user_id,
+                result="failed",
+                summary=f"Notification {db_notification.id} approved but not sent",
+                details={
+                    "notification_id": db_notification.id,
+                    "reason": type(error).__name__,
+                },
+            )
             update_status(
                 db=db,
                 db_notification=db_notification,
@@ -105,6 +116,12 @@ def approve_notification(call: types.CallbackQuery):
                 approve=True,
             )
             return
+        record_now(
+            "notification.approved",
+            user_id=db_user.id,
+            summary=f"Notification {db_notification.id} approved",
+            details={"notification_id": db_notification.id},
+        )
         _edit_card(
             call,
             f"Notification with id <code>{db_notification.id}</code> Approved and Sent to {utils._html_name(db_user)}!",
@@ -124,6 +141,12 @@ def decline_notification(call: types.CallbackQuery):
             return
         db_notification = get_notification(db=db, notification_id=notification_id)
         db_user = _customer_of(db, db_notification)
+        record_now(
+            "notification.declined",
+            user_id=db_user.id,
+            summary=f"Notification {db_notification.id} declined",
+            details={"notification_id": db_notification.id},
+        )
         _edit_card(
             call,
             f"Notification with id <code>{db_notification.id}</code> Declined to sent to {utils._html_name(db_user)}!",

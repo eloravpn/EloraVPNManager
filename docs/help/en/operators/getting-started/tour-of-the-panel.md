@@ -14,9 +14,9 @@ Ten minutes to learn where everything is and how the lists work.
 | **Sales** | **Orders**, **Payments**, **Transactions**, **Money Report**, **Services**, **Discount Codes** | Selling, money and prices |
 | **Messages** | **Notifications**, **Campaigns**, **Auto Messages** | Everything sent in the bot |
 | **Servers** | **Zones**, **Hosts**, **Inbounds**, **Inbound Configs** | Where the connections come from |
-| | **Admins**, **Settings**, **Help** | Who can sign in, the setup, and these pages |
+| | **Activity Log**, **Admins**, **Settings**, **Help** | What happened, who can sign in, the setup, and these pages |
 
-Only owners see **Admins**, **Settings** and the pages under **Servers**. Your name at the bottom of the menu opens your own profile.
+Only owners see **Activity Log**, **Admins**, **Settings** and the pages under **Servers**. Your name at the bottom of the menu opens your own profile.
 
 3. Open **Orders**. Most pages are lists like this one. The box at the top searches, the filters narrow the list, and the sort list changes the order.
 4. Press ⋮ at the end of a row. Everything you can do with that row is there.

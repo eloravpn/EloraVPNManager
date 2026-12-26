@@ -12,7 +12,15 @@ test('every page lights up exactly its own menu item', () => {
 });
 
 const pagesOf = (role) => visibleGroups(role).flatMap(({ items }) => items.map((i) => i.page));
-const OWNER_PAGES = ['zones', 'hosts', 'inbounds', 'inbounds/configs', 'admins', 'settings'];
+const OWNER_PAGES = [
+  'zones',
+  'hosts',
+  'inbounds',
+  'inbounds/configs',
+  'activity',
+  'admins',
+  'settings'
+];
 
 test('owner pages are only in an owner’s menu', () => {
   expect(pagesOf('owner')).toEqual(expect.arrayContaining(OWNER_PAGES));

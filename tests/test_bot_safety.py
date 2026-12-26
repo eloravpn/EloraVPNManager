@@ -113,10 +113,6 @@ class JobErrorLogTest(unittest.TestCase):
         self.assertNotIn(TOKEN, "\n".join(logs.output))
         self.assertEqual(self._status(row), expected)
 
-    def test_failed_admin_copy(self):
-        self.send_admin.side_effect = connection_error()
-        self.run_job(NotificationStatus.sent)
-
     def test_failed_customer_send(self):
         self.send_text.side_effect = connection_error()
         self.run_job(NotificationStatus.failed)

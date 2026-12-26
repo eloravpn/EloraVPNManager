@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from src import messages, config
 from src.accounts.models import Account
+from src.activity.changes import diff, snapshot, take
+from src.activity.service import record
 from src.commerce.models import Order, Payment, Transaction
 from src.commerce.exc import HasHistoryError
 from src.commerce.reports import booked_as
@@ -208,6 +210,14 @@ def create_user(db: Session, user: UserCreate):
     )
 
     db.add(db_user)
+    db.flush()
+    record(
+        db,
+        "customer.registered",
+        user_id=db_user.id,
+        summary="Customer registered",
+        details={"inviter_id": user.referral_user_id},
+    )
     db.commit()
     db.refresh(db_user)
 
@@ -215,6 +225,7 @@ def create_user(db: Session, user: UserCreate):
 
 
 def update_user(db: Session, db_user: User, modify: UserModify):
+    before = snapshot("customer", db_user)
     db_user.username = modify.username
     db_user.first_name = modify.first_name
     db_user.last_name = modify.last_name
@@ -226,6 +237,22 @@ def update_user(db: Session, db_user: User, modify: UserModify):
     db_user.banned = modify.banned
     db_user.force_join_channel = modify.force_join_channel
 
+    changes = diff("customer", before, db_user)
+    if take(changes, "banned"):
+        record(
+            db,
+            "customer.banned" if db_user.banned else "customer.unbanned",
+            user_id=db_user.id,
+            summary="Customer banned" if db_user.banned else "Customer unbanned",
+        )
+    if changes:
+        record(
+            db,
+            "customer.edited",
+            user_id=db_user.id,
+            summary="Customer edited",
+            details=changes,
+        )
     db.commit()
     db.refresh(db_user)
 
@@ -401,6 +428,7 @@ def remove_user(db: Session, db_user: User):
         raise HasHistoryError(
             "This customer has orders, payments or transactions. Disable them instead"
         )
+    record(db, "customer.deleted", user_id=db_user.id, summary="Customer deleted")
     db.query(Referral).filter(
         or_(Referral.inviter_id == db_user.id, Referral.friend_id == db_user.id)
     ).delete(synchronize_session=False)

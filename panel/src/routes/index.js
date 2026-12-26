@@ -19,6 +19,7 @@ import OrderDetails from 'pages/orders/details';
 import Services from '../pages/services';
 import Payments from 'pages/payments';
 import Transactions from 'pages/transactions';
+import Activity from 'pages/activity';
 import Settings from 'pages/settings';
 import Zones from 'pages/zones';
 import Notifications from 'pages/notifications';
@@ -94,6 +95,7 @@ const Routerr = () => {
           <Route path="inbounds" element={<Inbounds />} />
           <Route path="inbounds/configs" element={<InboundConfigs />} />
           <Route path="zones" element={<Zones />} />
+          <Route path="activity" element={<Activity />} />
           <Route path="settings" element={<Settings />} />
         </Route>
         <Route path="help/*" element={<LazyHelp audience="operators" />} />

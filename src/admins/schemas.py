@@ -8,6 +8,7 @@ from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, validator
 from sqlalchemy.orm import Session
 
+from src.activity.actor import Actor
 from src.admins.models import AdminAccount, AdminRole
 from src.database import get_db
 from src.utils.jwt import get_admin_payload
@@ -54,6 +55,8 @@ class Admin(BaseModel):
         cls, db: Session = Depends(get_db), token: str = Depends(oauth2_scheme)
     ) -> "Admin":
         admin = cls.get_signed_in(db=db, token=token)
+        # endpoints share this session: their log entries name the admin
+        db.info["actor"] = Actor("admin", admin.username)
         if admin.must_change_password:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -91,6 +94,7 @@ START_PAGES = (
     "hosts",
     "inbounds",
     "inbounds/configs",
+    "activity",
     "admins",
     "settings",
     "help",

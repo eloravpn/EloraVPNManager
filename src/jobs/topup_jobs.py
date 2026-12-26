@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta
 
 from src import scheduler
+from src.activity.actor import as_job
+from src.activity.service import record_now
 from src.admins import directory
 from src.admins.directory import AlertKind
 from src.commerce.models import Payment
@@ -33,6 +35,7 @@ def _send_to_admin(text: str) -> None:
             logger.exception("could not send a top-up reminder to an admin")
 
 
+@as_job("top-up reminder")
 def run_stale_topup_reminder() -> None:
     """One short summary when bot top-ups have waited over 3 hours; nothing otherwise."""
     now = datetime.utcnow()
@@ -59,6 +62,13 @@ def run_stale_topup_reminder() -> None:
         _send_to_admin(text)
     except Exception:  # a send error must not stop the scheduler
         logger.exception("could not send the stale top-up reminder")
+        return
+    record_now(
+        "topup.waiting",
+        payment_id=oldest.id,
+        summary=f"{len(waiting)} top-ups waiting, the oldest is {oldest.id}",
+        details={"count": len(waiting)},
+    )
 
 
 scheduler.add_job(

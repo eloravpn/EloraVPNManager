@@ -19,6 +19,7 @@ from src.users.models import User
 from tests.topup_db import make_engine
 
 
+@patch("src.commerce.service.record", MagicMock())  # the session is a mock
 class TestSetPaymentVerify(unittest.TestCase):
     def test_verify_toggle_works_on_paid_payment_without_ledger_change(self):
         db = MagicMock()
@@ -93,6 +94,7 @@ class TestGetPaymentsFilters(unittest.TestCase):
     def _mock_query_db(self):
         db = MagicMock()
         query = MagicMock()
+        query.options.return_value = query
         query.filter.return_value = query
         query.order_by.return_value = query
         query.count.return_value = 0

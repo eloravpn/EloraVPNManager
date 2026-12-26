@@ -51,7 +51,7 @@ The method is only a label. Choosing **Online** does not start an online payment
 
 - A paid or canceled payment cannot be edited or deleted. To undo a paid one, reverse it.
 - Reversing takes the amount and its top-up bonus off the balance, which may go below zero. The status becomes **Canceled**. An order bought with that money stays as it is.
-- After a reversal, **Verified by** shows **Rejected by** with the name of the person who approved the payment, not of the person who reversed it.
+- After a reversal, **Verified by** still shows who approved the payment, for example **Approved by sara**, with **Reversed** under it. To see who reversed it, open **Info** on the row that took the money back, on the **Transactions** page.
 - When a payment is added or reversed, the customer gets a message. The reason you write for a reversal is in it.
 - To pay an open order, use **Take payment** on the **Orders** page, not this page.
 - A payment recorded here gets no top-up bonus. Only requests from the bot do.

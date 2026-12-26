@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from typing import List, Optional
 
+from src.activity.changes import snapshot
 from src.commerce.models import Payment, PaymentAccount
 from src.commerce.schemas import PaymentStatus
 from src.topup import flow, messages, service
 from src.topup.access import AdminAccess
 from src.topup.bonus import parse_whole_number
-from src.topup.config import set_bonus_rule
+from src.topup.config import record_edit, set_bonus_rule
 from src.topup.messenger import Button, Messenger
 
 EDIT_STEPS = {"EDIT_THRESHOLD", "EDIT_PERCENT"}
@@ -240,6 +241,7 @@ class AccountAdmin:
             if account is None:
                 self._admin.send_text(chat_id, messages.ACCOUNT_NOT_FOUND)
                 return
+            before = snapshot("payment_account", account)
             old, new = bool(account.enable), not account.enable
             account.enable = new
             self._access.record(
@@ -248,6 +250,7 @@ class AccountAdmin:
                 "payment_account_edited",
                 {"payment_account_id": account_id, "enable": {"old": old, "new": new}},
             )
+            record_edit(db, before, account)
             db.commit()
         self.show_account(user_id, chat_id, account_id)
 
