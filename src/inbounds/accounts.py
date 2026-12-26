@@ -192,7 +192,10 @@ def still_on(db: Session, inbound: Inbound) -> bool:
         _row(db, inbound)
         .filter(
             Inbound.enable.is_(True),
-            Inbound.host.has(Host.enable.is_(True)),
+            # in another zone other accounts belong there
+            Inbound.host.has(
+                Host.enable.is_(True) & (Host.host_zone_id == inbound.host.host_zone_id)
+            ),
             # else an account is added with a flow that was already proven gone
             Inbound.flow.is_not_distinct_from(inbound.flow),
         )

@@ -671,6 +671,7 @@ class DeleteTest(AccountsCase):
 class StillOnTest(AccountsCase):
     def test_both_switches_and_the_same_row(self):
         inbound = self.add_inbound()
+        zone = inbound.host.host_zone_id  # the jobs load the host too
         self.db.expunge_all()
         self.assertTrue(still_on(self.db, inbound))
         self.assertFalse(self.db.in_transaction())
@@ -679,6 +680,7 @@ class StillOnTest(AccountsCase):
             (Inbound, 1000, {"enable": None}, {"enable": True}),
             (Inbound, 1000, {"key": 5}, {"key": 1}),
             (Host, 1, {"enable": False}, {"enable": True}),
+            (Host, 1, {"host_zone_id": zone + 1}, {"host_zone_id": zone}),
             (Inbound, 1000, {"flow": InboundFlow(VISION)}, {"flow": None}),
         ):
             self.elsewhere(model, id_, **off)
@@ -739,6 +741,18 @@ class JobsTest(AccountsCase):
                     self.assert_untouched()
                     self.switch(True)
                     self.elsewhere(Host, 1, enable=True)
+
+    def test_moved_to_another_zone_while_the_job_reads(self):
+        zone = self.db.get(Host, 1).host_zone_id
+        for job in self.JOBS:
+            with self.subTest(job=job.__name__):
+                self.xui.calls.clear()
+                self.xui.hooks["get_inbound"] = lambda: self.elsewhere(
+                    Host, 1, host_zone_id=zone + 1
+                )
+                self.run_quiet(job)
+                self.assert_untouched()
+                self.elsewhere(Host, 1, host_zone_id=zone)
 
     def test_removed_while_the_job_reads(self):
         def remove():
