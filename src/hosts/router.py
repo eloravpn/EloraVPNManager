@@ -201,6 +201,18 @@ def get_host(
     return {}
 
 
+@host_zone_router.get("/host-zones/{host_zone_id}/active-accounts", tags=["HostZone"])
+def get_active_accounts(
+    host_zone_id: int,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_owner),
+):
+    if not service.get_host_zone(db, host_zone_id):
+        raise HTTPException(status_code=404, detail="Host Zone not found")
+
+    return {"total": service.count_active_accounts(db, host_zone_id)}
+
+
 @host_zone_router.get(
     "/host-zones/", tags=["HostZone"], response_model=HostZonesResponse
 )

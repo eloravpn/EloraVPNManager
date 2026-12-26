@@ -2,6 +2,7 @@ import runpy
 import unittest
 from datetime import datetime
 from unittest.mock import patch
+from uuid import uuid4
 
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 import src.hosts.router as router
 import src.database as database
 import src.users.models  # noqa: F401
+from src.accounts.models import Account
 from src.activity.models import ActivityLog
 from src.database import Base
 from src.hosts.models import Host, HostZone
@@ -346,6 +348,27 @@ class HostPasswordTest(unittest.TestCase):
         self.assertEqual(
             router.get_hosts(zone_id=0, db=self.db, admin=None)["total"], 2
         )
+
+    def test_active_accounts_of_a_zone(self):
+        Base.metadata.create_all(self.db.get_bind(), tables=[Account.__table__])
+        zone_id = self.host.host_zone_id
+        zones = ((zone_id, True), (zone_id, True), (zone_id, False))
+        self.db.add_all(
+            Account(
+                user_id=1,
+                email=f"a{n}",
+                uuid=str(uuid4()),
+                host_zone_id=zone,
+                enable=on,
+            )
+            for n, (zone, on) in enumerate((*zones, (self.other_zone.id, True)))
+        )
+        self.db.commit()
+        body = router.get_active_accounts(zone_id, db=self.db, admin=None)
+        self.assertEqual(body, {"total": 2})
+        with self.assertRaises(HTTPException) as raised:
+            router.get_active_accounts(99, db=self.db, admin=None)
+        self.assertEqual(raised.exception.status_code, 404)
 
     def test_search_by_port_works_on_postgresql(self):
         # PostgreSQL has no ILIKE for an integer column; SQLite accepts it

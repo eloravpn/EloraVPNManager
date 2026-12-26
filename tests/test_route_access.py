@@ -129,6 +129,7 @@ OWNER = {
     "POST /api/host-zones/",
     "DELETE /api/host-zones/{host_zone_id}",
     "PUT /api/host-zones/{host_zone_id}",
+    "GET /api/host-zones/{host_zone_id}/active-accounts",
     "GET /api/hosts/",
     "POST /api/hosts/",
     "DELETE /api/hosts/{host_id}",

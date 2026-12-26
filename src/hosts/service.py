@@ -5,6 +5,7 @@ from sqlalchemy import String, cast, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy.orm.attributes import flag_modified
 
+from src.accounts.models import Account
 from src.activity.changes import diff, snapshot
 from src.activity.service import record
 from src.hosts.models import Host, HostZone
@@ -326,3 +327,12 @@ def remove_host_zone(db: Session, db_host_zone: HostZone):
 
 def get_host_zone(db: Session, host_zone_id: int) -> HostZone:
     return db.query(HostZone).filter(HostZone.id == host_zone_id).first()
+
+
+def count_active_accounts(db: Session, host_zone_id: int) -> int:
+    """The accounts that every inbound that is on in this zone gets."""
+    return (
+        db.query(Account.id)
+        .filter(Account.host_zone_id == host_zone_id, Account.enable.is_(True))
+        .count()
+    )
