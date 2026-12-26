@@ -276,7 +276,13 @@ class HostPasswordTest(unittest.TestCase):
                 with self.subTest((schema, value)):
                     with self.assertRaises(ValidationError):
                         self.request(schema, **{field: value})
-            for field, value in (("port", 0), ("port", 65536), ("api_path", "a" * 400)):
+            for field, value in (
+                ("port", 0),
+                ("port", 65536),
+                ("api_path", "a" * 400),
+                ("name", "a\nb"),
+                ("username", "a\nb"),
+            ):
                 with self.subTest((schema, field)):
                     with self.assertRaises(ValidationError):
                         self.request(schema, **{field: value})

@@ -151,6 +151,7 @@ class HostCheckRequest(HostConnection):
     password: Optional[str] = Field(None, repr=False)
     port: int = Field(..., ge=1, le=65535)
 
+    _texts = validator("name", "username", allow_reuse=True)(safe_text)
     _domain = validator("domain", allow_reuse=True)(clean_address)
     _api_path = validator("api_path", allow_reuse=True)(clean_path)
 
