@@ -553,7 +553,7 @@ class MHSANAEI:
             )
             return bool(data and data.get("success") is True)
         except Exception as error:
-            logger.warning(error)
+            logger.warning(f"bulk_reset_traffic failed: {type(error).__name__}")
             return False
 
     def reset_clients_traffic(self, inbound_id: int) -> bool:
@@ -636,10 +636,10 @@ class MHSANAEI:
             if data and data.get("success") is True:
                 self._log_bulk_skipped("bulk_delete_clients", data)
                 return True
-            logger.warning(f"bulk_delete_clients failed: {data}")
+            logger.warning("bulk_delete_clients was refused")
             return False
         except Exception as error:
-            logger.warning(error)
+            logger.warning(f"bulk_delete_clients failed: {type(error).__name__}")
             return False
 
     @classmethod
@@ -868,10 +868,10 @@ class MHSANAEI:
             if data and data.get("success") is True:
                 self._log_bulk_skipped("bulk_disable_clients", data)
                 return True
-            logger.warning(f"bulk_disable_clients failed: {data}")
+            logger.warning("bulk_disable_clients was refused")
             return False
         except Exception as error:
-            logger.warning(error)
+            logger.warning(f"bulk_disable_clients failed: {type(error).__name__}")
             return False
 
     def get_inbound_client_stats(

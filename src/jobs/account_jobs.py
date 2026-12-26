@@ -14,13 +14,17 @@ from src.accounts.service import (
     remove_account,
     get_account_by_uuid_and_email,
     get_account_by_email,
-    update_account_used_traffic,
-    create_account_used_traffic,
 )
 from src.commerce.service import get_reserved_order
 from src.database import GetDB
 from src.hosts.schemas import HostConnection
 from src.hosts.service import get_host
+from src.inbounds.accounts import (
+    count_traffic,
+    one_at_a_time,
+    still_on,
+    turn_off_waiting,
+)
 from src.inbounds.refresh import (
     NO_ANSWER,
     apply_list,
@@ -204,7 +208,7 @@ def clean_up_inbounds() -> None:
             inbounds, count = get_inbounds(db=db, enable=1)
             # a rollback would expire them: a deleted or edited row in mid-run
             db.expunge_all()
-            for inbound in inbounds:
+            for inbound in one_at_a_time(inbounds):
                 try:
                     if (
                         not inbound.enable
@@ -232,9 +236,12 @@ def clean_up_inbounds() -> None:
                         )
                         continue
 
-                    if not apply_reply(db, inbound, remote_inbound):
+                    if not (
+                        apply_reply(db, inbound, remote_inbound)
+                        and still_on(db, inbound)
+                    ):
                         logger.warning(
-                            f"Inbound {inbound.id} is paused or edited meanwhile: no cleanup"
+                            f"Inbound {inbound.id} is paused, off or edited meanwhile: no cleanup"
                         )
                         continue
 
@@ -365,7 +372,7 @@ def sync_new_accounts() -> None:
             inbounds, count = get_inbounds(db=db, enable=1)
             # a rollback would expire them: a deleted or edited row in mid-run
             db.expunge_all()
-            for inbound in inbounds:
+            for inbound in one_at_a_time(inbounds):
                 host_name = inbound.host.name if inbound.host else str(inbound.host_id)
                 try:
                     if (
@@ -403,9 +410,12 @@ def sync_new_accounts() -> None:
                     if on_node(remote_inbound) and host_id not in remote_options:
                         remote_options[host_id] = xui.api.list_options()
                     option = find_row(remote_options.get(host_id), inbound.key)
-                    if not apply_reply(db, inbound, remote_inbound, option):
+                    if not (
+                        apply_reply(db, inbound, remote_inbound, option)
+                        and still_on(db, inbound)
+                    ):
                         logger.warning(
-                            f"Inbound {inbound.id} is paused or edited meanwhile: nothing added"
+                            f"Inbound {inbound.id} is paused, off or edited meanwhile: nothing added"
                         )
                         continue
 
@@ -476,7 +486,9 @@ def sync_accounts_traffic() -> None:
         xui_cache: Dict[int, Optional[XUI]] = {}
         try:
             inbounds, count = get_inbounds(db=db, enable=1)
-            for inbound in inbounds:
+            # a rollback would expire them: a deleted or edited row in mid-run
+            db.expunge_all()
+            for inbound in one_at_a_time(inbounds):
                 host_name = inbound.host.name if inbound.host else str(inbound.host_id)
                 try:
                     logger.info(
@@ -501,88 +513,12 @@ def sync_accounts_traffic() -> None:
                         inbound.key
                     )
 
-                    if (
-                        remote_inbound_client_stats
-                        and len(remote_inbound_client_stats) > 0
-                    ):
-                        for client_stat in remote_inbound_client_stats:
-                            client_email = client_stat.get("email")
-                            if not client_email:
-                                continue
-                            enable = client_stat.get("enable", True)
-                            account_email = xui.api.get_account_real_email(client_email)
-
-                            logger.debug(f"Client Email: {client_email}")
-                            logger.debug(f"Account Email: {account_email}")
-                            logger.debug(f"Client Status: {enable}")
-
-                            if account_email is None:
-                                logger.warning(
-                                    "This client is not handle with Elora Panel! Skip!"
-                                )
-                                continue
-
-                            db_account = get_account_by_email(
-                                db=db, email=account_email
-                            )
-
-                            if db_account:
-                                if not db_account.enable:
-                                    logger.debug(
-                                        "Account is disable, skipped to update traffic!"
-                                    )
-                                    continue
-
-                                download = (
-                                    int(client_stat.get("down") or 0)
-                                    * config.GLOBAL_TRAFFIC_RATIO
-                                )
-                                upload = (
-                                    int(client_stat.get("up") or 0)
-                                    * config.GLOBAL_TRAFFIC_RATIO
-                                )
-
-                                used_traffic = download + upload
-
-                                if used_traffic > 0:
-                                    logger.debug(f"Client Upload: {upload}")
-                                    logger.debug(f"Client Download: {download}")
-                                    logger.debug(
-                                        f"Client total usage: {used_traffic} with ratio {config.GLOBAL_TRAFFIC_RATIO}"
-                                    )
-
-                                    reset = xui.api.reset_client_traffic(
-                                        inbound_id=inbound.key, email=client_email
-                                    )
-
-                                    if reset:
-                                        create_account_used_traffic(
-                                            db=db,
-                                            db_account=db_account,
-                                            upload=upload,
-                                            download=download,
-                                        )
-                                        update_account_used_traffic(
-                                            db=db,
-                                            db_account=db_account,
-                                            used_traffic=used_traffic
-                                            + db_account.used_traffic,
-                                        )
-                                        logger.info(
-                                            f"Traffic updated and reset successfully in {inbound.remark}[{inbound.key}] for {account_email}"
-                                        )
-                                    else:
-                                        logger.warning(
-                                            f"Could not reset traffic in target inbound {inbound.remark}[{inbound.key}] for {account_email}"
-                                        )
-                            else:
-                                logger.warning(
-                                    f"We could not found Account with email {account_email}"
-                                )
+                    if remote_inbound_client_stats and still_on(db, inbound):
+                        count_traffic(db, xui, inbound, remote_inbound_client_stats)
                 except Exception as error:
-                    logger.error(error)
+                    db.rollback()
                     logger.error(
-                        f"Could not sync traffics in host {host_name} and inbound {inbound.remark} with key {inbound.key}"
+                        f"Could not sync traffics in host {host_name} and inbound {inbound.remark} with key {inbound.key}: {type(error).__name__}"
                     )
                     continue
         finally:
@@ -1002,6 +938,11 @@ def run_review_account_jobs():
     logger.info(f"End Review Account Jobs")
 
 
+@as_job("turning accounts off")
+def turn_off_accounts():
+    turn_off_waiting()
+
+
 @as_job("account removal")
 def run_remove_disabled_accounts_jobs():
     remove_disabled_accounts(config.REMOVE_DISABLED_ACCOUNTS_LAST_DAYS)
@@ -1028,6 +969,13 @@ if config.ENABLE_SYNC_ACCOUNTS:
         max_instances=1,
         trigger="interval",
         seconds=config.SYNC_ACCOUNTS_TRAFFIC_INTERVAL,
+    )
+
+    scheduler.add_job(
+        func=turn_off_accounts,
+        max_instances=1,
+        trigger="interval",
+        seconds=config.REVIEW_ACCOUNTS_INTERVAL,
     )
 else:
     logger.warning("Sync accounts JOBS are disabled!")

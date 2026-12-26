@@ -75,6 +75,7 @@ EVENTS: Dict[str, str] = {
     "inbound.edited": "Inbound edited",
     "inbound.deleted": "Inbound deleted",
     "inbound.clients_deleted": "Inbound clients deleted",
+    "inbound.accounts_off": "Inbound accounts turned off",
     "inbound_link.created": "Link created",
     "inbound_link.edited": "Link edited",
     "inbound_link.deleted": "Link deleted",

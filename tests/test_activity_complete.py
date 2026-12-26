@@ -149,6 +149,7 @@ JOBS = {
         "account.enabled",
     ),
     "run_remove_disabled_accounts_jobs": ("account.deleted",),
+    "turn_off_accounts": ("inbound.accounts_off",),
     "run_campaigns": ("balance.reward",),
     "clean_activity_log": ("log.cleaned",),
     "check_ledger": ("ledger.mismatch",),

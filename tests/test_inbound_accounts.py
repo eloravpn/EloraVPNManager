@@ -1,0 +1,736 @@
+"""Turning off, counting and deleting accounts of an inbound, next to the jobs."""
+
+import unittest
+from contextlib import contextmanager
+from datetime import datetime
+from unittest.mock import patch
+
+import requests
+from sqlalchemy.orm import Session
+
+from src import config
+from src.accounts.models import Account, AccountUsedTraffic
+from src.activity.models import ActivityLog
+from src.hosts.models import Host
+from src.inbounds import accounts
+from src.inbounds.accounts import (
+    NotReached,
+    accounts_are_off,
+    count_traffic,
+    delete_accounts,
+    host_lock,
+    still_on,
+    turn_off_waiting,
+)
+from src.inbounds.models import Inbound
+from src.jobs import account_jobs
+from src.middleware.x_ui import MHSANAEI
+from tests.test_inbound_refresh import OLD, RefreshCase, reply
+from tests.test_phase1_jobs_capacity import _Db
+
+EDITED = datetime(2026, 2, 2)
+
+
+class FreshDb(_Db):
+    """Like the new session that GetDB() makes: it knows no row yet."""
+
+    def __enter__(self):
+        self.db.expunge_all()
+        return self.db
+
+
+class XUI:
+    """An x-ui server that keeps its clients. It is also its own `api`."""
+
+    clients_in = staticmethod(MHSANAEI.clients_in)
+    extract_client_uuid = staticmethod(MHSANAEI.extract_client_uuid)
+    get_account_real_email = staticmethod(MHSANAEI.get_account_real_email)
+    get_account_email_prefix = staticmethod(MHSANAEI.get_account_email_prefix)
+    build_client_entry = staticmethod(MHSANAEI.build_client_entry)
+
+    def __init__(self, test):
+        self.test = test
+        self.api = self
+        self.inbounds = {}  # by x-ui id: the clients by email
+        self.protocols = {}
+        self.calls = []
+        self.hooks = {}  # by call: run once, before it
+        self.after = {}  # by call: run each time, after it
+        self.skipped = set()  # emails that no bulk call changes
+        self.reset_enables = False  # as older versions do
+        self.down = False
+        self.in_jobs = False
+        self.broken = set()  # ids that cannot be read, but are listed
+
+    def add(self, key, *emails, enable=True, up=0, down=0, uuid="u"):
+        for email in emails:
+            self.inbounds.setdefault(key, {})[email] = {
+                "id": uuid,
+                "enable": enable,
+                "up": up,
+                "down": down,
+            }
+
+    def client(self, email):
+        for clients in self.inbounds.values():
+            if email in clients:
+                return clients[email]
+
+    def assert_no_transaction(self, name):
+        # the cleanup and the sync job read the database between their requests
+        if name in ("reset", "bulk_reset") or not self.in_jobs:
+            self.test.assertFalse(self.test.db.in_transaction(), name)
+
+    def _call(self, name, *args):
+        self.calls.append((name, *args))
+        if name in self.hooks:
+            self.hooks.pop(name)()
+
+    def _done(self, name):
+        if name in self.after:
+            self.after[name]()
+
+    def _change(self, name, emails, change):
+        """Success also when a client was skipped."""
+        # who changes clients holds the lock, and no transaction
+        self.test.assertTrue(host_lock(1).locked(), name)
+        self.assert_no_transaction(name)
+        self._call(name, tuple(emails))
+        if self.down:
+            return False
+        for email in emails:
+            if email not in self.skipped and self.client(email):
+                change(email)
+        self._done(name)
+        return not self.down
+
+    def get_inbound(self, key):
+        self.assert_no_transaction("get_inbound")
+        self._call("get_inbound", key)
+        if self.down or key in self.broken or key not in self.inbounds:
+            return None
+        clients = self.inbounds[key]
+        return reply(
+            key,
+            protocol=self.protocols.get(key, "vless"),
+            clients=[
+                {"email": email, "id": c["id"], "enable": c["enable"]}
+                for email, c in clients.items()
+            ],
+            clientStats=[
+                {"email": email, "up": c["up"], "down": c["down"]}
+                for email, c in clients.items()
+            ],
+        )
+
+    def get_inbound_client_stats(self, key):
+        obj = self.get_inbound(key)
+        return obj and obj["clientStats"]
+
+    def list_inbounds(self, timeout=None):
+        return None if self.down else [reply(key) for key in self.inbounds]
+
+    def list_options(self, timeout=None):
+        return None
+
+    def _reset(self, email):
+        client = self.client(email)
+        client.update(up=0, down=0)
+        if self.reset_enables:
+            client["enable"] = True
+
+    def reset_client_traffic(self, inbound_id, email):
+        return self._change("reset", [email], self._reset)
+
+    def bulk_reset_traffic(self, emails):
+        return self._change("bulk_reset", emails, self._reset)
+
+    def bulk_disable_clients(self, emails):
+        return self._change(
+            "disable", emails, lambda e: self.client(e).update(enable=False)
+        )
+
+    def bulk_enable_clients(self, emails):
+        return self._change(
+            "enable", emails, lambda e: self.client(e).update(enable=True)
+        )
+
+    def bulk_delete_clients(self, emails, keep_traffic=False):
+        self.test.assertFalse(keep_traffic)
+
+        def delete(email):
+            for clients in self.inbounds.values():
+                clients.pop(email, None)
+
+        return self._change("delete", emails, delete)
+
+    def bulk_add_clients(self, entries):
+        self.test.assertTrue(host_lock(1).locked())
+        self._call("add")
+        for entry in entries:
+            client = entry["client"]
+            self.add(entry["inboundIds"][0], client["email"], uuid=client["id"])
+        return True
+
+    def close(self):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+    def names(self):
+        return [call[0] for call in self.calls]
+
+
+class AccountsCase(RefreshCase):
+    def setUp(self):
+        super().setUp()
+        self.xui = XUI(self)
+        self.sign_ins = 0
+        accounts._failed.clear()
+        accounts._locks.clear()
+        for patcher in (
+            patch.object(config, "GLOBAL_TRAFFIC_RATIO", 1),
+            patch.object(accounts, "GetDB", FreshDb(self.db)),
+            patch.object(account_jobs, "GetDB", FreshDb(self.db)),
+            patch.object(accounts, "XUI", self.sign_in),
+            patch.object(account_jobs, "XUI", self.sign_in),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def sign_in(self, host, timeout=None):
+        self.xui.assert_no_transaction("sign_in")
+        self.sign_ins += 1
+        if self.xui.down:
+            raise requests.ConnectionError("pl4nted")
+        return self.xui
+
+    def add_inbound(self, key=1, protocol="vless", **values):
+        self.xui.inbounds.setdefault(key, {})
+        return super().add_inbound(key, protocol, **values)
+
+    def elsewhere(self, model, id_, **values):
+        """A change by another session, as by a request of an admin."""
+        with Session(self.engine) as other:
+            other.query(model).filter(model.id == id_).update(values)
+            other.commit()
+
+    def switch(self, on, id_=1000):
+        self.elsewhere(
+            Inbound,
+            id_,
+            enable=on,
+            accounts_off=None if on else accounts.ACCOUNTS_OFF_PENDING,
+        )
+
+    @contextmanager
+    def locked(self):
+        with host_lock(1), self.assertLogs("uvicorn.default") as logs:
+            accounts.logger.warning("one line at least")
+            yield logs
+        self.assertNotIn("pl4nted", "".join(logs.output))
+
+    def off(self, inbound, call=accounts_are_off):
+        with self.locked():
+            return call(self.db, self.xui, inbound)
+
+    def used(self, email="bob"):
+        with Session(self.engine) as db:
+            account = db.query(Account).filter(Account.email == email).one()
+            rows = db.query(AccountUsedTraffic).filter_by(account_id=account.id)
+            logged = sum(row.upload + row.download for row in rows)
+            return account.used_traffic, logged
+
+    def entries(self):
+        with Session(self.engine) as db:
+            return [
+                row.details
+                for row in db.query(ActivityLog).filter_by(
+                    action="inbound.accounts_off"
+                )
+            ]
+
+
+class TurnOffTest(AccountsCase):
+    def setUp(self):
+        super().setUp()
+        self.bob, self.eve = self.add_account("bob"), self.add_account("eve")
+        self.inbound = self.add_inbound()
+
+    def test_disable_count_and_prove(self):
+        self.xui.add(1, "1_bob", up=10, down=20)
+        self.xui.add(1, "1_eve", "someone", "x_1", up=5)
+        self.assertTrue(self.off(self.inbound))
+        self.assertEqual(
+            self.xui.calls,
+            [
+                ("get_inbound", 1),
+                ("disable", ("1_bob", "1_eve")),
+                ("get_inbound", 1),
+                ("bulk_reset", ("1_bob", "1_eve")),
+                ("get_inbound", 1),
+            ],
+        )
+        self.assertEqual((self.used("bob"), self.used("eve")), ((30, 30), (5, 5)))
+        for other in ("someone", "x_1"):
+            client = self.xui.client(other)
+            self.assertEqual((client["enable"], client["up"]), (True, 5))
+
+    def test_the_ratio_and_an_empty_counter(self):
+        self.elsewhere(Account, self.bob.id, used_traffic=None)
+        self.xui.add(1, "1_bob", up=10, down=20)
+        with patch.object(config, "GLOBAL_TRAFFIC_RATIO", 1.5):
+            self.assertTrue(self.off(self.inbound))
+        self.assertEqual(self.used(), (45, 45))
+
+    def test_a_client_that_x_ui_skips_is_not_off(self):
+        self.xui.add(1, "1_bob", "1_eve")
+        self.xui.skipped = {"1_bob"}
+        self.assertFalse(self.off(self.inbound))
+        self.assertEqual(self.xui.names().count("get_inbound"), 4)
+        self.assertFalse(self.xui.client("1_eve")["enable"])
+
+    def test_a_skipped_reset_is_never_charged(self):
+        self.xui.add(1, "1_bob", "1_eve", enable=False, up=7)
+        self.xui.skipped = {"1_bob"}
+        for _ in range(3):
+            self.assertFalse(self.off(self.inbound))
+        self.assertEqual((self.used("bob"), self.used("eve")), ((0, 0), (7, 7)))
+        self.xui.skipped = set()
+        self.assertTrue(self.off(self.inbound))
+        self.assertEqual(self.used("bob"), (7, 7))
+
+    def test_a_reset_without_an_answer_that_worked_is_charged_once(self):
+        self.xui.add(1, "1_bob", enable=False, up=7)
+        with patch.object(
+            self.xui,
+            "bulk_reset_traffic",
+            side_effect=lambda emails: self.xui._reset(*emails),
+        ):
+            self.assertTrue(self.off(self.inbound))
+        self.assertEqual(self.used(), (7, 7))
+
+    def test_a_reset_that_cannot_be_proven_is_not_charged(self):
+        self.xui.add(1, "1_bob", enable=False, up=7)
+        self.xui.after["bulk_reset"] = lambda: setattr(self.xui, "down", True)
+        with self.assertRaises(NotReached), self.locked() as logs:
+            accounts_are_off(self.db, self.xui, self.inbound)
+        self.assertEqual(self.used(), (0, 0))
+        self.assertIn(f"[{self.bob.id}] may be lost", "".join(logs.output))
+
+    def test_older_x_ui_enables_on_reset(self):
+        self.xui.add(1, "1_bob", up=7)
+        self.xui.reset_enables = True
+        self.assertTrue(self.off(self.inbound))
+        self.assertFalse(self.xui.client("1_bob")["enable"])
+        self.assertEqual(self.used(), (7, 7))
+
+    def test_traffic_that_never_ends_leaves_the_client_disabled(self):
+        self.xui.add(1, "1_bob", up=7)
+        self.xui.reset_enables = True
+        more = lambda: self.xui.client("1_bob").update(up=3)
+        self.xui.after = {"disable": more, "bulk_reset": more}
+        self.assertFalse(self.off(self.inbound))
+        self.assertFalse(self.xui.client("1_bob")["enable"])
+        self.assertNotEqual(self.xui.names()[-1], "bulk_reset")
+        self.xui.after = {}
+        self.assertTrue(self.off(self.inbound))
+
+    def test_last_bytes_after_the_reset_are_counted_too(self):
+        self.xui.add(1, "1_bob", up=7)
+        late = [2]
+
+        def add():
+            self.xui.client("1_bob")["up"] = late.pop() if late else 0
+
+        self.xui.after["bulk_reset"] = add
+        self.off(self.inbound)
+        self.assertTrue(self.off(self.inbound))
+        self.assertEqual(self.used(), (9, 9))
+
+    def test_traffic_of_a_disabled_or_unknown_account_does_not_block(self):
+        self.elsewhere(Account, self.bob.id, enable=False)
+        self.xui.add(1, "1_bob", "1_gone", up=7)
+        self.assertTrue(self.off(self.inbound))
+        self.assertEqual((self.used(), self.xui.client("1_bob")["up"]), ((0, 0), 7))
+        self.assertFalse(self.xui.client("1_gone")["enable"])
+
+    def test_traffic_that_another_host_adds_meanwhile_is_kept(self):
+        self.xui.add(1, "1_bob", enable=False, up=7)
+        other = lambda: self.elsewhere(Account, self.bob.id, used_traffic=100)
+        for name, count in (
+            ("bulk_reset", lambda: accounts_are_off(self.db, self.xui, self.inbound)),
+            (
+                "reset",
+                lambda: count_traffic(
+                    self.db, self.xui, self.inbound, [{"email": "1_bob", "up": 7}]
+                ),
+            ),
+        ):
+            self.xui.hooks[name] = other
+            with self.locked():
+                self.assertTrue(count())
+            self.assertEqual(self.used()[0], 107)
+
+    def test_one_failed_save_does_not_lose_the_others(self):
+        self.xui.add(1, "1_bob", "1_eve", enable=False, up=7)
+        self.fail_for = self.bob.id
+        with self.locked() as logs:
+            self.assertTrue(accounts_are_off(self.db, self.xui, self.inbound))
+        self.assertEqual((self.used("bob"), self.used("eve")), ((0, 0), (7, 7)))
+        self.assertIn(f"account {self.bob.id} is lost", "".join(logs.output))
+
+    def test_no_answer_is_not_off(self):
+        self.xui.add(1, "1_bob")
+        self.xui.broken = {1}  # still in the list
+        for call in (accounts_are_off, delete_accounts):
+            with self.assertRaises(NotReached):
+                self.off(self.inbound, call)
+        self.xui.broken, self.xui.down = set(), True
+        for call in (accounts_are_off, delete_accounts):
+            with self.assertRaises(NotReached):
+                self.off(self.inbound, call)
+
+    def test_a_reply_that_cannot_be_read_is_not_off(self):
+        for changes in ({"settings": ""}, {"settings": "{pl4nted"}, {"id": 2}):
+            with (
+                patch.object(
+                    self.xui, "get_inbound", return_value={**reply(1), **changes}
+                ),
+                self.assertRaises(NotReached),
+            ):
+                self.off(self.inbound)
+
+    def test_an_inbound_that_x_ui_no_longer_has_is_finished(self):
+        del self.xui.inbounds[1]
+        self.assertTrue(self.off(self.inbound))
+        self.assertTrue(self.off(self.inbound, delete_accounts))
+
+    def test_another_protocol_is_not_touched(self):
+        self.xui.add(1, "1_bob", up=7)
+        self.xui.protocols[1] = "trojan"
+        self.assertTrue(self.off(self.inbound))
+        self.assertTrue(self.off(self.inbound, delete_accounts))
+        self.assertEqual(set(self.xui.names()), {"get_inbound"})
+
+    def test_without_a_saved_protocol_nothing_is_compared(self):
+        self.elsewhere(Inbound, 1000, settings=None)
+        self.db.expire_all()
+        self.xui.add(1, "1_bob")
+        self.xui.protocols[1] = "trojan"
+        self.assertTrue(self.off(self.inbound))
+        self.assertFalse(self.xui.client("1_bob")["enable"])
+
+
+class DeleteTest(AccountsCase):
+    def setUp(self):
+        super().setUp()
+        self.add_account("bob")
+        self.inbound = self.add_inbound()
+        self.xui.add(1, "1_bob", "someone", up=7)
+
+    def test_the_traffic_is_counted_before_the_accounts_go(self):
+        self.assertTrue(self.off(self.inbound, delete_accounts))
+        self.assertEqual(list(self.xui.inbounds[1]), ["someone"])
+        self.assertEqual(self.used(), (7, 7))
+
+    def test_a_client_that_stays_is_not_deleted(self):
+        self.xui.hooks["delete"] = lambda: self.xui.skipped.add("1_bob")
+        self.assertFalse(self.off(self.inbound, delete_accounts))
+
+    def test_nothing_is_deleted_before_all_are_off(self):
+        self.xui.skipped = {"1_bob"}
+        self.assertFalse(self.off(self.inbound, delete_accounts))
+        self.assertNotIn("delete", self.xui.names())
+
+    def test_no_answer_after_the_delete_is_not_finished(self):
+        self.xui.after["delete"] = lambda: setattr(self.xui, "down", True)
+        with self.assertRaises(NotReached):
+            self.off(self.inbound, delete_accounts)
+
+
+class StillOnTest(AccountsCase):
+    def test_both_switches_and_the_same_row(self):
+        inbound = self.add_inbound()
+        self.db.expunge_all()
+        self.assertTrue(still_on(self.db, inbound))
+        self.assertFalse(self.db.in_transaction())
+        for model, id_, off, on in (
+            (Inbound, 1000, {"enable": False}, {"enable": True}),
+            (Inbound, 1000, {"enable": None}, {"enable": True}),
+            (Inbound, 1000, {"key": 5}, {"key": 1}),
+            (Host, 1, {"enable": False}, {"enable": True}),
+        ):
+            self.elsewhere(model, id_, **off)
+            self.assertFalse(still_on(self.db, inbound), off)
+            self.elsewhere(model, id_, **on)
+            self.assertTrue(still_on(self.db, inbound))
+
+
+class JobsTest(AccountsCase):
+    """An admin turns the inbound off while a job is at work."""
+
+    JOBS = (
+        account_jobs.clean_up_inbounds,
+        account_jobs.sync_new_accounts,
+        account_jobs.sync_accounts_traffic,
+    )
+
+    def setUp(self):
+        super().setUp()
+        self.bob, self.eve = self.add_account("bob"), self.add_account("eve")
+        self.add_inbound()
+        self.xui.in_jobs = True
+        # one to enable with traffic to count, and eve is to be added
+        self.xui.add(1, "1_bob", enable=False, up=7, uuid=self.bob.uuid)
+
+    def run_quiet(self, job):
+        with self.assertLogs("uvicorn.default") as logs:
+            accounts.logger.warning("one line at least")
+            job()
+        self.assertNotIn("pl4nted", "".join(logs.output))
+        self.assertFalse(host_lock(1).locked())
+
+    def assert_untouched(self):
+        self.assertEqual(set(self.xui.names()), {"get_inbound"})
+        self.assertEqual(list(self.xui.inbounds[1]), ["1_bob"])
+        self.assertFalse(self.xui.client("1_bob")["enable"])
+        self.assertEqual(self.used(), (0, 0))
+
+    def test_the_jobs_work_while_it_is_on(self):
+        for job in self.JOBS:
+            self.run_quiet(job)
+        self.assertEqual(
+            [name for name in self.xui.names() if name != "get_inbound"],
+            ["enable", "add", "reset"],
+        )
+        self.assertEqual(self.used(), (7, 7))
+
+    def test_turned_off_while_the_job_reads(self):
+        turned_off = (
+            lambda: self.switch(False),
+            lambda: self.elsewhere(Host, 1, enable=False),
+        )
+        for job in self.JOBS:
+            for turn_off in turned_off:
+                with self.subTest(job=job.__name__):
+                    self.xui.calls.clear()
+                    self.xui.hooks["get_inbound"] = turn_off
+                    self.run_quiet(job)
+                    self.assert_untouched()
+                    self.switch(True)
+                    self.elsewhere(Host, 1, enable=True)
+
+    def test_removed_while_the_job_reads(self):
+        def remove():
+            with Session(self.engine) as other:
+                other.query(Inbound).delete()
+                other.commit()
+
+        for job in self.JOBS:
+            with self.subTest(job=job.__name__):
+                self.xui.calls.clear()
+                self.xui.hooks["get_inbound"] = remove
+                self.run_quiet(job)
+                self.assert_untouched()
+                self.db.expunge_all()
+                self.add_inbound()
+
+    def test_turned_off_between_two_inbounds_of_a_run(self):
+        self.add_inbound(2)
+        self.xui.add(2, "2_bob", enable=False, up=7, uuid=self.bob.uuid)
+        for job in self.JOBS:
+            with self.subTest(job=job.__name__):
+                self.xui.hooks["get_inbound"] = lambda: self.switch(False, 2000)
+                self.run_quiet(job)
+                self.switch(True, 2000)
+                self.assertEqual(list(self.xui.inbounds[2]), ["2_bob"])
+                client = self.xui.client("2_bob")
+                self.assertEqual((client["enable"], client["up"]), (False, 7))
+
+    def test_a_failure_gives_the_lock_back(self):
+        for job in self.JOBS:
+            self.xui.hooks["get_inbound"] = lambda: 1 / 0
+            self.run_quiet(job)
+
+    def test_the_lock_of_one_host_is_free_while_another_is_asked(self):
+        self.add_host(2)
+        self.add_inbound(2, host_id=2)
+        seen = []
+        real = self.sign_in
+
+        def sign_in(host, timeout=None):
+            seen.append((host.id, host_lock(3 - host.id).locked()))
+            return real(host, timeout)
+
+        with patch.object(account_jobs, "XUI", sign_in):
+            self.run_quiet(account_jobs.sync_accounts_traffic)
+        self.assertEqual(sorted(seen), [(1, False), (2, False)])
+
+
+class WaitingTest(AccountsCase):
+    def setUp(self):
+        super().setUp()
+        self.bob = self.add_account("bob")
+        self.add_inbound(enable=False, accounts_off="pending")
+        self.xui.add(1, "1_bob", up=7, uuid=self.bob.uuid)
+        self.clock = 0.0
+        patcher = patch.object(accounts.time, "monotonic", lambda: self.clock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_waiting(self, *args):
+        with self.assertLogs("uvicorn.default") as logs:
+            accounts.logger.warning("one line at least")
+            turn_off_waiting(*args)
+        self.assertNotIn("pl4nted", "".join(logs.output))
+        self.assertFalse(host_lock(1).locked())
+        self.assertFalse(self.db.in_transaction())
+
+    def test_done_is_saved_and_recorded(self):
+        account_jobs.turn_off_accounts()
+        saved = self.saved()
+        self.assertEqual((saved.accounts_off, saved.modified_at), ("done", OLD))
+        self.assertEqual(self.used(), (7, 7))
+        self.assertEqual(
+            self.entries(), [{"inbound_id": 1000, "host_id": 1, "accounts": 1}]
+        )
+
+    def test_two_calls_count_once(self):
+        # the second one starts while the first signs in
+        real, calls = self.sign_in, []
+
+        def sign_in(host, timeout=None):
+            calls.append(1)
+            if len(calls) == 1:
+                turn_off_waiting(1)
+            return real(host, timeout)
+
+        with patch.object(accounts, "XUI", sign_in):
+            self.run_waiting()
+        self.run_waiting()
+        self.assertEqual((len(calls), len(self.entries())), (2, 1))
+        self.assertEqual(self.used(), (7, 7))
+
+    def test_only_what_is_pending_and_off(self):
+        self.add_inbound(2, enable=True, accounts_off="pending")
+        self.add_inbound(3, enable=False)
+        for key in (2, 3):
+            self.xui.add(key, f"{key}_bob")
+        self.run_waiting()
+        self.assertTrue(self.xui.client("2_bob")["enable"])
+        self.assertTrue(self.xui.client("3_bob")["enable"])
+        self.assertIsNone(self.saved(3000).accounts_off)
+
+    def test_the_inbounds_of_a_host_that_is_off(self):
+        self.add_inbound(2, enable=True, accounts_off="pending")
+        self.xui.add(2, "2_bob")
+        self.elsewhere(Host, 1, enable=False)
+        self.run_waiting()
+        self.assertFalse(self.xui.client("2_bob")["enable"])
+        saved = self.saved(2000)
+        self.assertEqual((saved.accounts_off, saved.enable), ("done", True))
+
+    def test_turned_on_before_its_turn(self):
+        real = self.sign_in
+
+        def sign_in(host, timeout=None):
+            self.switch(True)
+            return real(host, timeout)
+
+        with patch.object(accounts, "XUI", sign_in):
+            self.run_waiting()
+        self.assertEqual(self.xui.calls, [])
+
+    def test_turned_on_while_the_work_runs_ends_on(self):
+        self.xui.hooks["disable"] = lambda: self.switch(True)
+        self.run_waiting()
+        self.assertEqual((self.saved().accounts_off, self.entries()), (None, []))
+        self.xui.in_jobs = True
+        account_jobs.clean_up_inbounds()
+        self.assertTrue(self.xui.client("1_bob")["enable"])
+
+    def test_a_host_edited_meanwhile_stays_pending(self):
+        self.xui.hooks["disable"] = lambda: self.elsewhere(
+            Host, 1, domain="new.example.com", modified_at=EDITED
+        )
+        self.run_waiting()
+        self.assertEqual(self.saved().accounts_off, "pending")
+        self.run_waiting()
+        self.assertEqual(self.saved().accounts_off, "done")
+
+    def test_a_skipped_client_stays_pending_and_is_tried_soon(self):
+        self.xui.skipped = {"1_bob"}
+        self.run_waiting()
+        self.assertEqual(self.saved().accounts_off, "pending")
+        self.xui.skipped = set()
+        self.run_waiting()
+        self.assertEqual(self.saved().accounts_off, "done")
+
+    def test_one_inbound_that_cannot_be_read_does_not_stop_the_next(self):
+        self.add_inbound(2, enable=False, accounts_off="pending")
+        self.xui.broken = {1}
+        self.run_waiting()
+        self.assertEqual(self.saved(1000).accounts_off, "pending")
+        self.assertEqual(self.saved(2000).accounts_off, "done")
+
+    def test_the_wait_grows_to_an_hour(self):
+        self.xui.down = True
+        for minutes in (1, 2, 4, 8, 16, 32, 60, 60):
+            tries = self.sign_ins
+            self.run_waiting()
+            self.assertEqual(self.sign_ins, tries + 1)
+            self.clock += minutes * 60 - 1
+            self.run_waiting()
+            self.assertEqual(self.sign_ins, tries + 1, minutes)
+            self.clock += 1
+        self.run_waiting()
+        self.assertEqual(self.saved().accounts_off, "pending")
+
+        self.xui.down = False
+        self.run_waiting()
+        self.assertEqual(self.saved().accounts_off, "pending")
+        self.run_waiting(1)
+        self.assertEqual(self.saved().accounts_off, "done")
+        self.assertEqual(accounts._failed, {})
+
+    def test_a_dead_host_does_not_stop_the_next(self):
+        self.add_host(2)
+        self.add_inbound(2, host_id=2, enable=False, accounts_off="pending")
+        real = self.sign_in
+
+        def sign_in(host, timeout=None):
+            if host.id == 1:
+                raise requests.ConnectionError("pl4nted")
+            return real(host, timeout)
+
+        with patch.object(accounts, "XUI", sign_in):
+            self.run_waiting()
+        self.assertEqual(self.saved(2000).accounts_off, "done")
+        self.assertEqual(list(accounts._failed), [1])
+
+
+class LogTest(unittest.TestCase):
+    def test_the_log_quotes_neither_x_ui_nor_an_address(self):
+        api = MHSANAEI.__new__(MHSANAEI)
+        for result in (
+            {"return_value": {"msg": "pl4nted"}},
+            {"side_effect": OSError("pl4nted")},
+        ):
+            with (
+                patch.object(api, "_request", **result),
+                self.assertLogs("uvicorn.default") as logs,
+            ):
+                accounts.logger.warning("one line at least")
+                self.assertFalse(api.bulk_disable_clients(["1_bob"]))
+                self.assertFalse(api.bulk_reset_traffic(["1_bob"]))
+                self.assertFalse(api.bulk_delete_clients(["1_bob"]))
+            self.assertNotIn("pl4nted", "".join(logs.output))
+
+
+if __name__ == "__main__":
+    unittest.main()
