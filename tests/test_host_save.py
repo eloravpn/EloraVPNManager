@@ -168,11 +168,15 @@ class CreateTest(SaveCase):
     def test_a_node_without_its_address_is_not_saved(self):
         self.rows[0]["nodeId"] = 4
         self.refused_save("not_reached", self.create(picked(1), status=409))
+        # its links would lead to the host instead of the node
+        for self.options in ([], [{"id": 1}], [{"id": 1, "nodeAddress": " "}]):
+            answer = self.create(picked(1), status=409)
+            self.refused_save("inbound_not_available", answer)
         self.assertEqual(self.count(Host), 1)
 
     def test_the_time_for_x_ui_has_an_end(self):
         self.rows[0]["nodeId"] = 4
-        self.options = []
+        self.options = [{"id": 1, "nodeAddress": "node.example.com"}]
         clock = [0.0]
 
         def pass_time():

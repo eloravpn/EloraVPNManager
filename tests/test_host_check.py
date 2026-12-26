@@ -1162,7 +1162,9 @@ class EndpointTest(unittest.TestCase):
         router.test_host_connection(1, db=self.db, admin=None)
         self.db.reset_mock()
         self.post(id=1)
-        self.assertEqual(self.check_host.call_count, 2)
+        self.db.reset_mock()
+        self.post(id=None, password="n3w")  # the sign-in check opened one
+        self.assertEqual(self.check_host.call_count, 3)
 
     def test_a_saved_host(self):
         result = router.test_host_connection(1, db=MagicMock(), admin=None)

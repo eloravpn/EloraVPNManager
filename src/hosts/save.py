@@ -20,6 +20,7 @@ from src.inbounds.refresh import (
     NO_ANSWER,
     contact_error,
     find_row,
+    on_node,
     read_lists,
     settings_of,
 )
@@ -131,11 +132,14 @@ def _read(conn: HostConnection, new: Picked) -> Dict[int, Dict[str, Any]]:
 
     found = {}
     for key, one in new.items():
+        item = find_row(items, key)
         try:
-            settings = settings_of(find_row(items, key), find_row(options, key))
+            settings = settings_of(item, find_row(options, key))
         except Exception:
             settings = None
-        if not settings or not is_available(settings):
+        # without the node's address its links would lead to the host
+        lost = on_node(item) and settings and not settings["address"]
+        if not settings or lost or not is_available(settings):
             raise accounts.refused(
                 "inbound_not_available",
                 f"{one.remark} cannot be added: x-ui does not have it any more, its "

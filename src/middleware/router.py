@@ -95,7 +95,7 @@ def test_unsaved_host_connection(
             if service.connection_moved(db_host, host):
                 raise HTTPException(status_code=400, detail=service.PASSWORD_REQUIRED)
             password = db_host.password
-        db.commit()  # no transaction stays open while x-ui is asked
+    db.commit()  # no transaction stays open while x-ui is asked
 
     return check_host(HostConnection(**{**host.dict(), "password": password}))
 
