@@ -70,6 +70,9 @@ def defaults(params: Dict[str, Any], host_address: str) -> Own:
     if not uses_path(network, transport):
         transport = {}
     values = (params.get(security) or {}) if security != "none" else {}
+    fingerprint = values.get("fingerprint")
+    if not fingerprint and values.get("cipher_suites"):
+        fingerprint = "unsafe"
     internal = params["internal_only"]
     return Own(
         address=None if internal else params.get("address") or host_address or None,
@@ -79,7 +82,7 @@ def defaults(params: Dict[str, Any], host_address: str) -> Own:
         sni=values.get("sni"),
         host=transport.get("host"),
         path=transport.get("path"),
-        fingerprint=values.get("fingerprint"),
+        fingerprint=fingerprint,
         alpns=values.get("alpn"),
         pbk=values.get("public_key"),
         sid=values.get("short_id"),
@@ -120,9 +123,10 @@ def write(
     values = _transport(network, transport)
     values.update(_security(kind, security, params, own, uuid))
     values["fm"] = _finalmask(params.get("finalmask") or {}, network)
-    if _has_flow(kind, network, security, settings):
+    if _has_flow(params, network, security):
         values["flow"] = flow
     values = {key: value for key, value in values.items() if value not in (None, "")}
+    # `fm` is JSON text by now, where such characters are escaped: a mask may need them
     _refuse_unsafe([address, name, uuid, settings, values])
 
     if kind == "vmess":
@@ -241,12 +245,19 @@ def _spider_path(seed: str, uuid: str) -> str:
     return f"/{digest}?{query}" if query else f"/{digest}"
 
 
-def _has_flow(kind: str, network: str, security: str, settings: Dict[str, Any]) -> bool:
-    if kind == "vless":
-        return bool(settings.get("encryption")) or (
-            network == "tcp" and security in ("tls", "reality")
+def _has_flow(params: Dict[str, Any], network: str, security: str) -> bool:
+    """x-ui removes the flow from its users where these say no: a link with it fails."""
+    if params["protocol"] != "vless" or params.get("disable_flow"):
+        return False
+    if (params.get("settings") or {}).get("encryption"):
+        return True
+    return all(
+        one_network == "tcp" and one_security in ("tls", "reality")
+        for one_network, one_security in (
+            (params.get("network"), params["security"]),
+            (network, security),
         )
-    return kind == "trojan" and network == "tcp" and security == "reality"
+    )
 
 
 def _vmess(values, transport, network, security, address, port, uuid, name) -> str:
@@ -295,11 +306,18 @@ def _finalmask(finalmask: Dict[str, Any], network: Any) -> Optional[str]:
     return _json(accepted) if accepted else None
 
 
+def _dicts(value: Any) -> List[Dict[str, Any]]:
+    # settings saved by an earlier version were not checked at every depth
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, dict)]
+
+
 def _accepted_finalmask(finalmask: Dict[str, Any], network: Any) -> Dict[str, Any]:
     result = {
-        "tcp": [_with_single_range(mask) for mask in finalmask.get("tcp") or []],
+        "tcp": [_with_single_range(mask) for mask in _dicts(finalmask.get("tcp"))],
         "udp": _one_socket_mask(
-            [_without_xdns_brutal(mask) for mask in finalmask.get("udp") or []]
+            [_without_xdns_brutal(mask) for mask in _dicts(finalmask.get("udp"))]
         ),
         "quicParams": finalmask.get("quicParams"),
     }
@@ -316,7 +334,8 @@ def _with_single_range(mask: Dict[str, Any]) -> Dict[str, Any]:
     for one, many in (("length", "lengths"), ("delay", "delays")):
         ranges = settings.get(many)
         if one not in settings and isinstance(ranges, list) and ranges:
-            settings[one] = ranges[-1]
+            if isinstance(ranges[-1], str) and ranges[-1].strip():
+                settings[one] = ranges[-1]
     return {**mask, "settings": settings}
 
 

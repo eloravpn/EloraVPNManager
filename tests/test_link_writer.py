@@ -192,9 +192,7 @@ class FormatTest(unittest.TestCase):
             "fp=firefox&pbk=made-up-key&pqv=made-up-verify&security=reality&sid=ab12"
             "&sni=r.example.com&spx=%2F{spx}{x}&type=tcp#My%20link"
         )
-        # sha256("/|" + UUID), the first 15 digits
-        spx = query(link(params("trojan", security="reality")))["spx"][1:]
-        self.assertRegex(spx, "^[0-9a-f]{15}$")
+        spx = "e5443d27a23ed04"  # sha256("/|" + UUID), the first 15 digits
         self.assertEqual(
             link(params("trojan", security="reality")),
             f"trojan://{UUID}@h.example.com:443?" + text.format(spx=spx, x=""),
@@ -261,7 +259,9 @@ class FormatTest(unittest.TestCase):
             (params(), False),
             (params(network="ws", security="tls"), False),
             (params(network="ws", **encrypted), True),
-            (params("trojan", security="reality"), True),
+            (params(security="tls", disable_flow=True), False),
+            (params(network="ws", disable_flow=True, **encrypted), False),
+            (params("trojan", security="reality"), False),
             (params("trojan", security="tls"), False),
             (params("shadowsocks", security="tls"), False),
         ):
@@ -269,6 +269,14 @@ class FormatTest(unittest.TestCase):
                 found = query(link(values, flow="xtls-rprx-vision"))
                 self.assertEqual("flow" in found, has_flow)
                 self.assertNotIn("flow", query(link(values)))
+        # x-ui gives no flow to the users of an inbound with TLS only in front of it
+        for values, own in (
+            (params(), Own(security="tls")),
+            (params(network="ws", security="tls"), Own(network="tcp")),
+            (params(security="tls"), Own(security="none")),
+        ):
+            found = query(link(values, own, flow="xtls-rprx-vision"))
+            self.assertNotIn("flow", found)
         found = vmess(link(params("vmess", security="tls"), flow="xtls-rprx-vision"))
         self.assertNotIn("flow", found)
 
@@ -326,6 +334,10 @@ class OwnValuesTest(unittest.TestCase):
             {"encryption": "none", "path": "/own", "security": "none", "type": "ws"},
         )
 
+        found = query(link(params(network="ws"), Own(network="xhttp")))
+        self.assertNotIn("path", found)
+        self.assertNotIn("host", found)
+
     def test_path_and_host_only_where_they_are_used(self):
         for network in ("tcp", "grpc", "kcp"):
             values = params(network=network)
@@ -337,6 +349,7 @@ class OwnValuesTest(unittest.TestCase):
         suites = params(security="tls", tls={"cipher_suites": "A:B"})
         self.assertEqual(query(link(suites))["fp"], "unsafe")
         self.assertEqual(query(link(suites))["cs"], "A:B")
+        self.assertEqual(defaults(suites, "h").fingerprint, "unsafe")
         for values in (suites, params(security="tls"), params(security="reality")):
             self.assertNotIn("fp", query(link(values, Own(fingerprint="none"))))
 
@@ -491,6 +504,18 @@ class AcceptedValuesTest(unittest.TestCase):
         found = query(link(params(network="xhttp", transport=transport)))
         found = json.loads(found["extra"])["downloadSettings"]["finalmask"]
         self.assertEqual(found, {"quicParams": {"congestion": "bbr"}})
+
+    def test_unchecked_masks_in_nested_download_settings(self):
+        for masks in ({"tcp": ["x"]}, {"udp": [None]}, {"tcp": 5}, {"udp": {}}):
+            with self.subTest(masks=masks):
+                nested = {"extra": {"downloadSettings": {"finalmask": masks}}}
+                download = {"splithttpSettings": nested}
+                transport = {"extra": {"downloadSettings": download}}
+                link(params(network="xhttp", transport=transport))
+
+    def test_vmess_xhttp_without_a_mode(self):
+        found = vmess(link(params("vmess", "xhttp", transport={"path": "/x"})))
+        self.assertEqual((found["type"], found["mode"]), ("auto", "auto"))
 
     def test_params_are_not_changed(self):
         masks = {
