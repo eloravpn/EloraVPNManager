@@ -10,7 +10,7 @@ A host is one server that runs the 3x-ui panel. Elora signs in to that panel to 
 | **Domain** | The domain of the 3x-ui panel, without `https://`. It must be unique. Never write `localhost`, even if 3x-ui runs on the same server as Elora |
 | **Port** | The port of the 3x-ui panel |
 | **Type** | The kind of panel. There is one choice: `X-UI-MHSANAEI` |
-| **Username**, **Password** | The sign-in of the 3x-ui panel. To use an API token, write `api_token` as the username and the token as the password |
+| **Username**, **Password** | The sign-in of the 3x-ui panel. To use an API token, write `api_token` as the username and the token as the password. The saved password is never shown. When you edit a host, leave the field empty to keep it |
 | **IP** | The IPv4 address of the server. It must be unique |
 | **API path** | Normally `/panel/api`. If the 3x-ui panel has a secret path, put it first, for example `/secret/panel/api` |
 | **Zone** | The zone this server belongs to |
@@ -21,11 +21,12 @@ The columns of the list show the same values. **Modified** is the last change.
 
 ## Actions
 
-**New host** at the top of the page adds a server. The other actions are in the ⋮ menu of each row.
+The **Zone** list above the table shows the hosts of one zone. **New host** at the top of the page adds a server. The other actions are in the ⋮ menu of each row.
 
-- **Test** signs in to the server and shows whether it worked, with the reason if it did not. It works on a host that is off too.
+- **Test** checks the server step by step and names what is wrong: the address, the port, the certificate, the sign-in, the x-ui version, Xray, the inbounds and the addresses that customers connect to. Each step says **OK**, **Warning**, **Failed** or **Skipped**. It works on a host that is off too.
+- **Test connection**, in the form, makes the same check before you save, without the addresses of customers.
 - **Edit** changes the fields.
-- **Copy** makes a new host with the same inbounds. The copy is off and has an invented domain and IP, so write the real ones before you turn it on. Inbound configs are not copied.
+- **Copy** makes a new host with the same inbounds. The copy is off and has an invented domain and IP, and no password, so write the real ones before you turn it on. Inbound configs are not copied.
 - **Delete** removes the host, its inbounds and its inbound configs from Elora.
 
 ## Rules and limits
@@ -35,7 +36,9 @@ The columns of the list show the same values. **Modified** is the last change.
 - When a host is off, its configs disappear from the subscription of customers. People who are already connected stay connected, and Elora no longer turns them off when their time ends.
 - **Delete** does not touch the server. Customers stay on it. To clean it, first use **Delete Clients** for each of its inbounds on the **Inbounds** page.
 - When you move a host to another zone, the customers of the old zone are removed from it and the customers of the new zone are added.
-- The **Zone** list above the table does not narrow the list yet. Sort by name or use the **Status** filter.
+- When you change the domain, the port or the API path, or turn **Master** off, write the password again. This way a saved password never goes to a new place by itself.
+- The test needs 3x-ui 3.5.0 or newer.
+- The addresses of customers are tried from the Elora server. Customers may see something else.
 
 ## Related pages
 

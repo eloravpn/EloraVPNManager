@@ -14,7 +14,7 @@ Connect a new server, so that customers of a zone can use it.
 
 1. If you need a new zone, open **Zones**, press **New zone** and set **Max Account** higher than 0.
 2. Open **Hosts** and press **New host**. Fill in the sign-in details, choose the **Zone**, turn **Enable** off and **Master** on, then press **Save**.
-3. Choose **Test** in the ⋮ menu of the new host. Continue only when it says that the connection was successful.
+3. Choose **Test** in the ⋮ menu of the new host. Continue only when no step says **Failed**. If a step says **Warning**, read its reason.
 4. Open **Inbounds** and press **New inbound**. Choose the **Host** and write the inbound ID in **Key**.
 5. Open **Inbound Configs** and press **New inbound config**. Choose the inbound, write the address and the connection settings, and turn **Develop** on.
 6. Go back to **Hosts**, edit the host and turn **Enable** on. Within about a minute all active accounts of the zone are added to the server.
@@ -29,8 +29,9 @@ Connect a new server, so that customers of a zone can use it.
 
 ## If something goes wrong
 
-- **The test says the login failed.** Check the username and password.
-- **The test cannot reach the server.** Check the domain, the port and **Master**. If the 3x-ui panel has a secret path, put it in **API path**.
+- **Address, Port or HTTPS certificate failed.** Check the domain, the port and **Master**, and that a firewall does not block the port.
+- **Sign-in failed.** Do what the message says: it names the username or password, the API token, or the path. If the 3x-ui panel has a secret path, put it in **API path**.
+- **x-ui version failed.** Update the 3x-ui panel to 3.5.0 or newer.
 - **No customers appear in 3x-ui.** Check that **Key** is right, that the host and the inbound are on, and that the zone has active accounts.
 - **Customers do not see the new line.** Check that **Develop** is off, and ask them to update the subscription.
 
