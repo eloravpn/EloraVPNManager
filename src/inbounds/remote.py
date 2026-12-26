@@ -153,6 +153,7 @@ def read_inbound(
             "protocol": protocol,
             "enable": obj.get("enable") is True,
             "internal_only": _is_internal(listen),
+            "disable_flow": obj.get("disableFlow") is True,
             "address": _address(obj, option, listen),
             "port": port,
             "network": network or None,
@@ -227,10 +228,24 @@ def _json_object(obj: Dict[str, Any], field: str) -> Dict[str, Any]:
 def _shared(value: Any) -> Any:
     """A copy of a value that x-ui shares as it is, without server values."""
     if isinstance(value, dict):
-        return {k: _shared(v) for k, v in value.items() if k.lower() not in SERVER_ONLY}
+        return {
+            k: _download(v) if k.lower() == "downloadsettings" else _shared(v)
+            for k, v in value.items()
+            if k.lower() not in SERVER_ONLY
+        }
     if isinstance(value, list):
         return [_shared(item) for item in value]
     return value
+
+
+def _download(value: Any) -> Dict[str, Any]:
+    """An xhttp downloadSettings, which can hold another one at any depth."""
+    stream = _dict(value)
+    download = _shared({k: v for k, v in stream.items() if k.lower() != "finalmask"})
+    masks = _finalmask(stream)
+    if masks:
+        download["finalmask"] = masks
+    return download
 
 
 # Address
@@ -492,14 +507,8 @@ def _xhttp_extra(xhttp: Dict[str, Any]) -> Dict[str, Any]:
         extra["uplinkChunkSize"] = chunk_size
     if xhttp.get("noGRPCHeader") is True:
         extra["noGRPCHeader"] = True
-    for name in ("xmux", "downloadSettings"):
-        extra[name] = _shared(_dict(xhttp.get(name)))
-    download = extra["downloadSettings"]
-    masks = _finalmask(download)
-    for name in [name for name in download if name.lower() == "finalmask"]:
-        del download[name]
-    if masks:
-        download["finalmask"] = masks
+    extra["xmux"] = _shared(_dict(xhttp.get("xmux")))
+    extra["downloadSettings"] = _download(xhttp.get("downloadSettings"))
     headers = _shared(_dict(xhttp.get("headers")))
     extra["headers"] = {k: v for k, v in headers.items() if k.lower() != "host"}
     return _filled(extra)

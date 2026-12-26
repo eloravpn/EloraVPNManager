@@ -24,6 +24,7 @@ FIXED = {
     "protocol",
     "enable",
     "internal_only",
+    "disable_flow",
     "address",
     "port",
     "network",
@@ -135,6 +136,7 @@ def _params(protocol, network=None, security="none", **groups):
         "protocol": protocol,
         "enable": True,
         "internal_only": False,
+        "disable_flow": False,
         "address": None,
         "port": 443,
         "network": network,
@@ -870,6 +872,22 @@ class ReadInboundTests(unittest.TestCase):
             download({"port": 443, "finalmask": finalmask}),
             {"port": 443, "finalmask": kept},
         )
+        hidden = {**finalmask, "udp": [{"type": "filter", "settings": {"ips": ["S"]}}]}
+        for wrap in (
+            lambda inner: {"xhttpSettings": {"downloadSettings": inner}},
+            lambda inner: {"splithttpSettings": {"downloadSettings": inner}},
+            lambda inner: {"xhttpSettings": {"extra": {"downloadSettings": inner}}},
+            lambda inner: {"XHTTPSettings": {"DownloadSettings": inner}},
+        ):
+            with self.subTest(wrap({})):
+                self.assertEqual(
+                    download(
+                        wrap(
+                            wrap({"port": 1, "FinalMask": hidden, "finalmask": hidden})
+                        )
+                    ),
+                    wrap(wrap({"port": 1, "finalmask": kept})),
+                )
         for nothing in ({"finalmask": {"note": "SECRET"}}, {"FinalMask": finalmask}):
             self.assertEqual(download({"port": 443, **nothing}), {"port": 443})
 
@@ -1022,6 +1040,13 @@ class ReadInboundTests(unittest.TestCase):
                     read_inbound(obj).params["settings"],
                     {"version": 2, "obfs": "salamander", "obfs_password": "p"},
                 )
+
+
+class DisableFlowTests(unittest.TestCase):
+    def test_only_true_turns_the_flow_off(self):
+        for value, off in ((True, True), (False, False), (None, False), ("yes", False)):
+            params = read_inbound(_inbound("vless", disableFlow=value)).params
+            self.assertIs(params["disable_flow"], off)
 
 
 class AddressTests(unittest.TestCase):
