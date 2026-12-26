@@ -19,6 +19,7 @@ from src.commerce import router as commerce_router
 from src.commerce.schemas import PaymentCreate
 from src.database import Base
 from src.telegram import utils
+from tests.topup_db import make_engine
 
 User = user_models.User
 
@@ -126,6 +127,8 @@ class BotAccessTest(unittest.TestCase):
             self.assertIs(self.filters[name].get("is_admin"), True, name)
 
     def pick(self, account_id):
+        db = sessionmaker(bind=make_engine())()
+        self.addCleanup(db.close)
         with (
             patch.object(
                 utils,
@@ -139,7 +142,8 @@ class BotAccessTest(unittest.TestCase):
                     )
                 ],
             ),
-            patch.object(utils, "add_or_get_user"),
+            patch.object(utils, "add_or_get_user", return_value=SimpleNamespace(id=1)),
+            patch.object(self.topup, "GetDB", lambda: contextlib.nullcontext(db)),
             patch.object(self.topup.flow, "set_step") as set_step,
             patch.object(self.topup, "messenger") as messenger,
             patch.object(self.topup.messages, "account_details"),

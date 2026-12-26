@@ -1,5 +1,6 @@
 # tests/test_users_list.py
 """Users list: quick-filter segments, drawer filters, search and per-user stats."""
+
 import unittest
 from datetime import datetime, timedelta
 

@@ -64,4 +64,7 @@ Only owners can change bank accounts and their bonus rules, in the panel and in 
 - [Activity Log](../reference/activity-log.md): who decided what, and when.
 - [Link your Telegram](link-telegram.md)
 - [Manage admins](manage-admins.md)
-- [Top up your balance](../../customers/top-up.md): the same process, as the customer sees it.
+- [Payments](../reference/payments.md)
+- [Use the payment bot](use-the-payment-bot.md)
+- [Correct or refund](correct-or-refund.md)
+- [Top up your balance](../../customers/top-up.md)

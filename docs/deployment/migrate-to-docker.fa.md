@@ -150,6 +150,8 @@ sudo systemctl enable --now elora-vpn
 
 تا وقتی نسخهٔ قدیمی روی سرور هست، می‌توانید به آن برگردید. وقتی دیگر به آن نیاز ندارید، با `sudo elora backup` یک پشتیبان تازه بگیرید و آن را به کامپیوتر دیگری کپی کنید. **پس از این دستورها دیگر راهی برای برگشت به نسخهٔ قدیمی نیست.**
 
+اول نام پایگاه دادهٔ قدیمی را ببینید: در انتهای `SQLALCHEMY_DATABASE_URL` در فایل `/opt/elora-vpn/.env` است. اگر `elora_db` نیست، نام خودش را در خط `dropdb` بنویسید.
+
 ```bash
 sudo rm -r /etc/systemd/system/elora-vpn.service /etc/systemd/system/elora-vpn.service.d
 sudo systemctl daemon-reload

@@ -66,6 +66,9 @@
 - [گزارش فعالیت‌ها](../reference/activity-log.md): چه کسی، چه زمانی، چه تصمیمی گرفته است.
 - [اتصال تلگرام](link-telegram.md)
 - [مدیریت مدیران](manage-admins.md)
-- [افزایش موجودی](../../customers/top-up.md): همین کار از نگاه مشتری.
+- [پرداخت‌ها](../reference/payments.md)
+- [استفاده از ربات پرداخت](use-the-payment-bot.md)
+- [اصلاح یا بازگشت وجه](correct-or-refund.md)
+- [افزایش موجودی](../../customers/top-up.md)
 
 </div>
