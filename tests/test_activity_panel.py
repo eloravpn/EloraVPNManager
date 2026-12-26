@@ -600,7 +600,7 @@ class ServersTest(PanelCase):
         xui.return_value.__enter__.return_value.api.remove_inbound_clients = MagicMock(
             **remove
         )
-        with patch.object(middleware, "XUI", xui):
+        with patch.object(server_accounts, "XUI", xui):
             self.call("POST", "/middleware/inbounds/1/delete-all-clients")
         (row,) = self.rows("inbound.clients_deleted")
         self.assertIn("Main", row.summary)

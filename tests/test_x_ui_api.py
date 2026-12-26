@@ -11,6 +11,7 @@ from src.hosts.check import check_host
 from src.hosts.schemas import HostConnection, HostType
 from src.inbounds.refresh import contact_error
 from src.inbounds.schemas import InboundFlow, InboundType
+from src.inbounds import accounts
 from src.jobs import account_jobs
 from src.middleware import router as middleware_router
 from src.middleware.x_ui import MHSANAEI, XUI, XUIAuthenticationError, _PanelSession
@@ -702,7 +703,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
             protocol="trojan",
             host=_make_db_host(),
         )
-        accounts = [
+        active = [
             SimpleNamespace(
                 id=1,
                 email="acc1",
@@ -740,11 +741,11 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
 
         with (
             patch.object(account_jobs, "GetDB", return_value=fake_db_ctx),
-            patch.object(account_jobs, "get_accounts", return_value=accounts),
+            patch.object(account_jobs, "get_accounts", return_value=active),
             patch.object(account_jobs, "get_inbounds", return_value=([inb1, inb2], 2)),
             patch.object(account_jobs, "apply_reply", return_value=True),
             patch.object(account_jobs, "get_host", return_value=host_obj),
-            patch.object(account_jobs, "XUI", return_value=fake_xui) as mock_xui_cls,
+            patch.object(accounts, "XUI", return_value=fake_xui) as mock_xui_cls,
         ):
             account_jobs.sync_new_accounts()
 
@@ -808,7 +809,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
             patch.object(account_jobs, "get_inbounds", return_value=([inb], 1)),
             patch.object(account_jobs, "apply_reply", return_value=True),
             patch.object(account_jobs, "get_host", return_value=host_obj),
-            patch.object(account_jobs, "XUI", return_value=fake_xui),
+            patch.object(accounts, "XUI", return_value=fake_xui),
             patch.object(
                 account_jobs, "get_account_by_uuid_and_email", side_effect=_lookup_acc
             ),
@@ -837,7 +838,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         self.assertIsNone(MHSANAEI.get_account_real_email(""))
 
     def test_get_xui_for_host_passes_the_stored_password(self):
-        with patch.object(account_jobs, "XUI") as mock_xui_cls:
+        with patch.object(accounts, "XUI") as mock_xui_cls:
             account_jobs._get_xui_for_host(MagicMock(), 1, {}, _make_db_host())
         self.assertEqual(mock_xui_cls.call_args.kwargs["host"].password, "secret")
 
@@ -855,7 +856,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
     def test_other_connection_errors_keep_their_message(self):
         with (
             patch.object(
-                account_jobs,
+                accounts,
                 "XUI",
                 side_effect=XUIAuthenticationError("Our words", "path"),
             ),
@@ -880,7 +881,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
                 return_value=fake_inbound,
             ),
             patch.object(middleware_router.service, "get_host", return_value=fake_host),
-            patch.object(middleware_router, "XUI", return_value=fake_xui),
+            patch.object(accounts, "XUI", return_value=fake_xui),
             patch.object(middleware_router, "record_now"),
         ):
             ok_res = middleware_router.delete_all_inbound_clients(

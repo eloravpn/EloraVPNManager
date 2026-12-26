@@ -12,6 +12,7 @@ from src.inbounds.accounts import is_on, switched
 from src.inbounds.links import link_search, name_of
 from src.inbounds.models import Inbound, InboundLink
 from src.inbounds.schemas import (
+    ACCOUNTS_OFF_DONE,
     InboundCreate,
     InboundLinkCreate,
     InboundModify,
@@ -64,6 +65,8 @@ def create_inbound(
         enable=inbound.enable,
         flow=inbound.flow,
         type=inbound.type,
+        # Elora makes no account without a password, so none is left to turn off
+        accounts_off=None if db_host.enable or db_host.password else ACCOUNTS_OFF_DONE,
         # unused, but the previous version cannot show a row without them
         port=0,
         domain="",
@@ -87,7 +90,8 @@ def create_inbound(
 
 def update_inbound(db: Session, db_inbound: Inbound, modify: InboundModify):
     before, was_on = snapshot("inbound", db_inbound), is_on(db_inbound)
-    if db_inbound.key != modify.key:
+    moved = db_inbound.key != modify.key
+    if moved:
         # these describe another x-ui inbound
         for name in ("settings", "missing_since", "other_protocol"):
             setattr(db_inbound, name, None)
@@ -99,7 +103,7 @@ def update_inbound(db: Session, db_inbound: Inbound, modify: InboundModify):
     db_inbound.enable = modify.enable
     db_inbound.flow = modify.flow
     db_inbound.type = modify.type
-    switched(db_inbound, was_on)
+    switched(db_inbound, was_on, moved)
     changes = diff("inbound", before, db_inbound)
     if changes:
         _record_inbound(db, "inbound.edited", db_inbound, changes)

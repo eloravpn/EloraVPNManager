@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from fastapi import APIRouter
 from sqlalchemy import event
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import src.hosts.router as hosts_router
@@ -169,6 +170,59 @@ class SwitchTest(ApiCase):
         self.edit_inbound(enable=True)  # still off, with its host
         self.assertIsNone(self.saved().accounts_off)
         self.assertEqual(self.xui.calls, [])
+
+    def test_another_server_is_not_done_yet(self):
+        off = dict(enable=False, accounts_off="done")
+        self.add_server_inbound(1, **off)
+        self.add_server_inbound(2, enable=False)
+        self.elsewhere(Host, 1, enable=False)
+        self.xui.down = True  # so it stays pending
+        for change in (
+            dict(domain="new.example.com"),
+            dict(port=2054),
+            dict(api_path="/q/panel/api"),
+            dict(master=False),
+            dict(master=True),
+            dict(type="X-UI-FRANZKAFKAYU"),
+        ):
+            with self.subTest(change):
+                self.elsewhere(Inbound, 1000, accounts_off="done", modified_at=OLD)
+                self.edit_host(password="n3w", **change)
+                self.assertEqual(self.saved(1000).accounts_off, "pending")
+                self.assertIsNone(self.saved(2000).accounts_off)
+                self.assertEqual(self.saved(1000).modified_at, OLD)
+        self.elsewhere(Inbound, 1000, accounts_off="done")
+        self.edit_host(name="Renamed")
+        self.assertEqual(self.saved(1000).accounts_off, "done")
+
+    def test_a_moved_host_that_is_off_is_done_again_at_once(self):
+        self.add_server_inbound(enable=False, accounts_off="done")
+        self.elsewhere(Host, 1, enable=False)
+        self.edit_host(password="n3w", port=2054)
+        self.assertFalse(self.is_on("1_bob"))
+        self.assertEqual(self.saved().accounts_off, "done")
+
+    def test_another_x_ui_inbound_is_not_done_yet(self):
+        missing = datetime(2026, 1, 1)
+        for state, after in (("done", "pending"), (None, None)):
+            self.db.query(Inbound).delete()
+            self.db.commit()
+            self.add_server_inbound(
+                enable=False, accounts_off=state, missing_since=missing
+            )
+            self.xui.add(7, "7_bob", uuid=self.bob.uuid)
+            answer = self.edit_inbound(enable=False, key=7)
+            self.assertEqual(answer["accounts_off"], after)
+            self.assertEqual(self.is_on("7_bob"), state is None)
+
+    def test_a_copy_has_nothing_to_turn_off(self):
+        self.add_server_inbound()
+        copy = self.call("POST", "/hosts/1/copy")
+        self.assertIsNone(copy["accounts_off"])
+        self.xui.down = True
+        self.call("DELETE", f"/hosts/{copy['id']}")
+        self.assertEqual(self.sign_ins, 0)
+        self.assertEqual(self.ids(), [1000])
 
     def test_a_host_without_a_password_cannot_be_turned_on(self):
         self.elsewhere(Host, 1, enable=False, password="")
@@ -365,7 +419,7 @@ class RemoveTest(ApiCase):
                 self.xui.calls.clear()
                 self.xui.hooks[call] = pass_time
                 message = self.refused("accounts_not_removed", "DELETE", "/hosts/1")
-            self.assertIn("in time", message)
+            self.assertIn("in time. Turn it off first", message)
             self.assertEqual(self.xui.names()[-1], last)
             self.assertNotIn("delete", self.xui.names())
             self.assert_kept()
@@ -437,13 +491,14 @@ class RemoveTest(ApiCase):
         locked = []
 
         def remove(key):
+            self.assertEqual(xui.call_args.kwargs["timeout"], 20)
             self.assert_no_transaction("remove")
             locked.append(accounts.host_lock(1).locked())
             return True
 
         xui = MagicMock()
         xui.return_value.__enter__.return_value.api.remove_inbound_clients = remove
-        with patch.object(middleware, "XUI", xui):
+        with patch.object(accounts, "XUI", xui):
             self.assertEqual(self.call("POST", path)["result"], "SUCCESS")
             self.assertEqual(locked, [True])
             for paused in (
@@ -467,7 +522,11 @@ class ListTest(ApiCase):
         counts = []
         for more in (range(2, 3), range(3, 12)):
             for id_ in more:
-                self.add_host(id_)
+                self.db.add(
+                    HostZone(id=id_, name=f"z{id_}", description="d", max_account=1)
+                )
+                self.db.commit()
+                self.add_host(id_, host_zone_id=id_)
                 self.add_server_inbound(id_, host_id=id_, accounts_off="pending")
             for path, name in (("/hosts/", "hosts"), ("/inbounds/", "inbounds")):
                 statements.clear()
@@ -485,4 +544,11 @@ class ListTest(ApiCase):
         self.assertIsNotNone(self.saved_host())
         self.db.add(HostZone(id=2, name="z", description="d", max_account=1))
         self.db.commit()
+        with patch.object(
+            hosts_router.service,
+            "remove_host_zone",
+            side_effect=IntegrityError("pl4nted", None, Exception()),
+        ):
+            answer = self.call("DELETE", "/host-zones/2", status=409)
+        self.assertEqual(answer["detail"], "This zone still has hosts")
         self.call("DELETE", "/host-zones/2")

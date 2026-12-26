@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from src import config
 from src.accounts.models import Account, AccountUsedTraffic
 from src.activity.models import ActivityLog
-from src.hosts.models import Host
+from src.hosts.models import Host, HostZone
 from src.inbounds import accounts
 from src.inbounds.accounts import (
     NotReached,
@@ -24,7 +24,7 @@ from src.inbounds.accounts import (
 )
 from src.inbounds.models import Inbound
 from src.jobs import account_jobs
-from src.middleware.x_ui import MHSANAEI
+from src.middleware.x_ui import MHSANAEI, XUIAuthenticationError
 from tests.test_inbound_refresh import OLD, RefreshCase, reply
 from tests.test_phase1_jobs_capacity import _Db
 
@@ -204,7 +204,6 @@ class AccountsCase(RefreshCase):
             patch.object(accounts, "GetDB", FreshDb(self.db)),
             patch.object(account_jobs, "GetDB", FreshDb(self.db)),
             patch.object(accounts, "XUI", self.sign_in),
-            patch.object(account_jobs, "XUI", self.sign_in),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -369,8 +368,9 @@ class TurnOffTest(AccountsCase):
         )
 
         self.xui.hooks["bulk_reset"] = lambda: self.xui.client("1_bob").update(up="?")
-        with self.assertRaises(ValueError), self.locked() as logs:
-            accounts_are_off(self.db, self.xui, self.inbound)
+        with self.locked() as logs:
+            self.assertTrue(accounts_are_off(self.db, self.xui, self.inbound))
+        self.assertEqual(self.used(), (0, 0))  # a row nobody can read proves nothing
         self.assertIn(
             f"accounts [{self.bob.id}], it is not counted", "".join(logs.output)
         )
@@ -474,12 +474,87 @@ class TurnOffTest(AccountsCase):
         self.assertTrue(self.off(self.inbound))
         self.assertTrue(self.off(self.inbound, delete_accounts))
 
-    def test_another_protocol_is_not_touched(self):
-        self.xui.add(1, "1_bob", up=7)
+    def test_our_accounts_in_an_inbound_of_another_type_are_ours(self):
+        self.xui.add(1, "1_bob", "someone", up=7)
         self.xui.protocols[1] = "trojan"
         self.assertTrue(self.off(self.inbound))
+        self.assertFalse(self.xui.client("1_bob")["enable"])
+        self.assertEqual(self.used(), (7, 7))
         self.assertTrue(self.off(self.inbound, delete_accounts))
-        self.assertEqual(set(self.xui.names()), {"get_inbound"})
+        self.assertEqual(list(self.xui.inbounds[1]), ["someone"])
+        self.assertTrue(self.xui.client("someone")["enable"])
+
+    def test_another_type_without_readable_clients_has_none(self):
+        for changes in (
+            {"settings": ""},
+            {"settings": "{pl4nted"},
+            {"settings": {"peers": [1]}},
+            {"settings": {"clients": [None, {"email": 5}]}},
+        ):
+            with (
+                self.subTest(changes),
+                patch.object(
+                    self.xui,
+                    "get_inbound",
+                    return_value={**reply(1, protocol="wireguard"), **changes},
+                ),
+            ):
+                self.assertTrue(self.off(self.inbound))
+                self.assertTrue(self.off(self.inbound, delete_accounts))
+
+    def test_a_bad_traffic_row_stops_nothing(self):
+        self.xui.add(1, "1_bob", "1_eve", up=7)
+        real = self.xui.get_inbound
+        bad = [
+            None,
+            "pl4nted",
+            {"up": 1},
+            {"email": ["1_bob"], "up": 1},
+            *(
+                {"email": "1_bob", "up": up, "down": 0}
+                for up in ("7", None, True, -1, 1.5, 2**63, float("nan"), float("inf"))
+            ),
+        ]
+        for row in bad:
+            with self.subTest(row):
+                self.xui.client("1_eve").update(enable=True, up=7)
+                before = self.used("eve")[0]
+
+                def get_inbound(key):
+                    obj = real(key)
+                    rows = [r for r in obj["clientStats"] if r["email"] != "1_bob"]
+                    return {**obj, "clientStats": [row, *rows]}
+
+                with patch.object(self.xui, "get_inbound", get_inbound):
+                    self.assertTrue(self.off(self.inbound))
+                self.assertFalse(self.xui.client("1_eve")["enable"])
+                self.assertEqual(self.used("eve")[0], before + 7)
+        self.assertEqual(self.used(), (0, 0))
+        with patch.object(
+            self.xui, "get_inbound", lambda key: {**real(key), "clientStats": 5}
+        ):
+            self.assertTrue(self.off(self.inbound))
+
+    def test_only_traffic_of_this_inbound_and_zone_is_counted(self):
+        self.db.add(HostZone(id=2, name="z", description="d", max_account=9))
+        self.db.commit()
+        self.elsewhere(Account, self.eve.id, host_zone_id=2)
+        self.xui.add(1, "2_bob", "1_eve", "01_bob", up=7)
+        stats = self.xui.get_inbound_client_stats(1)
+        with self.locked() as logs:
+            self.assertTrue(count_traffic(self.db, self.xui, self.inbound, stats))
+        self.assertNotIn("reset", self.xui.names())
+        self.assertIn("Inbound 1000: traffic of a client", "".join(logs.output))
+        for name in ("bob", "eve"):
+            self.assertNotIn(name, "".join(logs.output))
+            self.assertEqual(self.used(name), (0, 0))
+
+    def test_an_email_counts_once_per_read(self):
+        self.xui.add(1, "1_bob", up=7)
+        stats = self.xui.get_inbound_client_stats(1) * 2
+        with self.locked():
+            self.assertTrue(count_traffic(self.db, self.xui, self.inbound, stats))
+        self.assertEqual(self.used(), (7, 7))
 
     def test_without_a_saved_protocol_nothing_is_compared(self):
         self.elsewhere(Inbound, 1000, settings=None)
@@ -508,6 +583,21 @@ class CountTest(AccountsCase):
         self.xui.hooks["reset"] = lambda: setattr(self.xui, "down", True)
         self.assertFalse(self.count())
         self.assertEqual(self.xui.names(), ["get_inbound", "reset", "status"])
+
+    def test_a_host_that_stalls_on_resets_is_left(self):
+        clock, asked = [0.0], []
+
+        def reset(inbound_id, email):
+            asked.append(email)
+            clock[0] += 25
+            return False
+
+        with (
+            patch.object(accounts.time, "monotonic", lambda: clock[0]),
+            patch.object(self.xui, "reset_client_traffic", reset),
+        ):
+            self.assertFalse(self.count())
+        self.assertEqual(len(asked), 3)  # 75 seconds, and the fourth is left
 
     def test_one_refused_client_does_not_stop_the_others(self):
         real = self.xui.reset_client_traffic
@@ -541,6 +631,22 @@ class DeleteTest(AccountsCase):
         self.xui.skipped = {"1_bob"}
         self.assertFalse(self.off(self.inbound, delete_accounts))
         self.assertNotIn("delete", self.xui.names())
+
+    def test_the_time_is_checked_right_before_the_delete(self):
+        clock = [0.0]
+
+        def turn_off(*args):
+            clock[0] = 61
+            return ["1_bob"]
+
+        with (
+            patch.object(accounts.time, "monotonic", lambda: clock[0]),
+            patch.object(accounts, "_turn_off", turn_off),
+            self.assertRaises(NotReached),
+            self.locked(),
+        ):
+            delete_accounts(self.db, self.xui, self.inbound, 60)
+        self.assertEqual(self.xui.calls, [])
 
     def test_no_answer_after_the_delete_is_not_finished(self):
         self.xui.after["delete"] = lambda: setattr(self.xui, "down", True)
@@ -682,7 +788,7 @@ class JobsTest(AccountsCase):
             seen.append((host.id, host_lock(3 - host.id).locked()))
             return real(host, **limits)
 
-        with patch.object(account_jobs, "XUI", sign_in):
+        with patch.object(accounts, "XUI", sign_in):
             self.run_quiet(account_jobs.sync_accounts_traffic)
         self.assertEqual(sorted(seen), [(1, False), (2, False)])
 
@@ -707,7 +813,7 @@ class WaitingTest(AccountsCase):
         self.assertFalse(self.db.in_transaction())
 
     def test_only_the_sign_in_has_the_short_limit(self):
-        for setting, expected in ((20, 20), (3, 10)):
+        for setting, expected in ((90, 90), (3, 60)):
             with (
                 patch.object(config, "X_UI_REQUEST_TIMEOUT", setting),
                 patch.object(accounts, "XUI", side_effect=RuntimeError) as xui,
@@ -741,6 +847,37 @@ class WaitingTest(AccountsCase):
         self.run_waiting()
         self.assertEqual((len(calls), len(self.entries())), (2, 1))
         self.assertEqual(self.used(), (7, 7))
+
+    def test_after_a_request_it_does_not_wait_long_for_the_lock(self):
+        self.add_inbound(2, enable=False, accounts_off="pending")
+        with patch.object(accounts, "LOCK_SECONDS", 0.01), host_lock(1):
+            turn_off_waiting(1)
+        self.assertEqual((self.saved().accounts_off, self.xui.calls), ("pending", []))
+        self.run_waiting()
+        self.assertEqual(self.saved(2000).accounts_off, "done")
+
+    def test_only_one_run_after_a_request_per_host(self):
+        real, calls = self.sign_in, []
+
+        def sign_in(host, **limits):
+            calls.append(1)
+            turn_off_waiting(1)
+            return real(host, **limits)
+
+        with patch.object(accounts, "XUI", sign_in):
+            self.run_waiting(1)
+        self.assertEqual((len(calls), self.used()), (1, (7, 7)))
+        with patch.object(accounts, "GetDB", side_effect=RuntimeError):
+            self.assertRaises(RuntimeError, turn_off_waiting, 1)
+        self.assertEqual(accounts._asked_now, set())
+
+    def test_a_host_without_a_password_is_done_without_contact(self):
+        self.elsewhere(Host, 1, password="", enable=False)
+        self.run_waiting()
+        self.assertEqual(self.saved().accounts_off, "done")
+        self.assertEqual(self.sign_ins, 0)
+        with self.assertRaises(XUIAuthenticationError):
+            accounts.sign_in(self.saved_host())
 
     def test_only_what_is_pending_and_off(self):
         self.add_inbound(2, enable=True, accounts_off="pending")

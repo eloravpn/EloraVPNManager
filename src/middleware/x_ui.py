@@ -28,6 +28,7 @@ SIGN_IN_MESSAGES = {
     "After several wrong tries it also blocks correct ones for a while.",
     "two_factor": "This x-ui asks for a two-factor code. Use an API token instead.",
     "token": "x-ui refused the API token.",
+    "no_password": "This host has no password. Enter it first.",
     "unavailable": "x-ui stopped answering during sign-in.",
     "redirect": "The panel redirects to another address. "
     "Enter the final address, port and HTTPS setting here.",

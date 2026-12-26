@@ -16,7 +16,7 @@ from src.inbounds.refresh import (
 )
 from src.inbounds.schemas import ACCOUNTS_OFF_PENDING, InboundResponse
 from src.logger import logger
-from src.middleware.x_ui import XUI, XUIAuthenticationError
+from src.middleware.x_ui import XUIAuthenticationError
 
 middleware_router = APIRouter()
 
@@ -220,7 +220,7 @@ def _delete_clients(db: Session, inbound_id: int) -> dict:
     db.commit()  # no transaction stays open while x-ui is asked
 
     try:
-        with XUI(host=HostConnection.from_orm(db_host)) as xui:
+        with accounts.sign_in(db_host, for_admin=True) as xui:
             deleted = xui.api.remove_inbound_clients(db_inbound.key)
         record_now(
             "inbound.clients_deleted",

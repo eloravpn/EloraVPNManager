@@ -20,7 +20,7 @@ from src.hosts.schemas import (
     HostModify,
     HostResponse,
 )
-from src.inbounds import refresh
+from src.inbounds import accounts, refresh
 from src.inbounds.models import Inbound, InboundLink
 from src.inbounds.refresh import apply_list, apply_reply, record_contact, refresh_host
 from src.inbounds.schemas import InboundModify, InboundType
@@ -195,7 +195,7 @@ class RefreshCase(unittest.TestCase):
         with (
             patch.object(account_jobs, "GetDB", _Db(self.db)),
             patch.object(
-                account_jobs,
+                accounts,
                 "XUI",
                 side_effect=error,
                 return_value=SimpleNamespace(api=self.api),

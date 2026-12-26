@@ -4,7 +4,7 @@ from enum import Enum
 from typing import Optional, List, Union, Tuple
 
 from sqlalchemy import String, cast, or_
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy.orm.attributes import flag_modified
 
 from src.activity.changes import diff, snapshot
@@ -128,8 +128,12 @@ def update_host(db: Session, db_host: Host, modify: HostModify):
     if turned and modify.enable and not (new_password or db_host.password):
         raise PasswordRequired(PASSWORD_MISSING)
 
+    moved = connection_moved(db_host, modify) or (
+        (db_host.type, bool(db_host.master)) != (modify.type, bool(modify.master))
+    )
+
     before = snapshot("host", db_host)
-    were_on = [(i, is_on(i)) for i in db_host.inbounds] if turned else []
+    were_on = [(i, is_on(i)) for i in db_host.inbounds] if turned or moved else []
     ip = filled_ip(modify, db_host)  # reads the old domain
     db_host.name = modify.name
     db_host.host_zone_id = modify.host_zone_id
@@ -147,7 +151,7 @@ def update_host(db: Session, db_host: Host, modify: HostModify):
     db_host.enable = modify.enable
     db_host.type = modify.type
     for db_inbound, was_on in were_on:
-        switched(db_inbound, was_on)
+        switched(db_inbound, was_on, moved and not modify.enable)
         flag_modified(db_inbound, "modified_at")  # nobody edited the inbound
     changes = diff("host", before, db_host)
     if changes:
@@ -224,7 +228,9 @@ def get_hosts(
     return_with_count: bool = True,
     host_zone_id: int = 0,
 ) -> Tuple[List[Host], int]:
-    query = db.query(Host).options(switches_only(selectinload(Host.inbounds)))
+    query = db.query(Host).options(
+        joinedload(Host.host_zone), switches_only(selectinload(Host.inbounds))
+    )
 
     if host_zone_id:
         query = query.filter(Host.host_zone_id == host_zone_id)

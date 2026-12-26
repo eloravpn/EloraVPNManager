@@ -207,10 +207,15 @@ def get_host(
     if not db_host_zone:
         raise HTTPException(status_code=404, detail="Host Zone not found")
 
+    in_use = HTTPException(status_code=409, detail="This zone still has hosts")
     if db_host_zone.hosts:
-        raise HTTPException(status_code=409, detail="This zone still has hosts")
+        raise in_use
 
-    service.remove_host_zone(db=db, db_host_zone=db_host_zone)
+    try:
+        service.remove_host_zone(db=db, db_host_zone=db_host_zone)
+    except IntegrityError:  # a host was added meanwhile
+        db.rollback()
+        raise in_use
     return {}
 
 
