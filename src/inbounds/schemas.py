@@ -289,6 +289,7 @@ class InboundResponse(BaseModel):
     off_in_x_ui: bool
     missing_since: Optional[datetime]
     other_protocol: Optional[str]
+    accounts_off: Optional[str]
     link_defaults: Optional[LinkDefaults]
     links: List[InboundLinkResponse]
     created_at: datetime

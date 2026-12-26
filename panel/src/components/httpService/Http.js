@@ -6,7 +6,9 @@ const Http = {
   },
   error(error) {
     if (error?.response) {
-      const detail = error.response?.data?.detail;
+      const answer = error.response?.data?.detail;
+      // some answers have a code for the screen next to the text
+      const detail = answer?.message || answer;
       if (Array.isArray(detail)) {
         detail.forEach((i) => Notification.danger(`${i?.loc?.[1] || ''} ${i?.msg || ''}`.trim()));
       }

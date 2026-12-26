@@ -17,7 +17,7 @@ KNOWN = set(EVENTS) | set(BOT_ACTIONS)
 # ROUTES and JOBS: a tuple of actions, or a string with the reason for none.
 ROUTES = {
     ("POST", "/api/hosts/"): ("host.created",),
-    ("PUT", "/api/hosts/{host_id}"): ("host.edited",),
+    ("PUT", "/api/hosts/{host_id}"): ("host.edited", "inbound.accounts_off"),
     ("DELETE", "/api/hosts/{host_id}"): ("host.deleted",),
     ("POST", "/api/hosts/{host_id}/copy"): ("host.copied",),
     ("POST", "/api/host-zones/"): ("zone.created",),
@@ -59,8 +59,7 @@ ROUTES = {
         "account.disabled",
     ),
     ("DELETE", "/api/accounts/{account_id}"): ("account.deleted",),
-    ("POST", "/api/inbounds/"): ("inbound.created",),
-    ("PUT", "/api/inbounds/{inbound_id}"): ("inbound.edited",),
+    ("PUT", "/api/inbounds/{inbound_id}"): ("inbound.edited", "inbound.accounts_off"),
     ("DELETE", "/api/inbounds/{inbound_id}"): ("inbound.deleted",),
     ("POST", "/api/inbound-links/"): ("inbound_link.created",),
     ("PUT", "/api/inbound-links/{link_id}"): ("inbound_link.edited",),
@@ -119,6 +118,17 @@ ROUTES = {
     ("POST", "/api/middleware/hosts/test-connection"): "changes nothing",
     ("POST", "/api/middleware/inbounds/{inbound_id}/delete-all-clients"): (
         "inbound.clients_deleted",
+    ),
+    ("POST", "/api/middleware/hosts/{host_id}/turn-off-accounts"): (
+        "host.accounts_off_asked",
+        "inbound.accounts_off",
+    ),
+    ("POST", "/api/middleware/hosts/{host_id}/stop-turning-off"): (
+        "host.accounts_off_stopped",
+    ),
+    ("POST", "/api/middleware/inbounds/{inbound_id}/turn-off-accounts"): (
+        "inbound.accounts_off_asked",
+        "inbound.accounts_off",
     ),
     ("POST", "/api/campaigns/preview_count"): "changes nothing",
     ("POST", "/api/campaigns/test_send"): "a test message to the admin",

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import CustomGrid from 'components/grid_data';
 import { Box } from '@mui/system';
-import { Add } from '@mui/icons-material';
 import columns from './columns';
 import HttpService from 'components/httpService';
 import AddEdit from './add_edit';
@@ -13,7 +12,6 @@ import api from 'components/httpService/api';
 import { Danger } from '../components/alert';
 import Http from 'components/httpService/Http';
 import Notification from 'components/toast';
-import Button from 'components/button';
 import SelectBadge from 'components/formik/badge';
 import useHosts from 'hooks/useHosts';
 import Select from 'components/formik/select';
@@ -61,11 +59,6 @@ const Inbounds = () => {
   const handleEdit = ({ row }) => {
     createRef.current.changeStatus();
     setItem(row);
-  };
-
-  const createRow = (data) => {
-    gridRef.current.createRow(data);
-    setItem({});
   };
 
   const editRow = (data) => {
@@ -126,26 +119,10 @@ const Inbounds = () => {
         onDeleteLoading={isLoadingDelete}
         title={`Delete all clients of "${item?.remark ?? 'No Name'}" on the server? This can't be undone.`}
       />
-      <AddEdit
-        pageName={pageName}
-        refrence={createRef}
-        initial={item}
-        createRow={createRow}
-        editRow={editRow}
-      />
+      <AddEdit pageName={pageName} refrence={createRef} initial={item} editRow={editRow} />
       <Links ref={linksRef} onChange={(row) => gridRef.current?.editRow(row)} />
       <Box>
-        <PageHeader title={pageName}>
-          <Button
-            onClick={() => {
-              createRef.current.changeStatus();
-              setItem('');
-            }}
-            icon={<Add />}
-          >
-            New inbound
-          </Button>
-        </PageHeader>
+        <PageHeader title={pageName} />
 
         <CustomGrid
           propsFilter={{ host_id: 0 }}

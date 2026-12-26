@@ -270,26 +270,24 @@ class ApplyReplyTest(RefreshCase):
         self.assertEqual(self.saved().protocol, "vmess")
 
     def test_a_first_read_during_an_edit_does_not_survive_a_change_of_target(self):
-        self.add_host(2)
-        for target in ({"key": 7, "host_id": 1}, {"key": 1, "host_id": 2}):
-            self.db.query(Inbound).delete()
-            self.db.expunge_all()
-            self.add_inbound()
-            admin = self.session()
-            row = admin.get(Inbound, 1000)  # nothing is saved yet
-            job_row = self.db.get(Inbound, 1000)
-            apply_reply(self.db, job_row, reply(protocol="trojan"))
-            apply_reply(self.db, job_row, reply(protocol="vless"))
-            apply_list(self.db, [job_row], [])
-            update_inbound(admin, row, InboundModify(id=1000, remark="in", **target))
-            saved = self.saved()
-            self.assertEqual(
-                (saved.settings, saved.missing_since, saved.other_protocol),
-                (None, None, None),
-            )
-            key = target["key"]
-            self.assertTrue(apply_reply(admin, row, reply(key, protocol="vmess")))
-            self.assertEqual(self.saved().x_ui_state, "ok")
+        self.db.expunge_all()
+        self.add_inbound()
+        admin = self.session()
+        row = admin.get(Inbound, 1000)  # nothing is saved yet
+        job_row = self.db.get(Inbound, 1000)
+        apply_reply(self.db, job_row, reply(protocol="trojan"))
+        apply_reply(self.db, job_row, reply(protocol="vless"))
+        apply_list(self.db, [job_row], [])
+        update_inbound(
+            admin, row, InboundModify(id=1000, remark="in", key=7, host_id=1)
+        )
+        saved = self.saved()
+        self.assertEqual(
+            (saved.settings, saved.missing_since, saved.other_protocol),
+            (None, None, None),
+        )
+        self.assertTrue(apply_reply(admin, row, reply(7, protocol="vmess")))
+        self.assertEqual(self.saved().x_ui_state, "ok")
 
     def test_an_inbound_that_is_off_in_x_ui_is_not_paused(self):
         inbound = self.add_inbound()
@@ -979,8 +977,9 @@ class RoutesTest(RefreshCase):
     def test_saving_a_host_that_is_on_refreshes_it_in_its_own_session(self):
         self.add_inbound()
         self.api.list_inbounds.return_value = [reply()]
-        (task,) = self.save("PUT", HostModify, 1, name="New")
+        end, task = self.save("PUT", HostModify, 1, name="New")
         self.assertEqual((self.saved_host().name, task.args), ("New", (1,)))
+        self.assertEqual(end.func, self.db.commit)  # before x-ui is asked
         with patch.object(refresh, "GetDB", _Db(self.session())):
             task.func(*task.args)
         self.assertEqual(self.saved().x_ui_state, "ok")
@@ -988,7 +987,7 @@ class RoutesTest(RefreshCase):
 
     def test_a_new_host_is_refreshed_and_one_that_is_off_is_not(self):
         new = dict(name="N", domain="n.example.com", ip="192.0.2.99", password="p")
-        self.assertEqual(len(self.save("POST", HostCreate, **new)), 1)
+        self.assertEqual(len(self.save("POST", HostCreate, **new)), 2)
         new = dict(name="O", domain="o.example.com", ip="192.0.2.98", password="p")
         self.assertEqual(self.save("POST", HostCreate, enable=False, **new), [])
         self.assertEqual(self.save("PUT", HostModify, 1, enable=False), [])

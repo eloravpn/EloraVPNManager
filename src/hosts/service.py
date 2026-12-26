@@ -4,7 +4,8 @@ from enum import Enum
 from typing import Optional, List, Union, Tuple
 
 from sqlalchemy import String, cast, or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm.attributes import flag_modified
 
 from src.activity.changes import diff, snapshot
 from src.activity.service import record
@@ -16,8 +17,10 @@ from src.hosts.schemas import (
     HostZoneModify,
     slashed_path,
 )
+from src.inbounds.accounts import is_on, switched
 from src.inbounds.models import Inbound
 from src.inbounds.schemas import InboundCreate
+from src.inbounds.service import switches_only
 import src.inbounds.service as inbound_service
 
 HostSortingOptions = Enum(
@@ -95,8 +98,11 @@ PASSWORD_REQUIRED = (
 )
 
 
+PASSWORD_MISSING = "Enter the password first: this host has none, so it cannot be on"
+
+
 class PasswordRequired(ValueError):
-    pass
+    """Its text is for the admin."""
 
 
 def connection_moved(db_host: Host, modify: HostModify) -> bool:
@@ -117,9 +123,13 @@ def connection_moved(db_host: Host, modify: HostModify) -> bool:
 def update_host(db: Session, db_host: Host, modify: HostModify):
     new_password = (modify.password or "").strip()
     if not new_password and connection_moved(db_host, modify):
-        raise PasswordRequired()
+        raise PasswordRequired(PASSWORD_REQUIRED)
+    turned = bool(modify.enable) != bool(db_host.enable)
+    if turned and modify.enable and not (new_password or db_host.password):
+        raise PasswordRequired(PASSWORD_MISSING)
 
     before = snapshot("host", db_host)
+    were_on = [(i, is_on(i)) for i in db_host.inbounds] if turned else []
     ip = filled_ip(modify, db_host)  # reads the old domain
     db_host.name = modify.name
     db_host.host_zone_id = modify.host_zone_id
@@ -136,6 +146,9 @@ def update_host(db: Session, db_host: Host, modify: HostModify):
     db_host.master = modify.master
     db_host.enable = modify.enable
     db_host.type = modify.type
+    for db_inbound, was_on in were_on:
+        switched(db_inbound, was_on)
+        flag_modified(db_inbound, "modified_at")  # nobody edited the inbound
     changes = diff("host", before, db_host)
     if changes:
         _record_host(db, "host.edited", db_host, changes)
@@ -211,7 +224,7 @@ def get_hosts(
     return_with_count: bool = True,
     host_zone_id: int = 0,
 ) -> Tuple[List[Host], int]:
-    query = db.query(Host)
+    query = db.query(Host).options(switches_only(selectinload(Host.inbounds)))
 
     if host_zone_id:
         query = query.filter(Host.host_zone_id == host_zone_id)
@@ -245,8 +258,13 @@ def remove_host(db: Session, db_host: Host):
     return db_host
 
 
-def get_host(db: Session, host_id: int):
-    return db.query(Host).filter(Host.id == host_id).first()
+def get_host(db: Session, host_id: int, lock: bool = False):
+    """`lock`: the row as it is now, and until the commit nobody else turns the host
+    or one of its inbounds on or off, or adds an inbound."""
+    query = db.query(Host).filter(Host.id == host_id)
+    if lock:
+        query = query.with_for_update().populate_existing()
+    return query.first()
 
 
 # HostZone CRUDs

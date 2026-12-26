@@ -865,7 +865,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         self.assertIn("host DE-1: Our words", logs.output[0])
 
     def test_router_delete_all_clients_success_and_failure(self):
-        fake_inbound = SimpleNamespace(id=5, key=7, host_id=1, remark="r")
+        fake_inbound = SimpleNamespace(id=5, key=7, host_id=1, remark="r", paused=False)
         fake_host = _make_db_host()
         fake_api = MagicMock()
         fake_api.remove_inbound_clients.return_value = True

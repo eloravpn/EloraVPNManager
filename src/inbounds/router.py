@@ -1,6 +1,6 @@
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
@@ -8,11 +8,11 @@ from sqlalchemy.orm import Session
 
 import src.inbounds.service as service
 import src.hosts.service as host_service
-from src.inbounds import switch
+from src.inbounds import accounts, switch
 from src.admins.schemas import Admin
 from src.database import get_db
 from src.inbounds.schemas import (
-    InboundCreate,
+    ACCOUNTS_OFF_PENDING,
     InboundLinkCreate,
     InboundLinkResponse,
     InboundsResponse,
@@ -29,47 +29,42 @@ NEEDS_ADDRESS = (
     "This inbound listens only on its own server. Enter the address and port "
     "that customers use, or do not show the link."
 )
+HOST_FIXED = "An inbound cannot move to another host. Add it on that host instead."
+KEY_FIXED = (
+    "The x-ui id can change only while the inbound is missing or has another type "
+    "in x-ui, or was not read yet."
+)
 LINK_CHANGED = "This link was switched to x-ui meanwhile. Open it again."
-
-
-@router.post("/inbounds/", response_model=InboundResponse)
-def add_inbound(
-    inbound: InboundCreate,
-    db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_owner),
-):
-    db_host = host_service.get_host(db, inbound.host_id)
-    if not db_host:
-        raise HTTPException(status_code=404, detail="Host not found")
-
-    try:
-        db_inbound = service.create_inbound(db=db, db_host=db_host, inbound=inbound)
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(status_code=409, detail="Inbound already exists")
-
-    return db_inbound
 
 
 @router.put("/inbounds/{inbound_id}", tags=["Inbound"], response_model=InboundResponse)
 def modify_inbound(
     inbound_id: int,
     inbound: InboundModify,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_owner),
 ):
-    db_inbound = service.get_inbound(db, inbound_id)
+    db_inbound = service.get_inbound(db, inbound_id, lock=True)
     if not db_inbound:
         raise HTTPException(status_code=404, detail="Inbound not found")
 
-    if not host_service.get_host(db, inbound.host_id):
-        raise HTTPException(status_code=404, detail="Host not found")
+    if inbound.host_id != db_inbound.host_id:
+        raise HTTPException(status_code=409, detail=HOST_FIXED)
+    if inbound.key != db_inbound.key and db_inbound.x_ui_state in ("ok", "off"):
+        raise HTTPException(status_code=409, detail=KEY_FIXED)
 
     try:
-        return service.update_inbound(db=db, db_inbound=db_inbound, modify=inbound)
+        db_inbound = service.update_inbound(
+            db=db, db_inbound=db_inbound, modify=inbound
+        )
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="Inbound already exists")
+
+    if db_inbound.accounts_off == ACCOUNTS_OFF_PENDING:
+        accounts.turn_off_after(background_tasks, db, db_inbound.host_id)
+    return db_inbound
 
 
 @router.get("/inbounds/{inbound_id}", tags=["Inbound"], response_model=InboundResponse)
@@ -88,14 +83,23 @@ def get_inbound(
 @router.delete("/inbounds/{inbound_id}", tags=["Inbound"])
 def delete_inbound(
     inbound_id: int,
+    elora_only: bool = False,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_owner),
 ):
+    """`elora_only` leaves the accounts on the server."""
     db_inbound = service.get_inbound(db, inbound_id)
     if not db_inbound:
         raise HTTPException(status_code=404, detail="Inbound not found")
 
-    service.remove_inbound(db=db, db_inbound=db_inbound)
+    host_id = db_inbound.host_id
+    with accounts.locked(db, host_id) as until:
+        if not elora_only:
+            accounts.delete_on_server(db, host_id, until, [inbound_id])
+        db_inbound = service.get_inbound(db, inbound_id, lock=True)
+        if not db_inbound:  # deleted meanwhile
+            raise HTTPException(status_code=404, detail="Inbound not found")
+        service.remove_inbound(db=db, db_inbound=db_inbound)
     return {}
 
 

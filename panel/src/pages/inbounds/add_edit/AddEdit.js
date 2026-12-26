@@ -52,7 +52,7 @@ const editForm = (inbound) => ({
 });
 
 const AddEdit = (props) => {
-  const { refrence, initial, createRow, editRow } = props;
+  const { refrence, initial, editRow } = props;
   const [postDataLoading, setPostDataLoading] = useState(false);
 
   const { getHosts, hosts, isLoading } = useHosts();
@@ -61,21 +61,6 @@ const AddEdit = (props) => {
     getHosts();
     return () => {};
   }, [getHosts]);
-
-  const handleCreate = (values) => {
-    setPostDataLoading(true);
-    HttpService()
-      .post(api.inbounds, values)
-      .then((res) => {
-        Http.success(res);
-        refrence.current.changeStatus();
-        createRow(res.data);
-      })
-      .catch((err) => Http.error(err))
-      .finally(() => {
-        setPostDataLoading(false);
-      });
-  };
 
   const handleEdit = (values) => {
     setPostDataLoading(true);
@@ -94,11 +79,9 @@ const AddEdit = (props) => {
 
   return (
     <Formik
-      initialValues={initial?.id ? editForm(initial) : initialForm}
+      initialValues={editForm(initial)}
       validationSchema={validationSchema}
-      onSubmit={(values) => {
-        initial.id ? handleEdit(values) : handleCreate(values);
-      }}
+      onSubmit={handleEdit}
     >
       {() => (
         <Form>
@@ -113,7 +96,7 @@ const AddEdit = (props) => {
               <TextField name="key" label="x-ui id" helperText="The inbound's ID in x-ui" />
             </Grid>
             {/* after the first read x-ui says the type */}
-            {(!initial?.id || initial.x_ui_state === 'not_read') && (
+            {initial.x_ui_state === 'not_read' && (
               <Grid item xs={12} md={4}>
                 <Select name="type" label="Type" options={types} />
               </Grid>

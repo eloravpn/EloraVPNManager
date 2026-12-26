@@ -8,6 +8,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from src.activity.changes import diff, snapshot
 from src.activity.service import record
 from src.hosts.models import Host
+from src.inbounds.accounts import is_on, switched
 from src.inbounds.links import link_search, name_of
 from src.inbounds.models import Inbound, InboundLink
 from src.inbounds.schemas import (
@@ -85,20 +86,20 @@ def create_inbound(
 
 
 def update_inbound(db: Session, db_inbound: Inbound, modify: InboundModify):
-    before = snapshot("inbound", db_inbound)
-    if (db_inbound.host_id, db_inbound.key) != (modify.host_id, modify.key):
+    before, was_on = snapshot("inbound", db_inbound), is_on(db_inbound)
+    if db_inbound.key != modify.key:
         # these describe another x-ui inbound
         for name in ("settings", "missing_since", "other_protocol"):
             setattr(db_inbound, name, None)
             # written also when it was empty here: a job may have filled it since
             flag_modified(db_inbound, name)
 
-    db_inbound.host_id = modify.host_id
     db_inbound.remark = modify.remark
     db_inbound.key = modify.key
     db_inbound.enable = modify.enable
     db_inbound.flow = modify.flow
     db_inbound.type = modify.type
+    switched(db_inbound, was_on)
     changes = diff("inbound", before, db_inbound)
     if changes:
         _record_inbound(db, "inbound.edited", db_inbound, changes)
@@ -106,6 +107,11 @@ def update_inbound(db: Session, db_inbound: Inbound, modify: InboundModify):
     db.refresh(db_inbound)
 
     return db_inbound
+
+
+def switches_only(inbounds):
+    """What a host shows of its inbounds, without their large settings."""
+    return inbounds.load_only(Inbound.host_id, Inbound.enable, Inbound.accounts_off)
 
 
 def get_inbounds(
@@ -120,6 +126,7 @@ def get_inbounds(
 ) -> Tuple[List[Inbound], int]:
     query = db.query(Inbound).options(
         joinedload(Inbound.host).joinedload(Host.host_zone),
+        switches_only(joinedload(Inbound.host).selectinload(Host.inbounds)),
         selectinload(Inbound.links),
     )
 
@@ -161,8 +168,14 @@ def remove_inbound(db: Session, db_inbound: Inbound):
     return db_inbound
 
 
-def get_inbound(db: Session, inbound_id: int):
-    return db.query(Inbound).filter(Inbound.id == inbound_id).first()
+def get_inbound(db: Session, inbound_id: int, lock: bool = False):
+    """`lock`: as in the hosts' get_host, for the host of this inbound."""
+    if lock:
+        # the host first, as everywhere, so that two requests never wait for each other
+        host = db.query(Host).filter(Host.inbounds.any(Inbound.id == inbound_id))
+        host.with_for_update().populate_existing().first()
+    query = db.query(Inbound).filter(Inbound.id == inbound_id)
+    return (query.populate_existing() if lock else query).first()
 
 
 LinkSchema = Union[InboundLinkCreate, PinnedLink]

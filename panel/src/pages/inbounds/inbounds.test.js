@@ -84,24 +84,6 @@ test('the type can be changed until x-ui has been read', async () => {
   expect(put.mock.calls[0][1]).toMatchObject({ type: 'vmess', flow: null });
 });
 
-test('a new inbound', async () => {
-  const { post } = await openPage([inbound]);
-  post.mockResolvedValue({ data: { ...second, remark: 'New' } });
-  await click('New inbound');
-  await waitFor(() => expect(field('host_id')).toBeInTheDocument());
-  fill('remark', 'New');
-  fill('key', '9');
-  await choose('host_id', 'Germany');
-  await click('Save');
-
-  await waitFor(() => expect(post).toHaveBeenCalled());
-  expect(post.mock.calls[0]).toEqual([
-    'inbounds',
-    { remark: 'New', host_id: 1, key: '9', type: 'vless', flow: null, enable: true }
-  ]);
-  expect(await screen.findByText('New')).toBeInTheDocument();
-});
-
 test.each([
   [
     { result: 'ERROR', message: 'Failed to delete all clients in this inbound' },

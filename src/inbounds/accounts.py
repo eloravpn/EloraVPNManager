@@ -1,13 +1,25 @@
 """Turns off, counts and deletes Elora's accounts of an inbound in x-ui.
 
 Who changes accounts on a host holds its `host_lock`; nothing here but
-`one_at_a_time` and `turn_off_waiting` takes it.
+`one_at_a_time`, `locked` and `turn_off_waiting` takes it.
 """
 
 import threading
 import time
-from typing import Any, Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
+from contextlib import contextmanager
+from typing import (
+    Any,
+    Collection,
+    Dict,
+    Iterator,
+    List,
+    NamedTuple,
+    Optional,
+    Set,
+    Tuple,
+)
 
+from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Query, Session, contains_eager
 
@@ -19,13 +31,21 @@ from src.hosts.check import LIST_SECONDS, STEP_SECONDS
 from src.hosts.models import Host
 from src.hosts.schemas import HostConnection
 from src.inbounds.models import Inbound
-from src.inbounds.refresh import find_row
+from src.inbounds.refresh import contact_error, find_row
 from src.inbounds.schemas import ACCOUNTS_OFF_DONE, ACCOUNTS_OFF_PENDING
 from src.logger import logger
 from src.middleware.x_ui import XUI
 
 READS = 4
 LONGEST_WAIT = 60  # minutes
+LOCK_SECONDS = 30  # how long a request waits for the work of a job
+REMOVE_SECONDS = 60  # then a request starts no new step on the server
+
+BUSY = "Elora is working on this host now, or it was just changed. Try again."
+NOT_REMOVED = (
+    "Nothing was removed from Elora. Accounts that are already deleted on the server "
+    "may be created again."
+)
 
 # in memory: one process runs Elora
 _locks: Dict[int, threading.Lock] = {}
@@ -65,6 +85,36 @@ def one_at_a_time(inbounds: List[Inbound]) -> Iterator[Inbound]:
     for inbound in inbounds:
         with host_lock(inbound.host_id):
             yield inbound
+
+
+def _refused(code: str, message: str) -> HTTPException:
+    return HTTPException(status_code=409, detail={"code": code, "message": message})
+
+
+@contextmanager
+def locked(db: Session, host_id: int) -> Iterator[float]:
+    """For a request: the host's lock, and until when it may start new steps."""
+    until = time.monotonic() + REMOVE_SECONDS
+    db.commit()  # no transaction stays open while it waits
+    lock = host_lock(host_id)
+    if not lock.acquire(timeout=LOCK_SECONDS):
+        raise _refused("busy", BUSY)
+    try:
+        yield until
+    finally:
+        lock.release()
+
+
+def is_on(inbound: Inbound) -> bool:
+    return bool(inbound.enable and inbound.host.enable)
+
+
+def switched(db_inbound: Inbound, was_on: bool) -> None:
+    """After an edit of the inbound or its host: what is left to do in x-ui."""
+    if is_on(db_inbound):
+        db_inbound.accounts_off = None
+    elif was_on:
+        db_inbound.accounts_off = ACCOUNTS_OFF_PENDING
 
 
 def _row(db: Session, inbound: Inbound) -> Query:
@@ -197,7 +247,14 @@ def _elora_clients(xui: XUI, clients: List[Dict[str, Any]]) -> List[Dict[str, An
     return [c for c in clients if xui.api.get_account_real_email(c.get("email"))]
 
 
-def _turn_off(db: Session, xui: XUI, inbound: Inbound) -> Optional[List[str]]:
+def _in_time(until: Optional[float]) -> None:
+    if until is not None and time.monotonic() >= until:
+        raise NotReached("No time left")
+
+
+def _turn_off(
+    db: Session, xui: XUI, inbound: Inbound, until: Optional[float] = None
+) -> Optional[List[str]]:
     """The emails of Elora's clients once all are off and counted, else None.
 
     x-ui answers success also for clients it skipped: only the next read is proof."""
@@ -219,6 +276,8 @@ def _turn_off(db: Session, xui: XUI, inbound: Inbound) -> Optional[List[str]]:
                     _save(db, usage)
             if found is None:
                 return []
+            # not before the read: that would leave a reset without its proof
+            _in_time(until)
 
             ours = _elora_clients(xui, clients)
             enabled = [c["email"] for c in ours if c.get("enable", True)]
@@ -257,10 +316,14 @@ def accounts_are_off(db: Session, xui: XUI, inbound: Inbound) -> bool:
     return _turn_off(db, xui, inbound) is not None
 
 
-def delete_accounts(db: Session, xui: XUI, inbound: Inbound) -> bool:
-    """Like accounts_are_off, and then deletes them."""
+def delete_accounts(
+    db: Session, xui: XUI, inbound: Inbound, until: Optional[float] = None
+) -> bool:
+    """Like accounts_are_off, and then deletes them. After `until` (monotonic time)
+    it starts nothing new and raises NotReached."""
+    _in_time(until)
     key, protocol = inbound.key, (inbound.settings or {}).get("protocol")
-    emails = _turn_off(db, xui, inbound)
+    emails = _turn_off(db, xui, inbound, until)
     if not emails:
         return emails is not None
     # shortcut: bytes that x-ui adds after the last read are lost, wait before
@@ -268,6 +331,83 @@ def delete_accounts(db: Session, xui: XUI, inbound: Inbound) -> bool:
     xui.api.bulk_delete_clients(emails, keep_traffic=False)
     found = _read(db, xui, key, protocol)
     return found is None or not _elora_clients(xui, found[0])
+
+
+def _load(
+    db: Session, host_id: int, inbound_ids: Optional[Collection[int]]
+) -> Tuple[Optional[Host], List[Inbound], tuple]:
+    """The rows as they are now, and what must not change while x-ui is asked."""
+    db.expunge_all()
+    host = db.query(Host).filter(Host.id == host_id).with_for_update().first()
+    inbounds = [
+        inbound
+        for inbound in (host.inbounds if host else ())
+        if inbound_ids is None or inbound.id in inbound_ids
+    ]
+    state = (host and host.modified_at, {(i.id, i.key) for i in inbounds})
+    return host, inbounds, state
+
+
+def delete_on_server(
+    db: Session,
+    host_id: int,
+    until: float,
+    inbound_ids: Optional[Collection[int]] = None,
+) -> None:
+    """Deletes Elora's accounts of these inbounds, or of all on the host.
+
+    Call it inside `locked`. It forgets every loaded row, and leaves the host's row
+    locked: remove the rows and commit before the host's lock is given back.
+    Raises the 409 for the admin when an account may be left."""
+    host, inbounds, before = _load(db, host_id, inbound_ids)
+    # a rollback would expire them
+    db.expunge_all()
+    db.commit()
+    if inbounds:
+        done, reason = False, "x-ui did not delete all accounts."
+        try:
+            with sign_in(host) as xui:
+                done = all(delete_accounts(db, xui, i, until) for i in inbounds)
+        except Exception as error:
+            db.rollback()
+            logger.warning(
+                f"Accounts on host {host_id} not deleted: {type(error).__name__}"
+            )
+            reason = contact_error(error)
+        if not done:
+            if time.monotonic() >= until:
+                reason = "x-ui did not finish in time."
+            raise _refused("accounts_not_removed", f"{reason} {NOT_REMOVED}")
+    if _load(db, host_id, inbound_ids)[2] != before:
+        raise _refused("busy", BUSY)
+
+
+def ask_accounts_off(
+    db: Session,
+    host_id: int,
+    old: Optional[str],
+    new: Optional[str],
+    inbound_id: Optional[int] = None,
+) -> bool:
+    """Starts or ends the turning off without a switch. True when a row changed."""
+    query = db.query(Inbound).filter(
+        Inbound.host_id == host_id, Inbound.accounts_off.is_not_distinct_from(old)
+    )
+    if inbound_id is not None:
+        query = query.filter(Inbound.id == inbound_id)
+    return bool(
+        query.update(
+            {"accounts_off": new, "modified_at": Inbound.modified_at},
+            synchronize_session=False,
+        )
+    )
+
+
+def turn_off_after(background_tasks: BackgroundTasks, db: Session, host_id: int):
+    """After the answer to the admin, in its own session."""
+    # the session of the request stays open until the tasks end
+    background_tasks.add_task(db.commit)
+    background_tasks.add_task(turn_off_waiting, host_id)
 
 
 def _waiting() -> tuple:

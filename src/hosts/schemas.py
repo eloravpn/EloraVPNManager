@@ -160,6 +160,8 @@ class HostResponse(Host):
     host_zone: HostZoneResponse
     last_contact_at: Optional[datetime]
     last_error: Optional[str]
+    inbounds_on: int
+    accounts_off: Optional[str]  # pending, unknown
     created_at: datetime
     modified_at: datetime
 

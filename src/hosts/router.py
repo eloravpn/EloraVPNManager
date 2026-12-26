@@ -15,7 +15,9 @@ from src.hosts.schemas import (
     HostZoneCreate,
     HostZoneModify,
 )
+from src.inbounds import accounts
 from src.inbounds.refresh import refresh_saved_host
+from src.inbounds.schemas import ACCOUNTS_OFF_PENDING
 
 host_router = APIRouter()
 host_zone_router = APIRouter()
@@ -41,6 +43,7 @@ def add_host(
         raise HTTPException(status_code=409, detail="Host already exists")
 
     if db_host.enable:
+        background_tasks.add_task(db.commit)  # it stays open until they end
         background_tasks.add_task(refresh_saved_host, db_host.id)
     return db_host
 
@@ -53,19 +56,23 @@ def modify_host(
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_owner),
 ):
-    db_host = service.get_host(db, host_id)
+    db_host = service.get_host(db, host_id, lock=True)
     if not db_host:
         raise HTTPException(status_code=404, detail="Host not found")
 
     try:
         db_host = service.update_host(db=db, db_host=db_host, modify=host)
-    except service.PasswordRequired:
-        raise HTTPException(status_code=400, detail=service.PASSWORD_REQUIRED)
+    except service.PasswordRequired as error:
+        raise HTTPException(status_code=400, detail=str(error))
     except IntegrityError as error:
         raise HTTPException(status_code=409, detail="Host already exists")
 
     if db_host.enable:
+        background_tasks.add_task(db.commit)  # it stays open until they end
         background_tasks.add_task(refresh_saved_host, db_host.id)
+    if db_host.accounts_off == ACCOUNTS_OFF_PENDING:
+        # at once: the address may be corrected now
+        accounts.turn_off_after(background_tasks, db, host_id)
     return db_host
 
 
@@ -96,16 +103,23 @@ def get_host(
 
 
 @host_router.delete("/hosts/{host_id}", tags=["Host"])
-def get_host(
+def delete_host(
     host_id: int,
+    elora_only: bool = False,
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_owner),
 ):
-    db_host = service.get_host(db, host_id)
-    if not db_host:
+    """`elora_only` leaves the accounts on the server."""
+    if not service.get_host(db, host_id):
         raise HTTPException(status_code=404, detail="Host not found")
 
-    service.remove_host(db=db, db_host=db_host)
+    with accounts.locked(db, host_id) as until:
+        if not elora_only:
+            accounts.delete_on_server(db, host_id, until)
+        db_host = service.get_host(db, host_id, lock=True)
+        if not db_host:  # deleted meanwhile
+            raise HTTPException(status_code=404, detail="Host not found")
+        service.remove_host(db=db, db_host=db_host)
     return {}
 
 
@@ -192,6 +206,9 @@ def get_host(
     db_host_zone = service.get_host_zone(db, host_zone_id)
     if not db_host_zone:
         raise HTTPException(status_code=404, detail="Host Zone not found")
+
+    if db_host_zone.hosts:
+        raise HTTPException(status_code=409, detail="This zone still has hosts")
 
     service.remove_host_zone(db=db, db_host_zone=db_host_zone)
     return {}
