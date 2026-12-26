@@ -291,8 +291,10 @@ def _save(db: Session, usage: Usage) -> bool:
 
 
 def answers(xui: XUI) -> bool:
+    """Any reply counts, also a refusal: then the inbound is the problem."""
     try:
-        return xui.api.get_status() is not None
+        xui.api.get_status()
+        return True
     except Exception:
         return False
 

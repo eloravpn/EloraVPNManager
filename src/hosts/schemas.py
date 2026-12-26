@@ -194,7 +194,16 @@ class HostWrite(Host):
     username: str = Field(..., max_length=34)
     ip: Optional[str] = Field(None, max_length=128)
 
-    _texts = validator("name", "username", allow_reuse=True)(safe_text)
+    # the password is a field of the classes below
+    _texts = validator(
+        "name",
+        "username",
+        "ip",
+        "api_path",
+        "password",
+        allow_reuse=True,
+        check_fields=False,
+    )(safe_text)
     _domain = validator("domain", "link_address", allow_reuse=True)(clean_address)
     _api_path = validator("api_path", allow_reuse=True)(clean_path)
 

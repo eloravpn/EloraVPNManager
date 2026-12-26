@@ -792,10 +792,12 @@ class JobsTest(AccountsCase):
     def test_one_missing_inbound_does_not_stop_the_next(self):
         self.add_inbound(2)
         self.xui.broken = {1}
-        for job in self.JOBS:
-            self.xui.calls.clear()
-            self.run_quiet(job)
-            self.assertIn(("get_inbound", 2), self.xui.calls)
+        for status in ({}, None):  # None: x-ui refused, but it answered
+            self.xui.get_status = lambda: status
+            for job in self.JOBS:
+                self.xui.calls.clear()
+                self.run_quiet(job)
+                self.assertIn(("get_inbound", 2), self.xui.calls)
 
     def test_a_host_that_is_off_is_not_waited_for(self):
         self.elsewhere(Host, 1, enable=False)

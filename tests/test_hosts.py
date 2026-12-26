@@ -291,11 +291,17 @@ class HostPasswordTest(unittest.TestCase):
             ("username", 35),
             ("password", 129),
             ("ip", 129),
+            ("api_path", 400),
         ):
             for schema in (HostCreate, HostModify):
                 with self.subTest((schema, field)):
                     with self.assertRaises(ValidationError):
                         self.request(schema, **{field: "a" * length})
+                for text in ("a\nb", "a\x00b"):
+                    with self.subTest((schema, field, text)):
+                        with self.assertRaises(ValidationError) as refused:
+                            self.request(schema, **{field: text})
+                        self.assertNotIn(text, str(refused.exception))
         with self.assertRaises(ValidationError):
             self.request(HostCreate, domain=" ")
 
