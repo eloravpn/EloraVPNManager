@@ -18,6 +18,8 @@ A connection appears when all of these are true:
 - its link is enabled on the **Inbounds** page;
 - **Accounts on** is on for its inbound, and its host is enabled;
 - its host is in the zone of the account;
+- its inbound is on in x-ui, or the link has **Fixed values**;
+- the link has no problem. The list of links says what is wrong;
 - **Develop (test only)** is off.
 
 ## Options for testing
@@ -30,7 +32,7 @@ Add these to the end of the link, for example `?plain=true`. They are for you, n
 | `develop=true` | Adds the connections marked **Develop (test only)** |
 | `address=` | Puts one address in all connections, to test it |
 | `resolve=true` | Replaces domains with their IP address |
-| `q=` | Keeps only the connections that match the text |
+| `q=` | Keeps only the connections that match the text, also in values that come from x-ui |
 | `info=true` or `info=false` | Adds or removes the text line at the start |
 
 ## Rules and limits

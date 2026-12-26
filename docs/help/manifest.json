@@ -111,6 +111,19 @@
       ]
     },
     {
+      "path": "operators/how-to/let-old-links-follow-x-ui",
+      "audience": "operators",
+      "type": "how-to",
+      "title": {
+        "en": "Let old links follow x-ui",
+        "fa": "پیروی لینک‌های قدیمی از x-ui"
+      },
+      "covers": [
+        "src/inbounds/",
+        "panel/src/pages/inbounds/"
+      ]
+    },
+    {
       "path": "operators/how-to/run-a-discount",
       "audience": "operators",
       "type": "how-to",

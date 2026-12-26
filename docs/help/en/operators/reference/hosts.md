@@ -28,6 +28,7 @@ The **Zone** list above the table shows the hosts of one zone. **New host** at t
 - **Edit** changes the fields.
 - **Copy** makes a new host with the same inbounds. The copy is off and has an invented domain and IP, and no password, so write the real ones before you turn it on. Links are not copied.
 - **Refresh** reads all inbounds of the host from 3x-ui at once. The result is on the **Inbounds** page, in **x-ui state**.
+- **Switch links to x-ui** shows all links of the host that have fixed values, and lets them follow x-ui. See [Let old links follow x-ui](../how-to/let-old-links-follow-x-ui.md).
 - **Delete** removes the host, its inbounds and their links from Elora.
 
 ## Rules and limits
@@ -38,6 +39,7 @@ The **Zone** list above the table shows the hosts of one zone. **New host** at t
 - **Delete** does not touch the server. Customers stay on it. To clean it, first use **Delete clients** for each of its inbounds on the **Inbounds** page.
 - When you move a host to another zone, the customers of the old zone are removed from it and the customers of the new zone are added.
 - When you change the domain, the port or the API path, or turn **Master** off, write the password again. This way a saved password never goes to a new place by itself.
+- Elora does not follow the 3x-ui panel to another address, because the password would go there too. If the panel redirects, for example from `http` to `https`, the message says so. Write the final domain and port, and turn **Master** on for `https`.
 - The test needs 3x-ui 3.5.0 or newer.
 - The addresses of customers are tried from the Elora server. Customers may see something else.
 

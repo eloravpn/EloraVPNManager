@@ -22,7 +22,9 @@ Elora does not choose the best server for the customer, and does not move custom
 
 ## Who does what
 
-You create the server, the 3x-ui panel and the inbound. You write the same details in Elora. After that Elora adds, turns off and removes the customers on the server by itself.
+You create the server, the 3x-ui panel and the inbound, and tell Elora the ID of the inbound. Elora reads the details of the connection from x-ui and writes the links with them. It also adds, turns off and removes the customers on the server by itself.
+
+When you change something in x-ui, the links follow, so you write nothing twice. You fill in a value of a link only when customers need another one, for example the address of a CDN. Links from older versions keep their fixed values until you switch them.
 
 ## An example with invented names
 
@@ -31,6 +33,7 @@ The zone Europe has two hosts, Germany and Finland. Each has one inbound. German
 ## Related pages
 
 - [Add a server](../how-to/add-a-server.md)
+- [Let old links follow x-ui](../how-to/let-old-links-follow-x-ui.md)
 - [Zones](../reference/zones.md)
 - [Hosts](../reference/hosts.md)
 - [Inbounds and links](../reference/inbounds.md)
