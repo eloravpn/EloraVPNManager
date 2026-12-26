@@ -46,7 +46,7 @@ CI=true yarn build   # CI=true turns ESLint warnings into build errors
 
 Since v1.28.0 a release is one Docker image, and a server runs it with Caddy and PostgreSQL from `/opt/elora`. The installation script, the zip file and the systemd service of older versions are gone. Do not bring them back, and do not write instructions for them. If a merge conflicts on the deleted script, keep it deleted (`tests/test_no_legacy_install.py` checks this).
 
-- Operators use one command, `elora`: install, backup, restore, update, status, logs, migrate, install-deploy-key. A new command goes into its `usage`, `docs/deployment/` and a test in `deploy/tests/`.
+- Operators use one command, `elora`: install, backup, restore, update, reset-owner, status, logs, migrate, install-deploy-key. A new command goes into its `usage`, `docs/deployment/` and a test in `deploy/tests/`.
 - Two settings files, both private: `.env` is Elora's own. `compose.env` belongs to Compose: version, addresses, port, time zone, database password (`deploy/compose.env.example`). In Docker, `UVICORN_*` settings do nothing, and `localhost` is the container, not the server.
 - A new file that servers need: copy it by name in the `Dockerfile`. A new file that `elora` writes in `/opt/elora`: decide whether a backup holds it (`make_backup` copies everything it does not exclude, and a restore puts it back).
 - Guides: `docs/deployment/install.md`, `backups.md`, `update-and-roll-back.md`, and `migrate-to-docker.md` with its Persian copy, which must have the same commands.
