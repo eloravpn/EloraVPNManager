@@ -72,6 +72,9 @@ const Settings = () => {
       .catch((err) => console.error('Error fetching version:', err));
   }, []);
 
+  // Tabs remount on every switch, so keep the loaded settings in step with what was saved.
+  const handleSaved = useCallback((values) => setSettings((prev) => ({ ...prev, ...values })), []);
+
   const RestartButton = () => {
     const [countdown, setCountdown] = useState(0);
     const intervalRef = useRef(null);
@@ -171,7 +174,12 @@ const Settings = () => {
             sx={{ mt: 1, p: 2 }}
           >
             {activeTab === 'telegram' && (
-              <TelgramSettings initial={settings} pageName={pageName} refrence={createRef} />
+              <TelgramSettings
+                initial={settings}
+                onSaved={handleSaved}
+                pageName={pageName}
+                refrence={createRef}
+              />
             )}
             {inviteOpened && (
               <div hidden={activeTab !== 'invite'}>
@@ -181,6 +189,7 @@ const Settings = () => {
             {activeTab === 'ssl' && (
               <SSL
                 initial={settings}
+                onSaved={handleSaved}
                 pageName={pageName}
                 refrence={createRef}
                 managedByDocker={managedByDocker}
@@ -189,6 +198,7 @@ const Settings = () => {
             {activeTab === 'basic' && (
               <Basic
                 initial={settings}
+                onSaved={handleSaved}
                 pageName={pageName}
                 refrence={createRef}
                 managedByDocker={managedByDocker}

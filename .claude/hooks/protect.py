@@ -15,7 +15,7 @@ rel = os.path.relpath(os.path.abspath(path), root).replace("\\", "/")
 name = os.path.basename(rel)
 
 reason = None
-if name == ".env" or (name.startswith(".env.") and name != ".env.example"):
+if name in (".env", "compose.env") or (name.startswith(".env.") and name != ".env.example"):
     reason = "secrets file"
 elif rel == "panel/yarn.lock":
     reason = "lockfile; change package.json and run yarn instead"

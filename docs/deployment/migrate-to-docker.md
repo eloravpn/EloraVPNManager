@@ -148,6 +148,8 @@ If you used `--stop`, start those services in the same way, for example `sudo sy
 
 As long as the old version is there, you can go back to it. When you no longer want that, make a new backup with `sudo elora backup` and copy it to another computer. **After these commands there is no way back to the old version.**
 
+First look up the name of the old database: it is at the end of `SQLALCHEMY_DATABASE_URL` in `/opt/elora-vpn/.env`. If it is not `elora_db`, put its name in the `dropdb` line.
+
 ```bash
 sudo rm -r /etc/systemd/system/elora-vpn.service /etc/systemd/system/elora-vpn.service.d
 sudo systemctl daemon-reload
