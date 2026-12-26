@@ -815,3 +815,19 @@ test('another address of a host that is on: its accounts stay on the old server'
   openForm({ ...row, enable: false }).fill('domain', 'b.example.com');
   expect(screen.queryByText(STAY_ON)).not.toBeInTheDocument();
 });
+
+test('the note about the old server needs an old address', async () => {
+  const { fill } = openForm({ ...row, domain: null });
+  fill('domain', 'b.example.com');
+  expect(screen.queryByText(STAY_ON)).not.toBeInTheDocument();
+});
+
+test('a saved inbound without a name that did not change is not marked', async () => {
+  openForm(row, { inbounds: [saved(1001, 1, null), SLOW] });
+  const name = await screen.findByLabelText(/^Name of .*8002/);
+  fireEvent.change(name, { target: { value: '' } });
+  await click('Save');
+
+  expect(await screen.findAllByText('Enter a name')).toHaveLength(1);
+  await waitFor(() => expect(name).toHaveFocus());
+});

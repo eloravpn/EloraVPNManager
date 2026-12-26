@@ -84,12 +84,13 @@ export const withFound = (rows, found, copied) => {
   return [...now, ...lost];
 };
 
+const isAdded = ({ id, ticked, missing }) => !id && ticked && !missing;
+const isEdited = ({ id, ticked, saved, remark, flow }) =>
+  id && ticked && (remark !== saved.remark || flow !== saved.flow);
+
 export const changesOf = (rows) => ({
-  added: rows.filter(({ id, ticked, missing }) => !id && ticked && !missing),
-  edited: rows.filter(
-    ({ id, ticked, saved, remark, flow }) =>
-      id && ticked && (remark !== saved.remark || flow !== saved.flow)
-  ),
+  added: rows.filter(isAdded),
+  edited: rows.filter(isEdited),
   removed: rows.filter(({ id, ticked }) => id && !ticked)
 });
 
@@ -109,7 +110,7 @@ const noteOf = ({ id, missing, available, internal_only }) => {
 const Row = memo(({ row, disabled, showErrors, onChange }) => {
   const { key, id, type, network, security, port, remark, flow, saved, ticked, label } = row;
   const note = noteOf(row);
-  const nameless = showErrors && ticked && !remark.trim();
+  const nameless = showErrors && (isAdded(row) || isEdited(row)) && !remark.trim();
   return (
     <TableRow>
       <TableCell padding="checkbox">

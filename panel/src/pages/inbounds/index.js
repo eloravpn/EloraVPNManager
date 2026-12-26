@@ -82,10 +82,9 @@ const Inbounds = () => {
     setItem(row);
   };
 
-  const editRow = (data) => {
-    gridRef.current.editRow(data);
-    setItem({});
-  };
+  // no grid any more when the admin left the page meanwhile. The item stays: another form or
+  // question may be open by now
+  const editRow = (data) => gridRef.current?.editRow(data);
 
   const handleDeleteClients = () => {
     setIsLoadingDelete(true);

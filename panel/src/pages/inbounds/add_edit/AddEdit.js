@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Alert, Box, DialogActions, Grid } from '@mui/material';
 import { Form, Formik } from 'formik';
 import TextField from 'components/formik/textfield';
@@ -58,10 +58,16 @@ const AddEdit = (props) => {
   const { refrence, initial, editRow } = props;
   const [postDataLoading, setPostDataLoading] = useState(false);
 
-  // the page empties `initial` while the dialog still closes
   const [inbound] = useState(initial);
   const confirmRef = useRef();
   const [asked, setAsked] = useState();
+  const isOpen = useRef();
+  useEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+    };
+  }, []);
 
   const send = (values) => {
     setPostDataLoading(true);
@@ -70,7 +76,8 @@ const AddEdit = (props) => {
       .then((res) => {
         Http.success(res);
         confirmRef.current?.close();
-        refrence.current.close();
+        // another form may be open by now
+        if (isOpen.current) refrence.current.close();
         editRow(res.data);
       })
       .catch((err) => {

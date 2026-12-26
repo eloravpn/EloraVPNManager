@@ -393,7 +393,8 @@ const AddEdit = ({ refrence, initial, createRow, editRow }) => {
     ],
     host.id &&
       host.enable &&
-      values.domain.trim() !== (host.domain ?? '') && [
+      host.domain &&
+      values.domain.trim() !== host.domain && [
         'warning',
         'Accounts on the old server stay on. Turn the host off first if they should stop.'
       ],

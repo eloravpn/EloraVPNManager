@@ -285,3 +285,21 @@ test.each([
   expect(Notification.danger).toHaveBeenCalledTimes(messages);
   if (messages) expect(Notification.danger).toHaveBeenCalledWith('The server was not reached.');
 });
+
+test('a late answer of one form does not close the form of another inbound', async () => {
+  const { put } = await openPage([inbound, { ...inbound, id: 4, key: 8, remark: 'Second' }]);
+  let finish;
+  put.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  await action(3, 'Edit');
+  fill('remark', 'First');
+  await click('Save');
+  await waitFor(() => expect(put).toHaveBeenCalled());
+  await click('Cancel');
+  await gone();
+  await action(4, 'Edit');
+  fill('remark', 'Typed');
+  await act(async () => finish({ data: { ...inbound, remark: 'First' } }));
+
+  expect(field('remark')).toHaveValue('Typed');
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+});

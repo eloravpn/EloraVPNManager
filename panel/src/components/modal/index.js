@@ -17,11 +17,15 @@ const Modal = forwardRef(({ title, children, onBackClose, maxWidth, popup, icon 
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('md'));
 
+  // opened again while it fades out, the old content is still there: start with a new one
+  const [opening, setOpening] = useState(0);
+
   // not the toggle: a second call while it fades out would open it again
   const close = () => setOpen(false);
 
   useImperativeHandle(ref, () => ({
     changeStatus() {
+      if (!open) setOpening((number) => number + 1);
       setOpen(!open);
     },
     close
@@ -59,7 +63,9 @@ const Modal = forwardRef(({ title, children, onBackClose, maxWidth, popup, icon 
           </IconButton>
         </DialogTitle>
       )}
-      <DialogContent dividers>{children}</DialogContent>
+      <DialogContent key={opening} dividers>
+        {children}
+      </DialogContent>
     </Dialog>
   );
 });
