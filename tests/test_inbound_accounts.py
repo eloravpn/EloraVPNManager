@@ -12,7 +12,7 @@ from src import config
 from src.accounts.models import Account, AccountUsedTraffic
 from src.activity.models import ActivityLog
 from src.hosts.models import Host, HostZone
-from src.hosts.schemas import InboundFlow, PickedInbound
+from src.hosts.schemas import HostType, InboundFlow, PickedInbound
 from src.inbounds import accounts, refresh
 from src.inbounds.accounts import (
     NotReached,
@@ -767,6 +767,43 @@ class JobsTest(AccountsCase):
                 client = self.xui.client("2_bob")
                 self.assertEqual((client["enable"], client["up"]), (False, 7))
 
+    def test_a_host_that_hangs_is_left_and_the_next_one_is_asked(self):
+        self.add_inbound(2)
+        self.add_host(2)
+        self.add_inbound(3, host_id=2)
+        dead, real, closed = XUI(self), self.xui, []
+        dead.get_inbound = lambda key: dead._call("get_inbound", key)
+        dead.down, dead.close = True, lambda: closed.append(1)
+        for job in self.JOBS:
+            with (
+                self.subTest(job=job.__name__),
+                patch.object(
+                    accounts, "XUI", lambda host, **_: dead if host.id == 1 else real
+                ),
+            ):
+                closed.clear()
+                dead.calls.clear()
+                real.calls.clear()
+                self.run_quiet(job)
+                self.assertEqual(dead.names(), ["get_inbound", "status"])
+                self.assertEqual(closed, [1])
+                self.assertIn(("get_inbound", 3), real.calls)
+
+    def test_one_missing_inbound_does_not_stop_the_next(self):
+        self.add_inbound(2)
+        self.xui.broken = {1}
+        for job in self.JOBS:
+            self.xui.calls.clear()
+            self.run_quiet(job)
+            self.assertIn(("get_inbound", 2), self.xui.calls)
+
+    def test_a_host_that_is_off_is_not_waited_for(self):
+        self.elsewhere(Host, 1, enable=False)
+        for job in self.JOBS:
+            with patch.object(accounts, "host_lock") as lock:
+                self.run_quiet(job)
+            lock.assert_not_called()
+
     def test_a_failure_gives_the_lock_back(self):
         for job in self.JOBS:
             self.xui.hooks["get_inbound"] = lambda: 1 / 0
@@ -964,6 +1001,20 @@ class WaitingTest(AccountsCase):
         self.assertEqual(self.saved(1000).accounts_off, "pending")
         self.assertEqual(self.saved(2000).accounts_off, "done")
 
+    def test_a_host_that_hangs_is_asked_once(self):
+        self.add_inbound(2, enable=False, accounts_off="pending")
+        self.xui.hooks["get_inbound"] = lambda: setattr(self.xui, "down", True)
+        self.run_waiting()
+        self.assertEqual(self.xui.names(), ["get_inbound", "status"])
+        self.assertEqual(list(accounts._failed), [1])
+
+    def test_a_type_that_elora_cannot_sign_in_to_ends_unknown(self):
+        self.elsewhere(Host, 1, type=HostType.x_ui_kafka, enable=False)
+        self.run_waiting()
+        self.assertIsNone(self.saved().accounts_off)
+        self.assertEqual((self.sign_ins, self.entries()), (0, []))
+        self.assertEqual(self.saved().modified_at, OLD)
+
     def test_the_wait_grows_to_an_hour(self):
         self.xui.down = True
         for minutes in (1, 2, 4, 8, 16, 32, 60, 60):
@@ -1091,6 +1142,16 @@ class FlowTest(AccountsCase):
             accounts,
             "_elora_clients",
             side_effect=lambda *args: self.elsewhere(Inbound, 1000, flow=None) or [],
+        ):
+            self.clean_up()
+        self.assertTrue(self.pending())
+
+    def test_the_host_moved_while_the_job_reads(self):
+        self.xui.add(1, "1_bob", uuid=self.bob.uuid, flow=VISION)
+        with patch.object(
+            accounts,
+            "_elora_clients",
+            side_effect=lambda *args: self.elsewhere(Host, 1, modified_at=EDITED) or [],
         ):
             self.clean_up()
         self.assertTrue(self.pending())

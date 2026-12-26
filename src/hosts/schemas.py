@@ -47,6 +47,13 @@ class HostZonesResponse(BaseModel):
     total: int
 
 
+def safe_text(cls, value):
+    if isinstance(value, str) and UNSAFE_TEXT.search(value):
+        raise ValueError("Control characters are not allowed")
+
+    return value
+
+
 HOST_NAME = re.compile(r"[\w-]+(\.[\w-]+)*\.?")
 
 
@@ -186,6 +193,7 @@ class HostWrite(Host):
     username: str = Field(..., max_length=34)
     ip: Optional[str] = Field(None, max_length=128)
 
+    _texts = validator("name", "username", allow_reuse=True)(safe_text)
     _domain = validator("domain", "link_address", allow_reuse=True)(clean_address)
     _api_path = validator("api_path", allow_reuse=True)(clean_path)
 
@@ -219,12 +227,7 @@ class InboundFlow(str, Enum):
 
 
 class SafeTexts(BaseModel):
-    @validator("*")
-    def refuse_unsafe_text(cls, value):
-        if isinstance(value, str) and UNSAFE_TEXT.search(value):
-            raise ValueError("Control characters are not allowed")
-
-        return value
+    _texts = validator("*", allow_reuse=True)(safe_text)
 
 
 MAX_INBOUNDS = 500  # of one host, in a check and in a request

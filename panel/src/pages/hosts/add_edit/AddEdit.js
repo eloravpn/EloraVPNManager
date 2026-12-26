@@ -37,7 +37,9 @@ const signIns = [
   { id: 'password', name: 'Username and password' },
   { id: 'token', name: 'API token' }
 ];
-const signInOf = ({ username }) => (username === API_TOKEN ? 'token' : 'password');
+// the server knows both, in any letter case
+const signInOf = ({ username }) =>
+  [API_TOKEN, 'bearer'].includes((username ?? '').trim().toLowerCase()) ? 'token' : 'password';
 
 const schemaFor = (host) =>
   yup.object({
@@ -392,11 +394,13 @@ const AddEdit = ({ refrence, initial, createRow, editRow }) => {
       'Links that may still lead to the old server, or have their own values, start hidden. Check them on the Inbounds page.'
     ],
     host.id &&
-      host.enable &&
+      (host.enable || host.accounts_off === 'pending') &&
       host.domain &&
       values.domain.trim() !== host.domain && [
         'warning',
-        'Accounts on the old server stay on. Turn the host off first if they should stop.'
+        host.enable
+          ? 'Accounts on the old server stay on. Turn the host off first if they should stop.'
+          : 'Accounts on the old server may stay on. Wait until the host says Off, then change the address.'
       ],
     host.id &&
       zoneId !== host.host_zone_id && [

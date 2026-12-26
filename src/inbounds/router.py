@@ -93,13 +93,13 @@ def delete_inbound(
         raise HTTPException(status_code=404, detail="Inbound not found")
 
     host_id = db_inbound.host_id
-    with accounts.locked(db, host_id) as until:
+    with accounts.locked(db, host_id) as removal:
         if not elora_only:
-            accounts.delete_on_server(db, host_id, until, [inbound_id])
+            accounts.delete_on_server(db, host_id, removal, [inbound_id])
         db_inbound = service.get_inbound(db, inbound_id, lock=True)
         if not db_inbound:  # deleted meanwhile
             raise HTTPException(status_code=404, detail="Inbound not found")
-        service.remove_inbound(db=db, db_inbound=db_inbound)
+        service.remove_inbound(db, db_inbound, elora_only)
         db.commit()
     return {}
 

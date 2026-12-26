@@ -26,7 +26,7 @@ from src.inbounds.refresh import (
     settings_of,
 )
 from src.inbounds.remote import is_available
-from src.inbounds.schemas import InboundCreate
+from src.inbounds.schemas import ACCOUNTS_OFF_PENDING, InboundCreate
 from src.inbounds.switch import copied, is_of_host
 from src.inbounds.writer import defaults, has_flow
 from src.logger import logger
@@ -34,6 +34,10 @@ from src.logger import logger
 TAKEN = "Host already exists"
 NOT_ON_HOST = "An inbound to remove is not on this host."
 REMOVED_AND_PICKED = "The same inbound cannot be saved and removed."
+ZONE_LATER = (
+    "Change the zone later: the last traffic must be counted in the old zone first. "
+    "Turning off must be done, on the host and on its inbounds."
+)
 NO_SOURCE = "The inbound to copy from is not on another host."
 
 Values = Union[HostCreate, HostModify]
@@ -59,11 +63,11 @@ def save_host(
             found = _read(conn, new)
         if not removed:
             return _save(db, host_id, values, zone, found)
-        with accounts.locked(db, host_id) as until:
+        with accounts.locked(db, host_id) as removal:
             if not values.elora_only:
                 # again: nothing is deleted for an edit that cannot be saved now
                 _checked(db, host_id, values, found)
-                accounts.delete_on_server(db, host_id, until, removed)
+                accounts.delete_on_server(db, host_id, removal, removed)
             return _save(db, host_id, values, zone, found)
     except service.PasswordRequired as error:
         raise HTTPException(status_code=400, detail=str(error))
@@ -102,6 +106,10 @@ def _checked(
     service.require_password(db_host, values)
     if _taken(db, db_host, values):
         raise HTTPException(status_code=409, detail=TAKEN)
+    if db_host and db_host.host_zone_id != values.host_zone_id:
+        turns_off = db_host.enable and not values.enable
+        if turns_off or db_host.accounts_off == ACCOUNTS_OFF_PENDING:
+            raise HTTPException(status_code=409, detail=ZONE_LATER)
 
     picked = {one.key: one for one in values.inbounds or ()}
     keys = {row.id: row.key for row in (db_host.inbounds if db_host else ())}
@@ -170,7 +178,7 @@ def _save(
         service.update_host(db, db_host, values)
         for row in saved.values():
             if row.id in values.removed_inbounds:
-                inbound_service.remove_inbound(db, row)
+                inbound_service.remove_inbound(db, row, values.elora_only)
         for one in values.inbounds or ():
             if one.key in saved:
                 inbound_service.edit_picked(db, saved[one.key], one)
@@ -179,7 +187,7 @@ def _save(
         db_host = service.create_host(db, values, zone, copy_of)
 
     for key, one in new.items():
-        settings = found[key]
+        settings, source = found[key], sources.get(key)
         allowed = has_flow(settings, settings["network"], settings["security"])
         inbound_service.create_inbound(
             db,
@@ -190,9 +198,10 @@ def _save(
                 key=key,
                 type=settings["protocol"],
                 flow=one.flow if allowed else None,
+                enable=bool(source.enable) if source else True,
             ),
             settings,
-            _copied_links(sources.get(key), db_host, key, settings),
+            _copied_links(source, db_host, key, settings),
         )
     if found:
         db_host.last_contact_at, db_host.last_error = datetime.utcnow(), None

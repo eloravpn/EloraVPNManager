@@ -114,6 +114,7 @@ class CreateTest(SaveCase):
             (link,) = row.links
             self.assertEqual((link.pinned, link.enable), (False, True))
             self.assertEqual((row.enable, row.accounts_off), (True, None))
+            self.assertTrue(row.flow_pending)
         self.assertEqual(
             self.log(),
             [("host.created", {"host_id": answer["id"]})]
@@ -193,8 +194,21 @@ class CreateTest(SaveCase):
         host_id = self.create(picked(1), enable=False)["id"]
         saved = self.inbounds_of(host_id)[1]
         self.assertFalse(saved.links[0].enable)
-        # nothing is on there yet
+
+    def test_accounts_that_x_ui_still_has_are_turned_off(self):
+        self.xui.add(1, "1_bob", uuid=self.bob.uuid)
+        self.xui.hooks["disable"] = lambda: self.assertEqual(
+            self.inbounds_of(2)[1].accounts_off, "pending"
+        )
+        # the fake server checks the lock of host 1
+        with patch.object(
+            accounts, "host_lock", lambda id_, real=accounts.host_lock: real(1)
+        ):
+            host_id = self.create(picked(1), enable=False)["id"]
+        self.assertEqual(host_id, 2)
+        saved = self.inbounds_of(host_id)[1]
         self.assertEqual((saved.enable, saved.accounts_off), (True, "done"))
+        self.assertFalse(self.is_on("1_bob"))
 
     def test_wrong_requests(self):
         for inbounds in (
@@ -208,6 +222,8 @@ class CreateTest(SaveCase):
         ):
             with self.subTest(inbounds):
                 self.create(*inbounds, status=422)
+        for text in (dict(name="a\nb"), dict(username="a\x00b")):
+            self.create(status=422, **text)
         for taken in (dict(domain="h1.example.com"), dict(ip="192.0.2.1")):
             answer = self.create(picked(1), status=409, **taken)
             self.assertEqual(answer["detail"], "Host already exists")
@@ -335,6 +351,42 @@ class EditTest(SaveCase):
         with patch.object(accounts, "LOCK_SECONDS", 0.01), accounts.host_lock(1):
             answer = self.edit_host(409, removed_inbounds=[1000], elora_only=True)
         self.refused_save("busy", answer)
+
+    def test_a_save_that_fails_after_the_removal_is_in_the_log(self):
+        self.xui.hooks["delete"] = lambda: self.add_elsewhere(3)
+        answer = self.edit_host(409, inbounds=[picked(3)], removed_inbounds=[2000])
+        self.refused_save("busy", answer)
+        self.assertEqual(
+            self.log(),
+            [("inbound.clients_deleted", {"host_id": 1, "inbound_ids": [2000]})],
+        )
+
+    def test_elora_only_is_in_the_log_only_when_used(self):
+        self.edit_host(removed_inbounds=[1000])
+        self.edit_host(removed_inbounds=[2000], elora_only=True)
+        self.assertEqual(
+            [("elora_only" in d, d.get("elora_only")) for _, d in self.log()],
+            [(False, None), (True, True)],
+        )
+
+    def test_the_zone_waits_for_the_last_traffic(self):
+        self.db.add(HostZone(id=2, name="z", description="d", max_account=1))
+        self.db.commit()
+        one = dict(host_zone_id=2, inbounds=[picked(3)], removed_inbounds=[2000])
+        for before in (
+            lambda: None,
+            lambda: self.elsewhere(Host, 1, enable=False)
+            or self.elsewhere(Inbound, 1000, accounts_off="pending"),
+        ):
+            before()
+            answer = self.edit_host(409, enable=False, **one)
+            self.assertIn("Change the zone later", answer["detail"])
+        self.assertEqual((self.sign_ins, self.xui.calls, self.log()), (0, [], []))
+        self.assertEqual(self.saved_host().host_zone_id, 1)
+        self.elsewhere(Inbound, 1000, accounts_off="done")
+        self.edit_host(host_zone_id=2)
+        self.edit_host(host_zone_id=1, enable=True)
+        self.assertEqual(self.saved_host().host_zone_id, 1)
 
     def test_wrong_removals(self):
         self.add_host(2)
@@ -534,6 +586,17 @@ class CopyTest(SaveCase):
         self.assertEqual(self.sign_ins, 0)
         self.edit_host(inbounds=[picked(1, copy_of=1000)])
         self.assertEqual(self.count(InboundLink), 1)
+
+    def test_what_is_off_on_the_old_host_is_off_on_the_copy(self):
+        self.elsewhere(Inbound, 1000, enable=False)
+        with patch.object(accounts, "turn_off_waiting") as turn_off:
+            answer = self.create(picked(1, copy_of=1000), picked(2))
+        turn_off.assert_called_once_with(answer["id"])
+        rows = self.inbounds_of(answer["id"])
+        self.assertEqual(
+            [(row.enable, row.accounts_off) for row in rows.values()],
+            [(False, "pending"), (True, None)],
+        )
 
     def test_the_log(self):
         self.copy()

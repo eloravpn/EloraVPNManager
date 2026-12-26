@@ -42,6 +42,8 @@ def add_host(
     if db_host.enable:
         background_tasks.add_task(db.commit)  # it stays open until they end
         background_tasks.add_task(refresh_saved_host, db_host.id)
+    if db_host.accounts_off == ACCOUNTS_OFF_PENDING:
+        accounts.turn_off_after(background_tasks, db, db_host.id)
     return db_host
 
 
@@ -95,13 +97,13 @@ def delete_host(
     if not service.get_host(db, host_id):
         raise HTTPException(status_code=404, detail="Host not found")
 
-    with accounts.locked(db, host_id) as until:
+    with accounts.locked(db, host_id) as removal:
         if not elora_only:
-            accounts.delete_on_server(db, host_id, until)
+            accounts.delete_on_server(db, host_id, removal)
         db_host = service.get_host(db, host_id, lock=True)
         if not db_host:  # deleted meanwhile
             raise HTTPException(status_code=404, detail="Host not found")
-        service.remove_host(db=db, db_host=db_host)
+        service.remove_host(db, db_host, elora_only)
     return {}
 
 

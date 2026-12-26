@@ -50,7 +50,7 @@ The **Zone** list above the table shows the hosts of one zone.
 ### Copy a host
 
 1. Choose **Copy**. A form opens with the settings and inbounds of the old host. The panel address, the password, the IP and the address for customer links are empty, and the host is off.
-2. Fill in the new server and press **Connect**. Inbounds with the same ID, type and port as on the old host are ticked, with their names, flows and links.
+2. Fill in the new server and press **Connect**. Inbounds with the same ID, type and port as on the old host are ticked, with their names, flows and links. An inbound that is off on the old host is off on the new one too.
 3. Press **Save**.
 4. Open **Links** of each inbound on the **Inbounds** page. The new links follow x-ui. A link that would still lead to the old server starts hidden, and so does one that had fixed values or its own address. Check it, correct its values and turn **Show to customers** on.
 5. Edit the new host and turn **Host is on** on.
@@ -74,8 +74,9 @@ The **Zone** list above the table shows the hosts of one zone.
 - Only owners can open this page.
 - Turn **Use HTTPS** on whenever the 3x-ui panel has a certificate. With `http` the password travels without protection.
 - When you change the panel address, the port or the panel path, or turn **Use HTTPS** off, write the password or token again. This way a saved password never goes to a new place by itself. Another way to sign in also needs its own password or token.
-- Moving a host that is on to another server does not turn off the accounts on the old server. Turn the host off first and wait until it says **Off**. Then change the address and turn it on again. Elora looks for its inbounds under the same IDs on the new server.
+- Moving a host that is on to another server does not turn off the accounts on the old server. Turn the host off first and wait until it says **Off**. Then change the address and turn it on again. If you change the address while the host still says **Turning off**, accounts on the old server may stay on. Elora looks for its inbounds under the same IDs on the new server.
 - When you move a host to another zone, the accounts of the old zone are removed from the server and those of the new zone are created. This takes a few minutes and happens while the host is on.
+- You cannot change the zone in the same save that turns the host off, or while the host or one of its inbounds says **Turning off**. The last traffic must first be counted in the old zone. Change the zone when that is done.
 - A link takes its address from the first of these that has one: the link itself, x-ui, **Address for customer links**, **Panel address**.
 - Elora does not follow the 3x-ui panel to another address, because the password would go there too. If the panel redirects, for example from `http` to `https`, the message says so. Write the final address and port, and turn **Use HTTPS** on for `https`.
 - Elora needs 3x-ui 3.5.0 or newer.

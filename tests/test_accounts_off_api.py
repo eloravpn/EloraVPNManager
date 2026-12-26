@@ -183,17 +183,20 @@ class SwitchTest(ApiCase):
             dict(api_path="/q/panel/api"),
             dict(master=False),
             dict(master=True),
-            dict(type="X-UI-FRANZKAFKAYU"),
         ):
             with self.subTest(change):
                 self.elsewhere(Inbound, 1000, accounts_off="done", modified_at=OLD)
+                self.elsewhere(Inbound, 2000, flow_pending=False)
                 self.edit_host(password="n3w", **change)
                 self.assertEqual(self.saved(1000).accounts_off, "pending")
                 self.assertIsNone(self.saved(2000).accounts_off)
                 self.assertEqual(self.saved(1000).modified_at, OLD)
+                self.assertTrue(self.saved(2000).flow_pending)
         self.elsewhere(Inbound, 1000, accounts_off="done")
+        self.elsewhere(Inbound, 2000, flow_pending=False)
         self.edit_host(name="Renamed")
         self.assertEqual(self.saved(1000).accounts_off, "done")
+        self.assertFalse(self.saved(2000).flow_pending)
 
     def test_a_moved_host_that_stays_on_asks_again_for_what_is_off(self):
         self.add_server_inbound(1, enable=False, accounts_off="done")
@@ -225,6 +228,7 @@ class SwitchTest(ApiCase):
             answer = self.edit_inbound(enable=False, key=7)
             self.assertEqual(answer["accounts_off"], after)
             self.assertEqual(self.is_on("7_bob"), state is None)
+            self.assertTrue(self.saved().flow_pending)
 
     def test_a_host_without_a_password_cannot_be_turned_on(self):
         self.elsewhere(Host, 1, enable=False, password="")
@@ -371,8 +375,33 @@ class RemoveTest(ApiCase):
         self.refused("accounts_not_removed", "DELETE", "/hosts/1")
         self.assert_kept()
         self.assertEqual(list(self.xui.inbounds[1]), ["someone"])
+        with Session(self.engine) as db:
+            (entry,) = db.query(ActivityLog).all()
+        self.assertEqual(
+            (entry.action, entry.result, entry.details),
+            (
+                "inbound.clients_deleted",
+                "failed",
+                {"host_id": 1, "inbound_ids": [1000]},
+            ),
+        )
         self.job(account_jobs.sync_new_accounts)
         self.assertTrue(self.is_on("1_bob"))
+
+    def test_a_removal_that_works_is_logged_once(self):
+        self.call("DELETE", "/inbounds/1000")
+        self.call("DELETE", "/inbounds/2000", elora_only=True)
+        self.call("DELETE", "/hosts/1", elora_only=True)
+        with Session(self.engine) as db:
+            rows = db.query(ActivityLog).order_by(ActivityLog.id).all()
+        self.assertEqual(
+            [(row.action, row.details.get("elora_only")) for row in rows],
+            [
+                ("inbound.deleted", None),
+                ("inbound.deleted", True),
+                ("host.deleted", True),
+            ],
+        )
 
     def test_a_client_that_stays_keeps_the_row(self):
         self.xui.skipped = {"1_bob"}

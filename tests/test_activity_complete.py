@@ -16,15 +16,21 @@ KNOWN = set(EVENTS) | set(BOT_ACTIONS)
 
 # ROUTES and JOBS: a tuple of actions, or a string with the reason for none.
 ROUTES = {
-    ("POST", "/api/hosts/"): ("host.created", "host.copied", "inbound.created"),
+    ("POST", "/api/hosts/"): (
+        "host.created",
+        "host.copied",
+        "inbound.created",
+        "inbound.accounts_off",
+    ),
     ("PUT", "/api/hosts/{host_id}"): (
         "host.edited",
         "inbound.created",
         "inbound.edited",
         "inbound.deleted",
+        "inbound.clients_deleted",
         "inbound.accounts_off",
     ),
-    ("DELETE", "/api/hosts/{host_id}"): ("host.deleted",),
+    ("DELETE", "/api/hosts/{host_id}"): ("host.deleted", "inbound.clients_deleted"),
     ("POST", "/api/host-zones/"): ("zone.created",),
     ("PUT", "/api/host-zones/{host_zone_id}"): ("zone.edited",),
     ("DELETE", "/api/host-zones/{host_zone_id}"): ("zone.deleted",),
@@ -65,7 +71,10 @@ ROUTES = {
     ),
     ("DELETE", "/api/accounts/{account_id}"): ("account.deleted",),
     ("PUT", "/api/inbounds/{inbound_id}"): ("inbound.edited", "inbound.accounts_off"),
-    ("DELETE", "/api/inbounds/{inbound_id}"): ("inbound.deleted",),
+    ("DELETE", "/api/inbounds/{inbound_id}"): (
+        "inbound.deleted",
+        "inbound.clients_deleted",
+    ),
     ("POST", "/api/inbound-links/"): ("inbound_link.created",),
     ("PUT", "/api/inbound-links/{link_id}"): ("inbound_link.edited",),
     ("DELETE", "/api/inbound-links/{link_id}"): ("inbound_link.deleted",),

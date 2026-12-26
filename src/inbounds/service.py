@@ -14,7 +14,7 @@ from src.inbounds.accounts import is_on, switched
 from src.inbounds.links import link_search, name_of
 from src.inbounds.models import Inbound, InboundLink
 from src.inbounds.schemas import (
-    ACCOUNTS_OFF_DONE,
+    ACCOUNTS_OFF_PENDING,
     InboundCreate,
     InboundLinkCreate,
     InboundModify,
@@ -75,8 +75,11 @@ def create_inbound(
         flow=inbound.flow,
         type=inbound.type,
         settings=settings,
-        # nothing is on there yet
-        accounts_off=None if db_host.enable else ACCOUNTS_OFF_DONE,
+        # x-ui may hold accounts from before, on and with another flow
+        accounts_off=(
+            None if db_host.enable and inbound.enable else ACCOUNTS_OFF_PENDING
+        ),
+        flow_pending=True,
         # unused, but the previous version cannot show a row without them
         port=0,
         domain="",
@@ -96,11 +99,15 @@ def create_inbound(
     return db_inbound
 
 
+def ask_flow(db_inbound: Inbound) -> None:
+    db_inbound.flow_pending = True  # the cleanup job gives it to the accounts
+    # written also when it was set here: the job may have cleared it since
+    flag_modified(db_inbound, "flow_pending")
+
+
 def _set_flow(db_inbound: Inbound, flow: Optional[str]) -> None:
     if (db_inbound.flow or None) != (flow or None):
-        db_inbound.flow_pending = True  # the cleanup job gives it to the accounts
-        # written also when it was set here: the job may have cleared it since
-        flag_modified(db_inbound, "flow_pending")
+        ask_flow(db_inbound)
     db_inbound.flow = flow
 
 
@@ -125,6 +132,7 @@ def update_inbound(db: Session, db_inbound: Inbound, modify: InboundModify):
             setattr(db_inbound, name, None)
             # written also when it was empty here: a job may have filled it since
             flag_modified(db_inbound, name)
+        ask_flow(db_inbound)
 
     db_inbound.remark = modify.remark
     db_inbound.key = modify.key
@@ -193,9 +201,10 @@ def get_inbounds(
         return query.all()
 
 
-def remove_inbound(db: Session, db_inbound: Inbound):
+def remove_inbound(db: Session, db_inbound: Inbound, elora_only: bool = False):
     """The caller commits."""
-    _record_inbound(db, "inbound.deleted", db_inbound)
+    details = {"elora_only": True} if elora_only else None
+    _record_inbound(db, "inbound.deleted", db_inbound, details)
     db.delete(db_inbound)
 
 

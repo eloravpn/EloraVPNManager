@@ -836,6 +836,38 @@ class RefreshHostTest(RefreshCase):
         self.refresh()
         self.assertIsNone(self.saved(5000).missing_since)
 
+    def test_an_answer_of_the_old_address_says_nothing_about_the_new_one(self):
+        self.add_inbound(1)
+        self.db.expunge_all()
+        self.host = self.db.get(Host, 1)
+
+        def move(timeout=None):
+            with Session(self.engine) as other:
+                other.query(Host).update({"port": 2054, "modified_at": OLD})
+                other.commit()
+            return []
+
+        self.api.list_inbounds.side_effect = move
+        with patch.object(
+            refresh, "XUI", return_value=MagicMock(api=self.api)
+        ) as xui_class:
+            xui_class.return_value.__enter__.return_value = xui_class.return_value
+            refresh_host(self.db, self.host)
+        self.assertIsNone(self.saved().missing_since)
+        self.assertIsNone(self.saved_host().last_contact_at)
+
+        # the host is at 2054 now: the check of a saved host does the same
+        def check_host(*args, on_list):
+            with Session(self.engine) as other:
+                other.query(Host).update({"port": 2055})
+                other.commit()
+            on_list([])
+
+        with patch.object(middleware_router, "check_host", check_host):
+            middleware_router.test_host_connection(1, db=self.db, admin=None)
+        self.assertIsNone(self.saved().missing_since)
+        self.assertIsNone(self.saved_host().last_contact_at)
+
     def test_a_failed_save_and_a_deleted_inbound_do_not_stop_the_others(self):
         for key in (1, 2, 3):
             self.add_inbound(key)

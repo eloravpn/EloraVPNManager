@@ -1,6 +1,6 @@
 import html
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional
+from typing import Dict, Iterator, List, Optional
 from uuid import UUID
 
 from src import scheduler, config
@@ -19,6 +19,7 @@ from src.commerce.service import get_reserved_order
 from src.database import GetDB
 from src.hosts.service import get_host
 from src.inbounds.accounts import (
+    answers,
     apply_flow,
     count_traffic,
     one_at_a_time,
@@ -35,6 +36,7 @@ from src.inbounds.refresh import (
     on_node,
     record_contact,
 )
+from src.inbounds.models import Inbound
 from src.inbounds.service import get_inbounds
 from src.middleware.x_ui import XUI, XUIAuthenticationError
 from src.messages import (
@@ -91,6 +93,30 @@ def _get_xui_for_host(
             errors[host_id] = contact_error(error)
         cache[host_id] = None
         return None
+
+
+def _to_ask(
+    inbounds: List[Inbound], cache: Dict[int, Optional[XUI]]
+) -> Iterator[Inbound]:
+    """Those worth waiting for the lock of their host: it is on, and it did not fail
+    in this run."""
+    for inbound in inbounds:
+        if not inbound.host or not inbound.host.enable:
+            logger.info("Skip this inbound because it is disabled.")
+        elif cache.get(inbound.host_id, True) is not None:
+            yield inbound
+
+
+def _drop_if_dead(host_id: int, cache: Dict[int, Optional[XUI]]) -> bool:
+    """After a request without an answer. A server that hangs would be waited for
+    once per inbound, and all other servers with it."""
+    xui = cache[host_id]
+    if answers(xui):
+        return False
+    logger.error(f"Host {host_id} stopped answering, the next run tries it again")
+    _close_xui_cache({host_id: xui})
+    cache[host_id] = None
+    return True
 
 
 def delete_client_in_all_inbounds(db, db_account: Account) -> None:
@@ -211,16 +237,8 @@ def clean_up_inbounds() -> None:
             # a rollback would expire them: a deleted or edited row in mid-run
             db.expunge_all()
             db.commit()  # no transaction stays open while x-ui is asked
-            for inbound in one_at_a_time(inbounds):
+            for inbound in one_at_a_time(_to_ask(inbounds, xui_cache)):
                 try:
-                    if (
-                        not inbound.enable
-                        or not inbound.host
-                        or not inbound.host.enable
-                    ):
-                        logger.info("Skip this inbound because it is disabled.")
-                        continue
-
                     logger.info(
                         f"Cleanup - Inbound Host: {inbound.host.name} and Inbound Remark: {inbound.remark} with key {inbound.key}"
                     )
@@ -237,6 +255,7 @@ def clean_up_inbounds() -> None:
                         logger.warning(
                             f"No reply for Inbound Remark: {inbound.remark} with key {inbound.key} in {inbound.host.name}"
                         )
+                        _drop_if_dead(inbound.host_id, xui_cache)
                         continue
 
                     saved = inbound.settings
@@ -389,17 +408,9 @@ def sync_new_accounts() -> None:
             # a rollback would expire them: a deleted or edited row in mid-run
             db.expunge_all()
             db.commit()  # no transaction stays open while x-ui is asked
-            for inbound in one_at_a_time(inbounds):
+            for inbound in one_at_a_time(_to_ask(inbounds, xui_cache)):
                 host_name = inbound.host.name if inbound.host else str(inbound.host_id)
                 try:
-                    if (
-                        not inbound.enable
-                        or not inbound.host
-                        or not inbound.host.enable
-                    ):
-                        logger.info("Skip this inbound because it is disabled.")
-                        continue
-
                     logger.info(f"Host {host_name} Inbound Remark: {inbound.remark}")
 
                     host_id = inbound.host_id
@@ -416,6 +427,8 @@ def sync_new_accounts() -> None:
                         logger.warning(
                             f"No reply for Inbound Remark: {inbound.remark} with key {inbound.key} in {host_name}"
                         )
+                        if _drop_if_dead(host_id, xui_cache):
+                            continue
                         if host_id not in remote_lists:
                             remote_lists[host_id] = xui.api.list_inbounds()
                         if remote_lists[host_id] is not None:
@@ -507,20 +520,12 @@ def sync_accounts_traffic() -> None:
             # a rollback would expire them: a deleted or edited row in mid-run
             db.expunge_all()
             db.commit()  # no transaction stays open while x-ui is asked
-            for inbound in one_at_a_time(inbounds):
+            for inbound in one_at_a_time(_to_ask(inbounds, xui_cache)):
                 host_name = inbound.host.name if inbound.host else str(inbound.host_id)
                 try:
                     logger.info(
                         f"Calculate client state in inbound {inbound.remark} with key {inbound.key} on {host_name}"
                     )
-
-                    if (
-                        not inbound.enable
-                        or not inbound.host
-                        or not inbound.host.enable
-                    ):
-                        logger.info("Skip this inbound because it is disabled.")
-                        continue
 
                     xui = _get_xui_for_host(
                         db, inbound.host_id, xui_cache, inbound.host
@@ -532,7 +537,9 @@ def sync_accounts_traffic() -> None:
                         inbound.key
                     )
 
-                    if remote_inbound_client_stats and still_on(db, inbound):
+                    if remote_inbound_client_stats is None:
+                        _drop_if_dead(inbound.host_id, xui_cache)
+                    elif remote_inbound_client_stats and still_on(db, inbound):
                         count_traffic(db, xui, inbound, remote_inbound_client_stats)
                 except Exception as error:
                     db.rollback()

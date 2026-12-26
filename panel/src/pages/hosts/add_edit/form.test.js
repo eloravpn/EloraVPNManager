@@ -375,15 +375,18 @@ test('an API token has no username', async () => {
   ]);
 });
 
-test('a host with a token opens as such and keeps it', async () => {
-  const { put, field } = openForm({ ...row, username: 'api_token' });
-  expect(screen.getByRole('radio', { name: 'API token' })).toBeChecked();
-  expect(field('username')).toBeNull();
-  await click('Save');
+test.each(['api_token', 'Bearer', ' API_Token '])(
+  'a host with a token opens as such and keeps it: %s',
+  async (username) => {
+    const { put, field } = openForm({ ...row, username });
+    expect(screen.getByRole('radio', { name: 'API token' })).toBeChecked();
+    expect(field('username')).toBeNull();
+    await click('Save');
 
-  await waitFor(() => expect(put).toHaveBeenCalled());
-  expect(put.mock.calls[0][1]).toMatchObject({ username: 'api_token', password: '' });
-});
+    await waitFor(() => expect(put).toHaveBeenCalled());
+    expect(put.mock.calls[0][1]).toMatchObject({ username: 'api_token', password: '' });
+  }
+);
 
 test.each([
   ['domain', 'other.example.com'],
@@ -813,6 +816,16 @@ test('another address of a host that is on: its accounts stay on the old server'
   unmount();
 
   openForm({ ...row, enable: false }).fill('domain', 'b.example.com');
+  expect(screen.queryByText(/^Accounts on the old server/)).not.toBeInTheDocument();
+});
+
+test('another address while the host is still turning off', async () => {
+  const { fill } = openForm({ ...row, enable: false, accounts_off: 'pending' });
+  const note =
+    'Accounts on the old server may stay on. Wait until the host says Off, then change the address.';
+  expect(screen.queryByText(note)).not.toBeInTheDocument();
+  fill('domain', 'b.example.com');
+  expect(screen.getByText(note)).toBeInTheDocument();
   expect(screen.queryByText(STAY_ON)).not.toBeInTheDocument();
 });
 

@@ -1217,14 +1217,19 @@ class EndpointTest(unittest.TestCase):
             self.assertEqual((conn.name, conn.password), ("Renamed", "s3cret"))
 
     def test_a_moved_host_needs_the_password_and_nothing_is_contacted(self):
-        for change in ({"port": 2054}, {"domain": "x.example.com"}, {"master": False}):
+        for change in (
+            {"port": 2054},
+            {"domain": "x.example.com"},
+            {"master": False},
+            {"username": " Bearer"},
+        ):
             with self.assertRaises(HTTPException) as raised:
                 self.post(password="", **change)
             self.assertEqual(raised.exception.status_code, 400)
             self.assertEqual(
                 raised.exception.detail,
-                "Enter the password again: "
-                "the panel address, port, path or HTTPS changed",
+                "Enter the password again: the panel address, port, path, HTTPS or the "
+                "way to sign in changed",
             )
         self.check_host.assert_not_called()
 

@@ -18,7 +18,8 @@ from src.hosts.schemas import (
 )
 from src.inbounds.accounts import is_on, switched
 from src.inbounds.models import Inbound
-from src.inbounds.service import switches_only
+from src.inbounds.service import ask_flow, switches_only
+from src.middleware.x_ui import uses_token
 
 HostSortingOptions = Enum(
     "HostSortingOptions",
@@ -67,7 +68,8 @@ def filled_ip(host: HostCreate, db_host: Optional[Host] = None) -> str:
 
 
 PASSWORD_REQUIRED = (
-    "Enter the password again: the panel address, port, path or HTTPS changed"
+    "Enter the password again: the panel address, port, path, HTTPS or the way to "
+    "sign in changed"
 )
 PASSWORD_MISSING = "Enter the password first: this host has none, so it cannot be on"
 
@@ -109,7 +111,8 @@ def create_host(
 
 
 def connection_moved(db_host: Host, modify: HostModify) -> bool:
-    """True when the saved password would be sent somewhere else, or unencrypted."""
+    """True when the saved password would be sent somewhere else, in another way, or
+    unencrypted."""
 
     def target(host):
         # the same address the x-ui client uses
@@ -117,6 +120,7 @@ def connection_moved(db_host: Host, modify: HostModify) -> bool:
             (host.domain or host.ip or "").strip(),
             host.port,
             slashed_path(host.api_path or ""),
+            uses_token(host.username),
         )
 
     https_off = bool(db_host.master) and not modify.master
@@ -164,6 +168,8 @@ def update_host(db: Session, db_host: Host, modify: HostModify):
     db_host.type = modify.type
     for db_inbound, was_on in were_on:
         switched(db_inbound, was_on, moved)
+        if moved:
+            ask_flow(db_inbound)
         flag_modified(db_inbound, "modified_at")  # nobody edited the inbound
     changes = diff("host", before, db_host)
     if changes:
@@ -219,8 +225,9 @@ def get_hosts(
         return query.all()
 
 
-def remove_host(db: Session, db_host: Host):
-    _record_host(db, "host.deleted", db_host)
+def remove_host(db: Session, db_host: Host, elora_only: bool = False):
+    details = {"elora_only": True} if elora_only else None
+    _record_host(db, "host.deleted", db_host, details)
     db.delete(db_host)
     db.commit()
     return db_host

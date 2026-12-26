@@ -13,6 +13,7 @@ from src.inbounds.refresh import (
     detached_inbounds,
     record_contact,
     refresh_host,
+    still_at,
 )
 from src.inbounds.schemas import ACCOUNTS_OFF_PENDING, InboundResponse
 from src.logger import logger
@@ -48,8 +49,9 @@ def test_host_connection(
     db.commit()  # no transaction stays open while x-ui is asked
 
     def on_list(items):
-        apply_list(db, db_inbounds, items)
-        record_contact(db, host_id, None)
+        if still_at(db, conn):
+            apply_list(db, db_inbounds, items)
+            record_contact(db, host_id, None)
 
     return check_host(conn, selected, addresses, on_list=on_list)
 

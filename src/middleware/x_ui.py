@@ -19,6 +19,11 @@ _RESERVED_DOT_EMAILS = frozenset({".", ".."})
 _BEARER_USERNAME_MARKERS = frozenset({"bearer", "api_token"})
 
 
+def uses_token(username: Optional[str]) -> bool:
+    """True when the password of this host is an API token."""
+    return (username or "").strip().lower() in _BEARER_USERNAME_MARKERS
+
+
 # By kind of refusal. An endpoint returns these texts, so they never quote x-ui.
 SIGN_IN_MESSAGES = {
     "plain_http": "Port {port} expects HTTPS. Turn HTTPS on.",
@@ -180,9 +185,8 @@ class MHSANAEI:
         if host_token and str(host_token).strip():
             return str(host_token).strip()
 
-        username = (self._host.username or "").strip().lower()
         password = (self._host.password or "").strip()
-        if username in _BEARER_USERNAME_MARKERS and password:
+        if uses_token(self._host.username) and password:
             return password
 
         return None

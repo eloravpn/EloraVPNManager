@@ -171,6 +171,19 @@ def record_contact(db: Session, host_id: int, error: Optional[str]) -> None:
         )
 
 
+def still_at(db: Session, conn: HostConnection) -> bool:
+    """Ask it after x-ui answered: False when the host was moved or deleted meanwhile,
+    then the answer of `conn` says nothing about it. Commits."""
+    query = db.query(Host).filter(Host.id == conn.id).populate_existing()
+    db_host = query.first()
+    now = db_host and HostConnection.from_orm(db_host)
+    db.commit()
+    return bool(now) and all(
+        getattr(now, name) == getattr(conn, name)
+        for name in ("domain", "ip", "port", "api_path", "master")
+    )
+
+
 def detached_inbounds(db: Session, db_host: Host) -> List[Inbound]:
     """Call it before asking x-ui: one that is added meanwhile is not in its list."""
     db_inbounds = list(db_host.inbounds)
@@ -184,7 +197,7 @@ def detached_inbounds(db: Session, db_host: Host) -> List[Inbound]:
 def refresh_host(db: Session, db_host: Host) -> Optional[str]:
     """Returns the error text, or None when x-ui answered."""
     host_id, db_inbounds = db_host.id, detached_inbounds(db, db_host)
-    items, options, error = None, None, NO_ANSWER
+    conn, items, options, error = None, None, None, NO_ANSWER
     try:
         conn = HostConnection.from_orm(db_host)
         db.commit()  # no transaction stays open while x-ui is asked
@@ -193,6 +206,8 @@ def refresh_host(db: Session, db_host: Host) -> Optional[str]:
     except Exception as failure:
         logger.warning(f"Host {host_id} was not refreshed: {type(failure).__name__}")
         error = contact_error(failure)
+    if conn and not still_at(db, conn):
+        return error
     if items is not None:
         error = None
         apply_list(db, db_inbounds, items, options)

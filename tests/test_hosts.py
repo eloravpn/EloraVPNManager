@@ -27,6 +27,7 @@ from src.hosts.schemas import (
 )
 from src.hosts.service import (
     PasswordRequired,
+    PASSWORD_REQUIRED,
     connection_moved,
     create_host,
     get_hosts,
@@ -315,6 +316,28 @@ class HostPasswordTest(unittest.TestCase):
             endpoint(self.host.id, body, None, db=self.db, admin=None)
         self.assertEqual(raised.exception.status_code, 409)
 
+    def test_another_way_to_sign_in_needs_its_own_password(self):
+        for old, new, moved in (
+            ("admin", "root", False),
+            ("admin", "api_token", True),
+            ("admin", " Bearer", True),
+            ("API_TOKEN", "admin", True),
+            ("Bearer", "api_token", False),
+        ):
+            with self.subTest(old=old, new=new):
+                self.host.username = old
+                self.assertIs(
+                    connection_moved(self.host, self.modify(username=new)), moved
+                )
+
+    def test_control_characters_are_refused_but_old_rows_stay_readable(self):
+        for name in ("name", "username"):
+            with self.assertRaises(ValidationError):
+                self.modify(**{name: "a\x1bb"})
+            setattr(self.host, name, "a\x1bb")
+            self.assertEqual(getattr(HostResponse.from_orm(self.host), name), "a\x1bb")
+            setattr(self.host, name, "ok")
+
     def test_a_response_never_fails_on_an_old_row(self):
         for name in "name domain port username ip api_path enable master".split():
             setattr(self.host, name, None)
@@ -333,7 +356,7 @@ class HostPasswordTest(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 400)
         self.assertEqual(
             raised.exception.detail,
-            "Enter the password again: the panel address, port, path or HTTPS changed",
+            PASSWORD_REQUIRED,
         )
 
     def test_the_zone_filter_filters(self):

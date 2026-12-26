@@ -11,6 +11,7 @@ from typing import (
     Any,
     Collection,
     Dict,
+    Iterable,
     Iterator,
     List,
     NamedTuple,
@@ -26,11 +27,11 @@ from sqlalchemy.orm import Query, Session, contains_eager
 
 from src import config
 from src.accounts.models import Account, AccountUsedTraffic
-from src.activity.service import record
+from src.activity.service import record, record_now
 from src.database import GetDB
 from src.hosts.check import STEP_SECONDS
 from src.hosts.models import Host
-from src.hosts.schemas import HostConnection
+from src.hosts.schemas import HostConnection, HostType
 from src.inbounds.models import Inbound
 from src.inbounds.refresh import contact_error, find_row
 from src.inbounds.schemas import ACCOUNTS_OFF_DONE, ACCOUNTS_OFF_PENDING
@@ -104,7 +105,7 @@ def host_lock(host_id: int) -> threading.Lock:
 
 
 def one_at_a_time(
-    inbounds: List[Inbound], wait: Optional[float] = None
+    inbounds: Iterable[Inbound], wait: Optional[float] = None
 ) -> Iterator[Inbound]:
     """For a loop: its body holds the lock of the inbound's host. The loop ends early
     when all its waits for a lock together would take more than `wait` seconds."""
@@ -125,16 +126,35 @@ def refused(code: str, message: str) -> HTTPException:
     return HTTPException(status_code=409, detail={"code": code, "message": message})
 
 
+class Removal(NamedTuple):
+    until: float  # monotonic time: then it starts no new step on the server
+    deleted: Set[int]  # the inbounds whose accounts x-ui was asked to delete
+
+
 @contextmanager
-def locked(db: Session, host_id: int) -> Iterator[float]:
-    """For a request: the host's lock, and until when it may start new steps."""
-    until = time.monotonic() + REMOVE_SECONDS
+def locked(db: Session, host_id: int) -> Iterator[Removal]:
+    """For a request: the host's lock. When its work fails after accounts were deleted
+    on the server, the activity log says so."""
+    removal = Removal(time.monotonic() + REMOVE_SECONDS, set())
     db.commit()  # no transaction stays open while it waits
     lock = host_lock(host_id)
     if not lock.acquire(timeout=LOCK_SECONDS):
         raise refused("busy", BUSY)
     try:
-        yield until
+        yield removal
+    except Exception:
+        if removal.deleted:
+            db.rollback()  # the entry has a session of its own
+            ids = sorted(removal.deleted)
+            record_now(
+                "inbound.clients_deleted",
+                db=db,
+                result="failed",
+                summary=f"x-ui was asked to delete the accounts of inbounds {ids}, "
+                "but then it failed: nothing was removed from Elora",
+                details={"host_id": host_id, "inbound_ids": ids},
+            )
+        raise
     finally:
         lock.release()
 
@@ -159,6 +179,11 @@ def _row(db: Session, inbound: Inbound) -> Query:
         Inbound.key == inbound.key,
         Inbound.host_id == inbound.host_id,
     )
+
+
+def _same_host(inbound: Inbound) -> Any:
+    """Edited meanwhile: these may be the accounts on another server."""
+    return Inbound.host.has(Host.modified_at == inbound.host.modified_at)
 
 
 def still_on(db: Session, inbound: Inbound) -> bool:
@@ -265,7 +290,7 @@ def _save(db: Session, usage: Usage) -> bool:
         return False
 
 
-def _answers(xui: XUI) -> bool:
+def answers(xui: XUI) -> bool:
     try:
         return xui.api.get_status() is not None
     except Exception:
@@ -290,7 +315,7 @@ def count_traffic(
                 f"in inbound {inbound_id}"
             )
             complete = False
-            if not _answers(xui):
+            if not answers(xui):
                 break  # each of the others would wait for its time limit
             lost += time.monotonic() - began
             if lost > RESET_SECONDS:
@@ -359,7 +384,9 @@ def apply_flow(
         # success is no proof, the next run reads again
         xui.api.bulk_set_flow(wrong, wanted or None)
         return
-    _row(db, inbound).filter(Inbound.flow.is_not_distinct_from(flow)).update(
+    _row(db, inbound).filter(
+        Inbound.flow.is_not_distinct_from(flow), _same_host(inbound)
+    ).update(
         {"flow_pending": False, "modified_at": Inbound.modified_at},
         synchronize_session=False,
     )
@@ -436,10 +463,14 @@ def accounts_are_off(db: Session, xui: XUI, inbound: Inbound) -> bool:
 
 
 def delete_accounts(
-    db: Session, xui: XUI, inbound: Inbound, until: Optional[float] = None
+    db: Session,
+    xui: XUI,
+    inbound: Inbound,
+    until: Optional[float] = None,
+    deleted: Optional[Set[int]] = None,
 ) -> bool:
     """Like accounts_are_off, and then deletes them. After `until` (monotonic time)
-    it starts nothing new and raises NotReached."""
+    it starts nothing new and raises NotReached. `deleted` gets the inbound's id."""
     _in_time(until)
     key, protocol = inbound.key, (inbound.settings or {}).get("protocol")
     emails = _turn_off(db, xui, inbound, until)
@@ -448,6 +479,8 @@ def delete_accounts(
     _in_time(until)
     # shortcut: bytes that x-ui adds after the last read are lost, wait before
     # deleting when these few seconds of traffic matter
+    if deleted is not None:
+        deleted.add(inbound.id)  # before: a request without an answer may have worked
     xui.api.bulk_delete_clients(emails, keep_traffic=False)
     found = _read(db, xui, key, protocol)
     return found is None or not _elora_clients(xui, found[0])
@@ -471,7 +504,7 @@ def _load(
 def delete_on_server(
     db: Session,
     host_id: int,
-    until: float,
+    removal: Removal,
     inbound_ids: Optional[Collection[int]] = None,
 ) -> None:
     """Deletes Elora's accounts of these inbounds, or of all on the host.
@@ -488,7 +521,7 @@ def delete_on_server(
         done, reason = False, "x-ui did not delete all accounts."
         try:
             with sign_in(host, for_admin=True) as xui:
-                done = all(delete_accounts(db, xui, i, until) for i in inbounds)
+                done = all(delete_accounts(db, xui, i, *removal) for i in inbounds)
         except Exception as error:
             db.rollback()
             logger.warning(
@@ -496,7 +529,7 @@ def delete_on_server(
             )
             reason = contact_error(error)
         if not done:
-            if time.monotonic() >= until:
+            if time.monotonic() >= removal.until:
                 reason = TOO_SLOW
             raise refused("accounts_not_removed", f"{reason} {NOT_REMOVED}")
     if _load(db, host_id, inbound_ids)[2] != before:
@@ -542,20 +575,24 @@ def _waiting() -> tuple:
     )
 
 
-def _finish(db: Session, inbound: Inbound, accounts: int) -> None:
+def _finish(db: Session, inbound: Inbound, accounts: Optional[int]) -> None:
+    """`accounts`: how many are off; None when Elora cannot turn them off there."""
+    done = accounts is not None
     changed = (
         _row(db, inbound)
         .filter(
             *_waiting(),
-            # edited meanwhile: these may be the accounts on another server
-            Inbound.host.has(Host.modified_at == inbound.host.modified_at),
+            _same_host(inbound),
         )
         .update(
-            {"accounts_off": ACCOUNTS_OFF_DONE, "modified_at": Inbound.modified_at},
+            {
+                "accounts_off": ACCOUNTS_OFF_DONE if done else None,
+                "modified_at": Inbound.modified_at,
+            },
             synchronize_session=False,
         )
     )
-    if changed:
+    if changed and done:
         record(
             db,
             "inbound.accounts_off",
@@ -572,9 +609,10 @@ def _finish(db: Session, inbound: Inbound, accounts: int) -> None:
 def _turn_off_host(db: Session, inbounds: List[Inbound], wait: Optional[float]) -> bool:
     """False when the host did not answer."""
     host, reached = inbounds[0].host, True
-    if not host.password:  # Elora never made an account there
+    # without a password Elora never made an account there
+    if not host.password or host.type is not HostType.x_ui_sanaei:
         for inbound in one_at_a_time(inbounds, wait):
-            _finish(db, inbound, 0)
+            _finish(db, inbound, None if host.password else 0)
         return True
     try:
         xui = sign_in(host)
@@ -599,11 +637,15 @@ def _turn_off_host(db: Session, inbounds: List[Inbound], wait: Optional[float]) 
                     _finish(db, inbound, len(emails))
             except Exception as error:
                 db.rollback()
-                reached = reached and not isinstance(error, NotReached)
                 logger.warning(
                     f"Accounts of inbound {inbound.id} not turned off: "
                     f"{type(error).__name__}"
                 )
+                if isinstance(error, NotReached):
+                    reached = False
+                    # one that cannot be read must not keep the next ones on
+                    if not answers(xui):
+                        break
     return reached
 
 
