@@ -10,7 +10,7 @@ From a fresh install to your first sale. Do the steps in this order, because eac
 4. Press **Restart server** and wait a minute.
 5. Link your own Telegram, or nobody gets the receipts. Open your profile with your name at the bottom of the menu, choose the **Telegram** tab and press **Link Telegram**. Then open the payment bot too and press Start.
 6. Send `/start` to the customer bot once more. This makes your own customer record, which you need in step 9.
-7. Create a zone, add your first server to it, and add its inbounds and their links. The page on adding a server shows each step.
+7. Create a zone and add your first server to it. In the same form you tick its inbounds, and each gets a link by itself. The page on adding a server shows each step.
 8. Open **Services** and create a plan with its price, days, data and zones. Customers see only enabled plans.
 9. In **Settings**, choose the **Commerce** tab and press **New payment account**. Enter the bank card that customers pay into. The **User** field is needed: choose your own user from step 6.
 10. If you want a free test, create one more plan with a price of 0. Put its ID in **Test service ID** in the **Telegram Bot** tab, save, and restart.
