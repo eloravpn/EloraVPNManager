@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import Enum
-from typing import Any, List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field, validator
 from pydantic.utils import GetterDict
@@ -230,6 +230,29 @@ class InboundLinkResponse(BaseModel):
     class Config:
         orm_mode = True
         getter_dict = ReadableAlpnGetter
+
+
+class SwitchPreview(BaseModel):
+    id: int
+    name: Optional[str]
+    inbound: Optional[str]
+    old: Optional[str]
+    new: Optional[str]
+    problem: Optional[str]
+    kept: Dict[str, Any]
+
+
+class SwitchPreviews(BaseModel):
+    links: List[SwitchPreview]
+
+
+class SwitchLink(BaseModel):
+    id: int
+    new: str = Field(..., max_length=20000)
+
+
+class SwitchRequest(BaseModel):
+    links: List[SwitchLink] = Field(..., min_items=1, max_items=500)
 
 
 class SavedSettingsGetter(GetterDict):

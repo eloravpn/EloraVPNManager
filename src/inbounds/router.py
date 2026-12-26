@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.exceptions import RequestValidationError
@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 import src.inbounds.service as service
 import src.hosts.service as host_service
+from src.inbounds import switch
 from src.admins.schemas import Admin
 from src.database import get_db
 from src.inbounds.schemas import (
@@ -18,6 +19,8 @@ from src.inbounds.schemas import (
     InboundModify,
     InboundResponse,
     PinnedLink,
+    SwitchPreviews,
+    SwitchRequest,
 )
 
 router = APIRouter()
@@ -143,6 +146,43 @@ def add_link(
         raise HTTPException(status_code=400, detail=NEEDS_ADDRESS)
 
     return service.create_link(db, link)
+
+
+@router.get("/inbound-links/switch", response_model=SwitchPreviews)
+def preview_switch(
+    link_id: Optional[int] = None,
+    host_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_owner),
+):
+    """How pinned links would change when they follow x-ui. Changes nothing."""
+    if (link_id is None) == (host_id is None):
+        raise HTTPException(status_code=400, detail="Send link_id or host_id")
+
+    if host_id is not None:
+        if not host_service.get_host(db, host_id):
+            raise HTTPException(status_code=404, detail="Host not found")
+        links = switch.pinned_links_of_host(db, host_id)
+    else:
+        link = switch.pinned_link(db, link_id)
+        if not link:
+            raise HTTPException(status_code=404, detail="Link not found")
+        links = [link]
+
+    return {"links": [switch.preview(link) for link in links]}
+
+
+@router.post("/inbound-links/switch")
+def switch_links(
+    body: SwitchRequest,
+    db: Session = Depends(get_db),
+    admin: Admin = Depends(Admin.get_owner),
+):
+    shown = {link.id: link.new for link in body.links}
+    if not switch.switch(db, shown):
+        raise HTTPException(status_code=409, detail=switch.CHANGED)
+
+    return {"switched": len(shown)}
 
 
 @router.put("/inbound-links/{link_id}", response_model=InboundLinkResponse)

@@ -316,4 +316,4 @@ class ApiTest(FollowingCase):
         self.assertEqual(self.names(), [""])
 
 
-del InboundsApiCase, FollowingCase
+del InboundsApiCase
