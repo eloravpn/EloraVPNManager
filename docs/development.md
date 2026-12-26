@@ -72,7 +72,7 @@ After pulling new code, run `alembic upgrade head` again.
 |---|---|
 | Stop the database, keep its data | `docker compose -f deploy/compose.dev.yaml stop` |
 | Delete the development data and start again | `docker compose -f deploy/compose.dev.yaml down --volumes` |
-| Start without scheduled jobs and bots | set `ELORA_CHECK_MODE = 1` in `.env` |
+| Start without scheduled jobs and bots | set `ELORA_CHECK_MODE = 1` in `.env`. The Docker stack ignores it there: set `ELORA_CHECK_MODE=1` in its `compose.env` |
 | Build the image that servers run | `docker build -t elora:dev .` |
 | Test that image with the whole stack (Linux, macOS or WSL) | `deploy/tests/smoke.sh elora:dev` |
 | Test installing, backing up and restoring with it, as root on a throwaway Linux machine | `sudo deploy/tests/server_test.sh elora:dev` |
