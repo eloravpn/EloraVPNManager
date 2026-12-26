@@ -274,6 +274,21 @@ class TestMHSANAEIEndpoints(unittest.TestCase):
         self.assertIn("ConnectionError", logs.output[0])
         self.assertNotIn("planted", "".join(logs.output))
 
+    def test_list_options(self):
+        for payload, expected in (
+            ({"success": True, "obj": [{"id": 1}]}, [{"id": 1}]),
+            ({"success": False, "obj": []}, None),
+        ):
+            self.session.request.return_value = _json_response(200, payload)
+            self.assertEqual(self.client.list_options(timeout=3), expected)
+        sent = self.session.request.call_args.kwargs
+        self.assertTrue(sent["url"].endswith("/panel/api/inbounds/options"))
+        self.assertEqual((sent["method"], sent["timeout"]), ("GET", 3))
+        self.session.request.side_effect = requests.ConnectionError("planted")
+        with self.assertLogs("uvicorn.default", "WARNING") as logs:
+            self.assertIsNone(self.client.list_options())
+        self.assertNotIn("planted", "".join(logs.output))
+
     def test_a_failed_request_does_not_log_the_reply(self):
         self.session.request.return_value = _json_response(500, text="planted")
         with self.assertLogs("uvicorn.default", "WARNING") as logs:

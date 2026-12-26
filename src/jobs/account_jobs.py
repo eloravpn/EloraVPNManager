@@ -24,6 +24,8 @@ from src.inbounds.refresh import (
     apply_list,
     apply_reply,
     contact_error,
+    find_row,
+    on_node,
     record_contact,
 )
 from src.inbounds.service import get_inbounds
@@ -353,6 +355,7 @@ def sync_new_accounts() -> None:
         # by host: None once x-ui answered, else the error text
         contacts: Dict[int, Optional[str]] = {}
         remote_lists: Dict[int, Optional[List[dict]]] = {}
+        remote_options: Dict[int, Optional[List[dict]]] = {}
         try:
             active_accounts = get_accounts(
                 db=db, return_with_count=False, filter_enable=True, enable=True
@@ -395,7 +398,10 @@ def sync_new_accounts() -> None:
                         continue
 
                     contacts[host_id] = None
-                    if not apply_reply(db, inbound, remote_inbound):
+                    if on_node(remote_inbound) and host_id not in remote_options:
+                        remote_options[host_id] = xui.api.list_options()
+                    option = find_row(remote_options.get(host_id), inbound.key)
+                    if not apply_reply(db, inbound, remote_inbound, option):
                         logger.warning(
                             f"Inbound {inbound.id} is paused or edited meanwhile: nothing added"
                         )

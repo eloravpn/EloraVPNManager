@@ -152,7 +152,7 @@ def read_inbound(
         params={
             "protocol": protocol,
             "enable": obj.get("enable") is True,
-            "internal_only": _is_internal(listen) or bool(obj.get("fallbackParent")),
+            "internal_only": _is_internal(listen),
             "address": _address(obj, option, listen),
             "port": port,
             "network": network or None,

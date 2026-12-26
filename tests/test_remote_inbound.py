@@ -1071,11 +1071,12 @@ class AddressTests(unittest.TestCase):
             with self.subTest(listen):
                 self.assertEqual(self._read(listen=listen), (address, internal))
 
-    def test_a_fallback_child_is_internal_only(self):
-        self.assertEqual(
-            self._read(fallbackParent={"masterId": 3, "path": "/x"}), (None, True)
-        )
-        self.assertEqual(self._read(fallbackParent=None), (None, False))
+    def test_a_fallback_child_with_a_public_address_is_not_internal(self):
+        parent = {"masterId": 3, "path": "/x"}
+        for listen, internal in (("", False), ("127.0.0.1", True)):
+            self.assertEqual(
+                self._read(fallbackParent=parent, listen=listen), (None, internal)
+            )
 
 
 if __name__ == "__main__":

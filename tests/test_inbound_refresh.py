@@ -157,6 +157,7 @@ class RefreshCase(unittest.TestCase):
         self.replies = {}
         api.get_inbound.side_effect = lambda key: self.replies.get(key)
         api.list_inbounds.return_value = None
+        api.list_options.return_value = None
         for name in (
             "clients_in",
             "extract_client_uuid",
@@ -294,6 +295,34 @@ class ApplyReplyTest(RefreshCase):
         inbound = self.add_inbound()
         self.assertTrue(apply_reply(self.db, inbound, reply(enable=False)))
         self.assertEqual((self.saved().paused, self.saved().x_ui_state), (False, "off"))
+
+    def test_an_inbound_on_a_node_gets_the_nodes_address(self):
+        option = {"id": 1, "nodeAddress": "node.example.com"}
+        inbound = self.add_inbound()
+        apply_reply(self.db, inbound, reply(nodeId=2), option)
+        self.assertEqual(self.saved().settings["address"], "node.example.com")
+        other = self.add_inbound(2)
+        rows = [None, {"id": 2, "nodeAddress": "two.example.com"}]
+        apply_list(self.db, [other], [reply(2, nodeId=2)], rows)
+        self.assertEqual(self.saved(2000).settings["address"], "two.example.com")
+
+    def test_the_node_address_stays_when_options_fail(self):
+        inbound = self.add_inbound()
+        node = {"nodeAddress": "node.example.com"}
+        own = {"shareAddrStrategy": "custom", "shareAddr": "own.example.com"}
+        for changes, option, address in (
+            ({"nodeId": 2}, node, "node.example.com"),
+            ({"nodeId": 2}, None, "node.example.com"),
+            ({"nodeId": 2, "listen": "192.0.2.9"}, None, "node.example.com"),
+            ({"nodeId": 2, **own}, None, "own.example.com"),
+            ({"nodeId": 2}, {"nodeAddress": ""}, None),
+            ({"nodeId": 2}, node, "node.example.com"),
+            ({"listen": "192.0.2.9"}, None, "192.0.2.9"),
+            ({"nodeId": None}, None, None),
+        ):
+            with self.subTest(changes=changes, option=option):
+                self.assertTrue(apply_reply(self.db, inbound, reply(**changes), option))
+                self.assertEqual(self.saved().settings["address"], address)
 
     def test_an_unreadable_reply_changes_nothing(self):
         for key, missing, changes in (
@@ -568,6 +597,31 @@ class SyncNewAccountsTest(RefreshCase):
             self.sync()
             self.assertEqual(self.api.list_inbounds.call_count, 2)
 
+    def test_options_are_asked_once_per_host_and_only_for_nodes(self):
+        for key in (1, 2):
+            self.add_inbound(key)
+            self.replies[key] = reply(key)
+        self.sync()
+        self.api.list_options.assert_not_called()
+
+        self.replies = {key: reply(key, nodeId=2) for key in (1, 2)}
+        self.sync()  # it fails
+        self.api.list_options.assert_called_once_with()
+        self.assertIsNone(self.saved_host().last_error)
+
+        self.api.list_options.reset_mock()
+        self.api.list_options.return_value = [
+            {"id": key, "nodeAddress": f"n{key}.example.com"} for key in (1, 2)
+        ]
+        self.sync()
+        self.api.list_options.assert_called_once_with()
+        self.run_job(account_jobs.clean_up_inbounds)
+        self.api.list_options.assert_called_once_with()
+        for key in (1, 2):
+            self.assertEqual(
+                self.saved(key * 1000).settings["address"], f"n{key}.example.com"
+            )
+
     def test_a_broken_reply_does_not_stop_the_next_inbound(self):
         self.add_inbound(1)
         self.add_inbound(2)
@@ -754,6 +808,17 @@ class RefreshHostTest(RefreshCase):
         self.assertIsNotNone(self.saved_host().last_contact_at)
         self.assertEqual(self.xui_class.call_args.kwargs["timeout"], 4)
         self.api.list_inbounds.assert_called_once_with(timeout=10)
+
+    def test_options_are_asked_only_for_its_own_inbounds_on_nodes(self):
+        self.add_inbound(1)
+        self.api.list_options.return_value = [
+            {"id": 1, "nodeAddress": "node.example.com"}
+        ]
+        self.refresh([reply(1), reply(2, nodeId=2)])
+        self.api.list_options.assert_not_called()
+        self.refresh([reply(1, nodeId=2)])
+        self.api.list_options.assert_called_once_with(timeout=10)
+        self.assertEqual(self.saved().settings["address"], "node.example.com")
 
     def test_an_empty_list_marks_all_missing(self):
         self.add_inbound(1)
