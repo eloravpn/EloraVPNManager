@@ -25,7 +25,7 @@ jobs:
     outputs:
       previous: ${{ steps.verify.outputs.previous }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - id: verify
@@ -48,7 +48,7 @@ jobs:
     outputs:
       digest: ${{ steps.push.outputs.digest }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - &login
         name: Log in to the registry
         run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
@@ -66,7 +66,7 @@ jobs:
     env:
       DIGEST: ${{ needs.image.outputs.digest }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *login
       - run: scripts/release.sh test-image
 
@@ -78,7 +78,7 @@ jobs:
     env:
       PREVIOUS: ${{ needs.verify.outputs.previous }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # the notes list the commits since the last release
       - run: scripts/release.sh draft
@@ -99,7 +99,7 @@ jobs:
     env:
       DIGEST: ${{ needs.image.outputs.digest }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: scripts/release.sh deploy
         env:
           DEPLOY_ENABLED: ${{ vars.DEPLOY_ENABLED }}
@@ -117,7 +117,7 @@ jobs:
     env:
       DIGEST: ${{ needs.image.outputs.digest }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *login
       - run: scripts/release.sh publish
         env:
