@@ -43,6 +43,7 @@ Above the list are the numbers of active, disabled and all accounts. Test accoun
 - An account made here has no order and costs the customer nothing. To sell, create an order.
 - The system turns an account off when its time or traffic ends. More days or more traffic does not turn it on again: turn **Active** on in the same form, or sell a renewal.
 - Changes reach the servers within a minute or two.
+- When you turn a host or an inbound off, its accounts are turned off on that server only. They stay **Active** here and work on the other servers of the zone. See [Hosts](hosts.md).
 - A new **IP Limit** on an existing account is saved in the panel, but it does not reach the servers until the link is replaced or the zone changes.
 - When you change the zone, the link stays the same, but the customer must update the subscription in their app.
 - Changing the UUID stops the current link. Send the customer the new one.
