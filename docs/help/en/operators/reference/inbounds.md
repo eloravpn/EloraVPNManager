@@ -67,9 +67,21 @@ The search looks in the names of the inbound and its host, and in the name, sear
 
 ## Rules and limits
 
+- One host cannot have two inbounds with the same **x-ui id**.
+- After you add an inbound, all active accounts of its zone are added to it within about a minute.
+- Elora names its customers on the server with the **x-ui id**, an underscore and the client ID, for example `3_ali`. A client you made by hand in x-ui with a name like this is removed. Clients with other names are left alone.
 - Elora reads x-ui by itself, whenever it adds new accounts. Use **Refresh** when you do not want to wait.
 - Customers get a link only when the link, its inbound and its host are all on, and the link is not for testing only.
+- To test a link with **Develop (test only)** on, add `?develop=true` to the end of a subscription link and open that link in your app.
+- Customers see a change after their app updates the subscription.
+- **Test** on the **Hosts** page says when an inbound that is on here is missing or off in x-ui.
 - While an inbound is **Missing in x-ui** or has **Other type in x-ui**, Elora adds, changes and deletes no accounts on it by itself. Customers keep its links. When x-ui has the right inbound again, Elora goes on.
 - Switching **Accounts on** off hides the links. It does not delete the accounts that are already in x-ui.
 - The settings of a link are not copied from x-ui. When you change the port or the security in x-ui, change the links too.
 - The old **Inbound Configs** page is gone. Its entries are the links here, and its address opens this page. Old entries without an inbound are not shown.
+
+## Related pages
+
+- [Add a server](../how-to/add-a-server.md)
+- [Hosts](hosts.md)
+- [Subscription link](subscription-link.md)

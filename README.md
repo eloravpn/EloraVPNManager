@@ -18,6 +18,15 @@
 
 </div>
 
+## 📚 Help / راهنما
+
+| | English | فارسی |
+|---|---|---|
+| Operators | [Tour of the panel](docs/help/en/operators/getting-started/tour-of-the-panel.md) | [آشنایی با پنل](docs/help/fa/operators/getting-started/tour-of-the-panel.md) |
+| Customers | [Get started](docs/help/en/customers/get-started.md) | [شروع کار](docs/help/fa/customers/get-started.md) |
+
+[All pages](docs/help/README.md). The panel shows the same pages at `/help` for operators and `/guide` for customers.
+
 ## 🚀 Features
 
 ### 🌍 Multi-Zone Management
