@@ -15,7 +15,7 @@ Backend (repo root, use `.venv` Python if present):
 Migrations (only on a throwaway PostgreSQL server that you started for this; if there is none, report the step as not run). With Docker: `docker run --rm -d -p 127.0.0.1:5434:5432 -e POSTGRES_PASSWORD=ci postgres:17-bookworm`, and stop that container at the end:
 - On an empty database: `alembic upgrade head`.
 - On a second empty database: `alembic upgrade $(python scripts/previous_release_head.py)`, then `alembic upgrade head`.
-- Each time, `alembic current` must end with `(head)`.
+- Each time, `alembic current` must show `(head)`.
 - Set `SQLALCHEMY_DATABASE_URL` for each command. Never use the address in `.env`: it may be real data.
 
 Image (Linux, macOS or WSL, with Docker running; otherwise report it as not run):

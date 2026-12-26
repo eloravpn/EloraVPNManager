@@ -7,6 +7,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
+import tests.topup_db  # noqa: F401  the log stays away from the .env database
+from src.activity.models import ActivityLog
 import src.commerce.models as commerce_models
 import src.commerce.service as service
 import src.users.models as user_models
@@ -21,6 +23,7 @@ Order = commerce_models.Order
 TABLES = [
     User.__table__,
     Account.__table__,
+    ActivityLog.__table__,
     Order.__table__,
     commerce_models.Payment.__table__,
     commerce_models.Service.__table__,

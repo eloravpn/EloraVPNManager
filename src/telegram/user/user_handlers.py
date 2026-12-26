@@ -12,8 +12,9 @@ from telebot.apihelper import ApiTelegramException
 from telebot.custom_filters import IsReplyFilter
 from telebot.types import ForceReply
 
-from src.admins.directory import AlertKind
 from src import config
+from src.activity.bot import failed, refused
+from src.activity.service import record_now
 from src.campaign.invite import bot_user_name
 from src.database import GetDB
 from src.logger import logger
@@ -88,6 +89,7 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
                 )
                 if result.status not in ["administrator", "creator", "member"]:
                     setattr(message, GATE_REPLIED, True)
+                    refused("not in channel")
                     bot.send_message(
                         chat_id=message.from_user.id,
                         text=messages.PLEASE_SUBSCRIBE_MESSAGE.format(
@@ -114,6 +116,7 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
             captions.OLD_SUPPORT,
         ):
             return True
+        refused("banned")
         if not getattr(message, GATE_REPLIED, False):
             setattr(message, GATE_REPLIED, True)
             if isinstance(message, types.CallbackQuery):
@@ -127,6 +130,7 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
     def report_failure(message, error) -> None:
         """The check itself broke: access stays denied, but never in silence."""
         global _last_channel_alert
+        failed(error)
         setattr(message, GATE_REPLIED, True)
         try:
             bot.send_message(message.from_user.id, messages.TRY_AGAIN_LATER)
@@ -148,6 +152,13 @@ class IsSubscribedUser(custom_filters.SimpleCustomFilter):
             )
         except Exception as alert_error:
             logger.error(utils.safe_error_text(alert_error))
+        record_now(
+            "bot.check_failed",
+            telegram_id=message.from_user.id,
+            result="failed",
+            summary="The check at the entrance of the bot failed",
+            details={"reason": type(error).__name__},
+        )
 
     @staticmethod
     def save_code_from(update) -> None:
@@ -222,7 +233,12 @@ def _purchase_failed(call: types.CallbackQuery) -> None:
         )
 
 
-def _service_disabled(call: types.CallbackQuery) -> None:
+def _service_disabled(
+    call: types.CallbackQuery, service_id: int, account_id: int
+) -> None:
+    utils.purchase_refused(
+        call.from_user.id, account_id, service_id, "service disabled"
+    )
     keyboard = types.InlineKeyboardMarkup()
     keyboard.add(
         types.InlineKeyboardButton(
@@ -445,10 +461,14 @@ def get_test_service(message):
     user = utils.add_or_get_user(telegram_user=telegram_user)
 
     if config.TEST_SERVICE_ID <= 0:
+        utils.purchase_refused(telegram_user.id, 0, 0, "no free service")
         bot.reply_to(message, messages.GET_TEST_SERVICE_UNAVAILABLE)
         return
 
     if not utils.allow_to_get_new_test_service(user_id=user.id):
+        utils.purchase_refused(
+            telegram_user.id, 0, config.TEST_SERVICE_ID, "free service limit"
+        )
         bot.reply_to(
             message,
             messages.GET_TEST_SERVICE_NOT_ALLOWED.format(
@@ -469,6 +489,7 @@ def get_test_service(message):
         bot.reply_to(message, messages.banned_note(), parse_mode="html")
         return
     except Exception as error:
+        failed(error)
         logger.error(error)
         bot.reply_to(message, messages.GET_TEST_SERVICE_FAILED)
         utils.send_message_to_admin(
@@ -485,14 +506,6 @@ def get_test_service(message):
         messages.GET_TEST_SERVICE_SUCCESS,
         parse_mode="html",
         disable_web_page_preview=True,
-    )
-    utils.send_message_to_admin(
-        messages.GET_TEST_SERVICE_ADMIN_ALERT.format(
-            chat_id=telegram_user.id,
-            full_name=html.escape(telegram_user.full_name),
-        ),
-        disable_notification=True,
-        kind=AlertKind.messages,
     )
 
 
@@ -697,7 +710,7 @@ def buy_service_step_1(call: types.CallbackQuery):
             if "message is not modified" not in str(error):
                 raise
     else:
-        _service_disabled(call)
+        _service_disabled(call, ids[0], ids[1])
 
     bot.answer_callback_query(callback_query_id=call.id)
 
@@ -726,16 +739,22 @@ def buy_service_step_2(call: types.CallbackQuery):
     # Button data can be forged: only enabled services (campaign buttons may link
     # any of them), and the free test one keeps the same limit as its own button.
     if not (service and service.enable):
-        _service_disabled(call)
+        _service_disabled(call, service_id, account_id)
         bot.answer_callback_query(callback_query_id=call.id)
         return
     if int(account_id) > 0 and utils.is_free_plan(int(service_id)):
+        utils.purchase_refused(
+            telegram_user.id, account_id, service_id, "free service renewal"
+        )
         bot.send_message(telegram_user.id, messages.TEST_PLAN_NOT_RENEWABLE)
         bot.answer_callback_query(callback_query_id=call.id)
         return
     if int(service_id) == config.TEST_SERVICE_ID and not (
         utils.allow_to_get_new_test_service(user_id=user.id)
     ):
+        utils.purchase_refused(
+            telegram_user.id, account_id, service_id, "free service limit"
+        )
         bot.send_message(
             telegram_user.id,
             messages.GET_TEST_SERVICE_NOT_ALLOWED.format(
@@ -865,6 +884,7 @@ def buy_service_step_2(call: types.CallbackQuery):
             parse_mode="html",
         )
     except Exception as error:
+        failed(error)
         # may come after the debit: the button stays used, and the customer is told to check
         # format_tb has the code lines only, not the error text
         logger.error(
@@ -970,6 +990,7 @@ def account_qrcode(call: types.CallbackQuery):
     try:
         _send_qr(call.from_user.id, account)
     except Exception as error:
+        failed(error)
         # class name only: the text of an error can hold the link
         logger.error(f"QR failed: {type(error).__name__}")
         try:
@@ -1015,6 +1036,7 @@ def replace_link_confirm(call: types.CallbackQuery):
             return _reserve_alert(call, messages.REPLACE_LINK_GONE)
         account = utils.get_own_account(call.from_user, account.id)
     except Exception as error:
+        failed(error)
         logger.error(f"Replace link failed: {type(error).__name__}")
         return _reserve_alert(call, messages.REPLACE_LINK_FAILED)
 
@@ -1029,6 +1051,7 @@ def replace_link_confirm(call: types.CallbackQuery):
         )
         _send_qr(call.from_user.id, account)
     except Exception as error:
+        failed(error)
         # class name only: the text of an error can hold the link
         logger.error(f"Replace link message failed: {type(error).__name__}")
     bot.answer_callback_query(callback_query_id=call.id)
@@ -1142,9 +1165,11 @@ def account_detail(call: types.CallbackQuery):
         if "message is not modified" in str(error):
             toast = messages.REFRESH_NOT_CHANGED
         else:
+            failed(error)
             logger.warning(utils.safe_error_text(error))
             toast = messages.REFRESH_FAILED
     except Exception as error:
+        failed(error)
         logger.error(utils.safe_error_text(error))
         toast = messages.REFRESH_FAILED
     finally:
@@ -1200,6 +1225,7 @@ def cancel_reserve_confirm(call: types.CallbackQuery):
     except ReserveNotFoundError:
         return _reserve_alert(call, messages.CANCEL_RESERVE_GONE)
     except Exception as error:
+        failed(error)
         logger.error(f"Cancel reserve failed: {utils.safe_error_text(error)}")
         return _reserve_alert(call, messages.CANCEL_RESERVE_FAILED)
 

@@ -4,6 +4,8 @@ from typing import List, Tuple, Optional
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from src.activity.changes import diff, snapshot
+from src.activity.service import record
 from src.hosts.models import Host
 from src.inbounds.models import Inbound
 from src.inbounds.schemas import InboundCreate, InboundModify
@@ -27,6 +29,17 @@ InboundSortingOptions = Enum(
 )
 
 
+def _record_inbound(
+    db: Session, action: str, row: Inbound, details: Optional[dict] = None
+) -> None:
+    record(
+        db,
+        action,
+        summary=f"Inbound {row.remark} {action.split('.')[1]}",
+        details={"inbound_id": row.id, **(details or {})},
+    )
+
+
 def create_inbound(db: Session, db_host: Host, inbound: InboundCreate):
     db_inbound = Inbound(
         remark=inbound.remark,
@@ -46,12 +59,15 @@ def create_inbound(db: Session, db_host: Host, inbound: InboundCreate):
     )
 
     db.add(db_inbound)
+    db.flush()
+    _record_inbound(db, "inbound.created", db_inbound)
     db.commit()
     db.refresh(db_inbound)
     return db_inbound
 
 
 def update_inbound(db: Session, db_inbound: Inbound, modify: InboundModify):
+    before = snapshot("inbound", db_inbound)
     db_inbound.host_id = modify.host_id
     db_inbound.remark = modify.remark
     db_inbound.key = modify.key
@@ -65,7 +81,9 @@ def update_inbound(db: Session, db_inbound: Inbound, modify: InboundModify):
     db_inbound.security = modify.security
     db_inbound.flow = modify.flow
     db_inbound.type = modify.type
-
+    changes = diff("inbound", before, db_inbound)
+    if changes:
+        _record_inbound(db, "inbound.edited", db_inbound, changes)
     db.commit()
     db.refresh(db_inbound)
 
@@ -118,6 +136,7 @@ def get_inbounds(
 
 
 def remove_inbound(db: Session, db_inbound: Inbound):
+    _record_inbound(db, "inbound.deleted", db_inbound)
     db.delete(db_inbound)
     db.commit()
     return db_inbound

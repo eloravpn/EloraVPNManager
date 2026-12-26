@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 import src.accounts.models as account_models
 import src.commerce.models as commerce_models
 import src.users.models as user_models
+from src.activity.models import ActivityLog
 from src.campaign.models import Campaign
 from src.database import Base
 import src.discount.models as discount_models
@@ -38,6 +39,7 @@ def make_engine(extra_tables=()):
         commerce_models.Service.__table__,
         Campaign.__table__,
         Notification.__table__,
+        ActivityLog.__table__,
         discount_models.DiscountOffer.__table__,
         discount_models.DiscountOfferService.__table__,
         discount_models.DiscountCode.__table__,

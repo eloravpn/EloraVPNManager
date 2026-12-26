@@ -39,7 +39,8 @@ class Notification(Base):
     campaign_id = Column(Integer, ForeignKey("campaign.id"), nullable=True, index=True)
 
     approve = Column(Boolean, default=True)
-    send_to_admin = Column(Boolean, default=True)
+    # unused since the activity log; kept so that autogenerate does not drop the column
+    send_to_admin = Column(Boolean, default=False)
 
     engine = Column(
         Enum(NotificationEngine),

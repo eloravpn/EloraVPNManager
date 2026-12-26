@@ -6,6 +6,7 @@ import unittest
 from fastapi import HTTPException
 
 from src import app
+from src.activity.settings import SETTING_KEYS
 from src.admins.models import AdminAuditLog
 from src.admins.schemas import Admin
 from src.commerce import router
@@ -80,6 +81,13 @@ class SettingsAuditTest(AuditCase, unittest.TestCase):
         self.request("PUT", "/referral/settings", settings)
         self.assertEqual(
             self.log("settings_changed"), [{"keys": ["REFERRAL_MONTHLY_CAP"]}]
+        )
+
+    def test_how_long_the_activity_log_is_kept(self):
+        for _ in range(2):  # the second changes nothing
+            self.request("PUT", "/activity/settings", {"event_days": 7})
+        self.assertEqual(
+            self.log("settings_changed"), [{"keys": [SETTING_KEYS["event_days"]]}]
         )
 
 

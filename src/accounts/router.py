@@ -22,6 +22,8 @@ from src.accounts.schemas import (
     AccountUsedTrafficReportResponse,
     AccountUedTrafficTrunc,
 )
+from src.activity.changes import diff, snapshot, take
+from src.activity.service import record
 from src.admins.schemas import Admin
 from src.database import get_db
 from src.exc import EloraApplicationError
@@ -125,6 +127,14 @@ def bulk_extend_accounts(
             logger.warning(f"Bulk extend skipped account {db_account.id}: {error}")
             continue
 
+        record(
+            db,
+            "account.extended",
+            user_id=db_account.user_id,
+            account_id=db_account.id,
+            summary=f"Account {db_account.email} extended with all active accounts",
+            details=diff("account", snapshot("account", db_account), account_modify),
+        )
         service.update_account(
             db=db,
             db_account=db_account,
@@ -144,7 +154,6 @@ def bulk_extend_accounts(
             notification=NotificationCreate(
                 user_id=db_account.user.id,
                 approve=True,
-                send_to_admin=False,
                 message=message,
                 level=0,
                 type=NotificationType.account,
@@ -168,6 +177,15 @@ def add_account(
     if not db_account:
         raise HTTPException(status_code=404, detail="Account not found")
 
+    # here and not in the service: a renewal resets the traffic too
+    record(
+        db,
+        "account.traffic_reset",
+        user_id=db_account.user_id,
+        account_id=db_account.id,
+        summary=f"Traffic of account {db_account.email} reset",
+        details={"used_traffic": db_account.used_traffic},
+    )
     return service.reset_traffic(db=db, db_account=db_account)
 
 
@@ -288,6 +306,28 @@ def modify_account(
             detail=f"Host Zone not found with id {account.host_zone_id}",
         )
 
+    after = account.dict()
+    if after["service_title"] is None:  # update_account keeps the old one
+        del after["service_title"]
+    changes = diff("account", snapshot("account", db_account), after)
+    if take(changes, "enable"):
+        record(
+            db,
+            "account.enabled" if account.enable else "account.disabled",
+            user_id=db_account.user_id,
+            account_id=db_account.id,
+            summary=f"Account {db_account.email} "
+            + ("enabled" if account.enable else "disabled"),
+        )
+    if changes:
+        record(
+            db,
+            "account.edited",
+            user_id=db_account.user_id,
+            account_id=db_account.id,
+            summary=f"Account {db_account.email} edited",
+            details=changes,
+        )
     return service.update_account(
         db=db, db_account=db_account, modify=account, db_host_zone=db_host_zone
     )

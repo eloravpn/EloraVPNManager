@@ -114,6 +114,10 @@ ANY_ADMIN = {
 }
 
 OWNER = {
+    "GET /api/activity",
+    "GET /api/activity/actions",
+    "GET /api/activity/settings",
+    "PUT /api/activity/settings",
     "POST /api/admins/{admin_id}/telegram-link",
     "DELETE /api/admins/{admin_id}/telegram-link",
     "GET /api/admins/",

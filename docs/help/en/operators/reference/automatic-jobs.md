@@ -34,6 +34,12 @@ Work that Elora does by itself, and how often. The times are the defaults. You c
 
 An invite reward is counted in points. One point is 1,000 Toman by default (`CLUB_SCORE_PRICE`).
 
+## Activity log
+
+| Work | How often | Setting |
+|---|---|---|
+| Delete old entries of the [Activity Log](activity-log.md) | Once a day, at 3:30 in Tehran | The **Activity Log** tab of **Settings** |
+
 ## Rules and limits
 
 - The work runs inside the panel. When the panel is stopped, nothing is delivered, ended or sent. After a start it goes on where it was.

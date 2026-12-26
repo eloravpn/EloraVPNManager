@@ -6,6 +6,8 @@ from typing import Optional, List, Union, Tuple
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from src.activity.changes import diff, snapshot
+from src.activity.service import record
 from src.hosts.models import Host, HostZone
 from src.hosts.schemas import HostCreate, HostModify, HostZoneCreate, HostZoneModify
 from src.inbounds.models import Inbound
@@ -41,6 +43,17 @@ HostZoneSortingOptions = Enum(
 )
 
 
+def _record_host(
+    db: Session, action: str, row: Host, details: Optional[dict] = None
+) -> None:
+    record(
+        db,
+        action,
+        summary=f"Host {row.name} {action.split('.')[1]}",
+        details={"host_id": row.id, **(details or {})},
+    )
+
+
 def create_host(db: Session, host: HostCreate, db_host_zone: HostZone = None):
     db_host = Host(
         name=host.name,
@@ -57,12 +70,15 @@ def create_host(db: Session, host: HostCreate, db_host_zone: HostZone = None):
     )
 
     db.add(db_host)
+    db.flush()
+    _record_host(db, "host.created", db_host)
     db.commit()
     db.refresh(db_host)
     return db_host
 
 
 def update_host(db: Session, db_host: Host, modify: HostModify):
+    before = snapshot("host", db_host)
     db_host.name = modify.name
     db_host.host_zone_id = modify.host_zone_id
     db_host.domain = modify.domain
@@ -74,7 +90,9 @@ def update_host(db: Session, db_host: Host, modify: HostModify):
     db_host.master = modify.master
     db_host.enable = modify.enable
     db_host.type = modify.type
-
+    changes = diff("host", before, db_host)
+    if changes:
+        _record_host(db, "host.edited", db_host, changes)
     db.commit()
     db.refresh(db_host)
 
@@ -104,6 +122,8 @@ def copy_host(db: Session, db_host: Host):
     )
 
     db.add(new_db_host)
+    db.flush()
+    _record_host(db, "host.copied", new_db_host, {"copy_of": db_host.id})
     db.commit()
     db.refresh(new_db_host)
 
@@ -171,6 +191,7 @@ def get_hosts(
 
 
 def remove_host(db: Session, db_host: Host):
+    _record_host(db, "host.deleted", db_host)
     db.delete(db_host)
     db.commit()
     return db_host
@@ -183,6 +204,17 @@ def get_host(db: Session, host_id: int):
 # HostZone CRUDs
 
 
+def _record_zone(
+    db: Session, action: str, row: HostZone, details: Optional[dict] = None
+) -> None:
+    record(
+        db,
+        action,
+        summary=f"Host zone {row.name} {action.split('.')[1]}",
+        details={"host_zone_id": row.id, **(details or {})},
+    )
+
+
 def create_host_zone(db: Session, host_zone: HostZoneCreate):
     db_host_zone = HostZone(
         name=host_zone.name,
@@ -192,17 +224,22 @@ def create_host_zone(db: Session, host_zone: HostZoneCreate):
     )
 
     db.add(db_host_zone)
+    db.flush()
+    _record_zone(db, "zone.created", db_host_zone)
     db.commit()
     db.refresh(db_host_zone)
     return db_host_zone
 
 
 def update_host_zone(db: Session, db_host_zone: HostZone, modify: HostZoneModify):
+    before = snapshot("zone", db_host_zone)
     db_host_zone.name = modify.name
     db_host_zone.description = modify.description
     db_host_zone.max_account = modify.max_account
     db_host_zone.enable = modify.enable
-
+    changes = diff("zone", before, db_host_zone)
+    if changes:
+        _record_zone(db, "zone.edited", db_host_zone, changes)
     db.commit()
     db.refresh(db_host_zone)
 
@@ -248,6 +285,7 @@ def get_host_zones(
 
 
 def remove_host_zone(db: Session, db_host_zone: HostZone):
+    _record_zone(db, "zone.deleted", db_host_zone)
     db.delete(db_host_zone)
     db.commit()
     return db_host_zone

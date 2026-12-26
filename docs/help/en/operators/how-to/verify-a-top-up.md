@@ -47,6 +47,7 @@ Only owners can change bank accounts and their bonus rules, in the panel and in 
 
 - If you decided in the payment bot, the card changes to «✅ تأیید شد» (approved), «✅ با اصلاح مبلغ تأیید شد» (approved with a corrected amount) or «❌ رد شد» (rejected), and its buttons disappear. If you decided in the panel, the card in the bot stays as it was. So do the cards of the other admins. Their buttons only answer that the request was already decided.
 - In **Payments**, the status is **Paid** or **Canceled**. The column **Verified by** shows who decided, for example **Approved by sara** or **Rejected by sara**. Older payments may show no name.
+- **Activity Log**, which only owners can open, has an entry with the decision, who made it and the amounts.
 - After an approval, **Transactions** has a row for the payment and, if there is one, a second row for the bonus.
 - The customer gets a message with the tracking number. For an approval it gives the amount and what was added to the balance. For a rejection it gives your reason, if you chose one.
 
@@ -60,6 +61,7 @@ Only owners can change bank accounts and their bonus rules, in the panel and in 
 
 ## Related pages
 
+- [Activity Log](../reference/activity-log.md): who decided what, and when.
 - [Link your Telegram](link-telegram.md)
 - [Manage admins](manage-admins.md)
 - [Payments](../reference/payments.md)

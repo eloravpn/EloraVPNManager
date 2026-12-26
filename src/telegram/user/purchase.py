@@ -12,6 +12,7 @@ from typing import Optional, Tuple
 from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 import src.users.service as user_service
+from src.activity.bot import failed
 from src.discount import service as discount_service
 from src.discount.exc import DiscountRefused
 from src.discount.models import DiscountUse
@@ -122,6 +123,7 @@ def try_save(chat_id: int, text: str) -> Tuple[bool, str]:
             _record_miss(chat_id, text)
         return False, dm.NOT_SAVED.format(reason=reason_text(refused))
     except Exception as error:
+        failed(error)
         logger.error(error)
         return False, dm.SAVE_FAILED
 

@@ -4,6 +4,7 @@ from sqlalchemy import and_
 from sqlalchemy.orm import Session
 
 from src import config
+from src.activity.service import record
 from src.club.models import ClubScore, ClubProfile
 from src.club.schemas import ClubScoreCreate, ClubProfileCreate
 from src.commerce import service as commerce_service
@@ -39,6 +40,14 @@ def create_score(db: Session, db_user: User, club_score: ClubScoreCreate) -> Clu
         description=club_score.description,
         amount=club_score.score * config.CLUB_SCORE_PRICE,
         type=TransactionType.bonus,
+    )
+    record(
+        db,
+        "balance.reward",
+        user_id=db_user.id,
+        amount=transaction.amount or None,
+        summary=f"Club reward {transaction.amount:,}, {club_score.campaign_key}",
+        details={"campaign": club_score.campaign_key},
     )
 
     commerce_service.create_transaction(db=db, db_user=db_user, transaction=transaction)

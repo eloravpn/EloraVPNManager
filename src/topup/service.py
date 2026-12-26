@@ -7,6 +7,7 @@ from sqlalchemy import delete, func, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from src.activity.service import record
 from src.commerce.models import Payment, PaymentAccount, Transaction
 from src.commerce.schemas import PaymentMethod, PaymentStatus, TransactionType
 from src.topup.bonus import BonusRule, calculate_bonus
@@ -109,6 +110,15 @@ def submit_topup(
     )
     db.add(payment)
     try:
+        db.flush()
+        record(
+            db,
+            "topup.submitted",
+            user_id=user_id,
+            payment_id=payment.id,
+            summary=f"Top-up {payment.id} submitted, {submitted_amount:,}",
+            details={"submitted": submitted_amount},
+        )
         db.commit()
     except IntegrityError:  # partial unique index: one open bot top-up per user
         db.rollback()  # also restores the flow_state row
@@ -231,6 +241,20 @@ def approve_topup(
         .values(balance=func.coalesce(User.balance, 0) + amount + bonus)
         .execution_options(synchronize_session=False)
     )
+    record(
+        db,
+        "topup.approved",
+        user_id=payment.user_id,
+        payment_id=payment_id,
+        amount=amount + bonus,
+        summary=f"Top-up {payment_id} approved, {amount:,}"
+        + (f" and bonus {bonus:,}" if bonus else ""),
+        details={
+            "submitted": payment.submitted_amount,
+            "final": amount,
+            "bonus": bonus,
+        },
+    )
     db.commit()
     db.refresh(payment)
     return payment
@@ -288,6 +312,20 @@ def reject_topup(
     if claimed != 1:
         db.rollback()
         raise AlreadyProcessed(_status_of(db, payment_id))
+    owner_id, submitted = (
+        db.query(Payment.user_id, Payment.submitted_amount)
+        .filter(Payment.id == payment_id)
+        .one()
+    )
+    action = "topup.rejected" if user_id is None else "topup.canceled"
+    record(
+        db,
+        action,
+        user_id=owner_id,
+        payment_id=payment_id,
+        summary=f"Top-up {payment_id} {action.split('.')[1]}, {submitted or 0:,}",
+        details={"reason": reason} if reason else None,
+    )
     db.commit()
     payment = db.get(Payment, payment_id)
     db.refresh(payment)  # sessions that keep rows after commit would return PENDING

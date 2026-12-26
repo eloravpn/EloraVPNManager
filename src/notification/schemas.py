@@ -54,7 +54,6 @@ class NotificationBase(BaseModel):
     photo_url: Optional[str] = None
 
     approve: bool = False
-    send_to_admin: Optional[bool] = False
 
     engine: Optional[NotificationEngine] = NotificationEngine.telegram
     status: Optional[NotificationStatus] = NotificationStatus.pending

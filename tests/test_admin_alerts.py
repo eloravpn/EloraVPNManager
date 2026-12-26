@@ -145,7 +145,12 @@ class KindTest(AlertCase):
         db = lambda: contextlib.nullcontext(None)  # noqa: E731
         with (
             patch.object(ledger_jobs, "GetDB", db),
-            patch.object(ledger_jobs, "ledger_report", return_value="wrong"),
+            patch.object(ledger_jobs, "record_now"),
+            patch.object(
+                ledger_jobs,
+                "ledger_report",
+                return_value=("wrong", {"balances": 1, "orders": 0}),
+            ),
         ):
             kind = self.kind_of(ledger_jobs.utils, ledger_jobs.check_ledger)
         self.assertEqual(kind, AlertKind.system)

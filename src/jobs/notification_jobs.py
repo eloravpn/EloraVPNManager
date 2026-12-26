@@ -1,4 +1,3 @@
-import re
 import html
 import logging
 from datetime import datetime, timedelta
@@ -6,7 +5,6 @@ from typing import Optional
 
 from telebot import types
 
-from src.admins.directory import AlertKind
 from src import scheduler, config, messages as common_messages
 from src.logger import logger
 
@@ -181,11 +179,6 @@ def days_to_expire_notification_job(
                     )
 
 
-def _without_subscription_link(message: str) -> str:
-    """The admin copy never carries a link, whatever the base URL was when it was stored."""
-    return re.sub(r"<code>\s*https?://[^<]*</code>", "<code>…</code>", message)
-
-
 def process_pending_notifications():
     logger.info("Process Pending and approved notifications")
     with GetDB() as db:
@@ -261,24 +254,6 @@ def process_pending_notifications():
                     status=NotificationStatus.sent,
                     approve=True,
                 )
-
-                if db_notification.send_to_admin:
-                    try:
-                        # built here: a failure in it must not mark the sent message as failed
-                        admin_message = messages.ADMIN_NOTIFICATION.format(
-                            type=db_notification.type.value,
-                            user_detail=f"{db_user.telegram_profile_full}",
-                            message=_without_subscription_link(db_notification.message),
-                        )
-                        utils.send_message_to_admin(
-                            message=admin_message,
-                            parse_mode="html",
-                            disable_notification=True,
-                            kind=AlertKind.messages,
-                        )
-                    except Exception as error:
-                        # the user already got the message; never flip the row
-                        logging.error(utils.safe_error_text(error))
 
             except Exception as error:
                 logging.error(utils.safe_error_text(error))

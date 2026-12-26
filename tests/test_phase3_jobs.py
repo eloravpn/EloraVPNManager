@@ -597,10 +597,6 @@ class TestPurchaseMessages(_Case):
         self.assertEqual([r.amount for r in rows], [-100000])
         self.assertEqual(self.balance(), 150000)
 
-    def test_the_admin_copy_is_one_message_too(self):
-        self.buy()
-        self.assertEqual([n.send_to_admin for n in self.notifications()], [True])
-
     def test_a_free_order_sends_no_paid_message(self):
         commerce_service.create_order(
             db=self.db,

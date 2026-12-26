@@ -228,12 +228,6 @@ NEW_ORDER_NO_ENOUGH_BALANCE = """
 ابتدا از منوی <b>💰 افزایش موجودی</b> حساب خود را شارژ کنید و سپس دوباره خرید کنید.
 """
 
-GET_TEST_SERVICE_ADMIN_ALERT = """
-#سرویس_تستی_جدید
-کاربر: <a href="tg://user?id={chat_id}">{full_name}</a>
-<b>یک سرویس تستی جدید ایجاد شد.</b>
-"""
-
 GET_TEST_SERVICE_ERROR_ADMIN_ALERT = """
 #سرویس_تستی_جدید
 کاربر: <a href="tg://user?id={chat_id}">{full_name}</a>
@@ -275,13 +269,6 @@ USER_NOTIFICATION_ACCOUNT_EXPIRED = """
 ⛔ سرویس {service_title} شما با شناسه {id} به دلیل {due} غیرفعال شد.
 
 برای تمدید سرویس، <b>🛍 خرید سرویس</b> را بزنید.
-"""
-
-ADMIN_NOTIFICATION = """
-Send Notification to {user_detail}:
-Type: #{type}
-Message:
-{message}
 """
 
 USED_TRAFFIC_NOTIFICATION = """
