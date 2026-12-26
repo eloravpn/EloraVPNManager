@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { DialogActions, Grid } from '@mui/material';
 import { Form, Formik } from 'formik';
 import { mapValues, pick } from 'lodash';
@@ -8,12 +8,10 @@ import MultipleSelect from 'components/formik/multiSelect';
 import Select from 'components/formik/select';
 import Switch from 'components/formik/switch';
 import TextField from 'components/formik/textfield';
-import HttpService from 'components/httpService';
-import api from 'components/httpService/api';
-import Http from 'components/httpService/Http';
 import useInbounds from 'hooks/useInbound';
 import { formValues } from 'utils';
 import { types } from '../add_edit/AddEdit';
+import useSaveLink from './useSaveLink';
 
 const PORT = 'Port must be a whole number';
 const text = (label, max) => yup.string().max(max).label(label);
@@ -37,12 +35,12 @@ const validationSchema = yup.object({
   network: choice('Network')
 });
 
-const securities = [
+export const securities = [
   { id: 'tls', name: 'TLS' },
   { id: 'reality', name: 'REALITY' },
   { id: 'none', name: 'None' }
 ];
-const alpns = [
+export const alpns = [
   { id: 'h2', name: 'h2' },
   { id: 'h3', name: 'h3' },
   { id: 'http/1.1', name: 'http/1.1' }
@@ -96,37 +94,17 @@ const editForm = (link) => ({
   develop: Boolean(link.develop)
 });
 
-const AddEdit = ({ initial, inboundId, onCancel, onSaved }) => {
-  const [isSaving, setIsSaving] = useState(false);
+/** A pinned link: it has all its values itself. New links use FollowForm. */
+const AddEdit = ({ initial, onCancel, onSaved }) => {
+  const { save, isSaving } = useSaveLink(initial.id, onSaved);
   const { getInbounds, inbounds, isLoading } = useInbounds();
 
   useEffect(() => {
     getInbounds();
   }, [getInbounds]);
 
-  const handleSave = (values) => {
-    setIsSaving(true);
-    const request = initial
-      ? HttpService().put(`${api.inboundLinks}/${initial.id}`, values)
-      : HttpService().post(api.inboundLinks, values);
-    request
-      .then((res) => {
-        Http.success(res);
-        onSaved(res.data);
-      })
-      // after a success it stays busy: a click while the dialog closes would save again
-      .catch((err) => {
-        Http.error(err);
-        setIsSaving(false);
-      });
-  };
-
   return (
-    <Formik
-      initialValues={initial ? editForm(initial) : { ...initialForm, inbound_id: inboundId }}
-      validationSchema={validationSchema}
-      onSubmit={handleSave}
-    >
+    <Formik initialValues={editForm(initial)} validationSchema={validationSchema} onSubmit={save}>
       <Form>
         <Grid container spacing={12} rowSpacing={2}>
           <Grid item xs={12} md={4}>

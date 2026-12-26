@@ -55,11 +55,14 @@ export const hostContact = ({ last_contact_at, last_error }) => {
   return state(age(last_contact_at), color);
 };
 
-/** Whether customers get a link; the same rule as `is_shown` in the server. */
+/** Whether customers get a link; the same rule as `/sub` in the server. */
 export const linkState = (link, inbound) => {
   if (!link.enable) return state('Not shown: link is off', 'default');
   if (!inbound.enable) return state('Not shown: accounts are off', 'default');
   if (!inbound.host.enable) return state('Not shown: host is off', 'default');
+  if (!link.pinned && inbound.x_ui_state === 'off')
+    return state('Not shown: off in x-ui', 'default');
+  if (link.problem) return state('Not shown: has a problem', 'error');
   return link.develop ? state('Test only', 'warning') : state('Shown', 'success');
 };
 

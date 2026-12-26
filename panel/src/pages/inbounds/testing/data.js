@@ -30,8 +30,35 @@ export const link = {
   type: 'vless',
   pinned: true,
   preview: 'vless://sample@de.example.com:443#Fast',
+  problem: null,
   created_at: '2026-12-01T10:00:00',
   modified_at: '2026-12-01T10:00:00'
+};
+/** A link that takes every value from x-ui. */
+export const following = {
+  ...Object.fromEntries(Object.keys(link).map((name) => [name, null])),
+  id: 21,
+  inbound_id: 3,
+  enable: true,
+  develop: false,
+  pinned: false,
+  preview: 'vless://sample@x-ui.example.com:8443#Main'
+};
+export const linkDefaults = {
+  remark: 'Main',
+  address: 'x-ui.example.com',
+  port: 8443,
+  security: 'tls',
+  network: 'ws',
+  sni: 'x-ui-sni.example.com',
+  host: null,
+  path: '/x-ui',
+  finger_print: 'chrome',
+  alpns: ['h2', 'http/1.1'],
+  pbk: null,
+  sid: null,
+  internal_only: false,
+  uses_path: true
 };
 export const inbound = {
   id: 3,
@@ -49,6 +76,7 @@ export const inbound = {
   x_ui_state: 'ok',
   missing_since: null,
   other_protocol: null,
+  link_defaults: linkDefaults,
   links: [link],
   created_at: '2026-12-01T10:00:00',
   modified_at: '2026-12-01T10:00:00'
