@@ -534,6 +534,30 @@
       ]
     },
     {
+      "path": "customers/get-started",
+      "audience": "customers",
+      "type": "guide",
+      "title": {
+        "en": "Get started",
+        "fa": "شروع کار"
+      },
+      "covers": [
+        "src/telegram/user/user_handlers.py"
+      ]
+    },
+    {
+      "path": "customers/buy",
+      "audience": "customers",
+      "type": "guide",
+      "title": {
+        "en": "Buy a service",
+        "fa": "خرید سرویس"
+      },
+      "covers": [
+        "src/telegram/user/purchase.py"
+      ]
+    },
+    {
       "path": "customers/top-up",
       "audience": "customers",
       "type": "guide",
@@ -544,6 +568,71 @@
       "covers": [
         "src/topup/",
         "src/telegram/topup/"
+      ]
+    },
+    {
+      "path": "customers/connect",
+      "audience": "customers",
+      "type": "guide",
+      "title": {
+        "en": "Connect to the service",
+        "fa": "اتصال به سرویس"
+      },
+      "covers": [
+        "src/subscription/"
+      ]
+    },
+    {
+      "path": "customers/renew",
+      "audience": "customers",
+      "type": "guide",
+      "title": {
+        "en": "Renew or reserve",
+        "fa": "تمدید یا رزرو"
+      },
+      "covers": [
+        "src/telegram/user/purchase.py",
+        "src/telegram/user/user_handlers.py"
+      ]
+    },
+    {
+      "path": "customers/manage-a-service",
+      "audience": "customers",
+      "type": "guide",
+      "title": {
+        "en": "Manage a service",
+        "fa": "مدیریت سرویس"
+      },
+      "covers": [
+        "src/telegram/user/rename_handlers.py",
+        "src/telegram/user/history_handlers.py",
+        "src/telegram/user/user_handlers.py"
+      ]
+    },
+    {
+      "path": "customers/discounts-and-invites",
+      "audience": "customers",
+      "type": "guide",
+      "title": {
+        "en": "Discounts and inviting friends",
+        "fa": "تخفیف و دعوت دوستان"
+      },
+      "covers": [
+        "src/telegram/user/discount_handlers.py",
+        "src/telegram/user/discount_messages.py",
+        "src/referral/"
+      ]
+    },
+    {
+      "path": "customers/fix-problems",
+      "audience": "customers",
+      "type": "guide",
+      "title": {
+        "en": "Fix problems",
+        "fa": "رفع مشکل"
+      },
+      "covers": [
+        "src/telegram/user/messages.py"
       ]
     }
   ],
