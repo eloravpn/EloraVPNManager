@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import {
+  Box,
   Checkbox,
   FormControlLabel,
   Stack,
@@ -137,7 +138,9 @@ const Row = memo(({ row, disabled, showErrors, onChange }) => {
             onChange={(evt) => onChange(key, { remark: evt.target.value })}
           />
         ) : (
-          remark
+          <Box component="span" mr={1}>
+            {remark}
+          </Box>
         )}
         {note && (
           <Chip
