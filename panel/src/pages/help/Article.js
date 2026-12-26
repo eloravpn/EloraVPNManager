@@ -32,6 +32,7 @@ const styles = {
 };
 
 const Pre = (props) => <pre {...props} dir="ltr" />;
+const Code = (props) => <code {...props} dir="ltr" />;
 
 const Table = (props) => (
   <Box sx={{ overflowX: 'auto', mb: 2 }}>
@@ -61,6 +62,7 @@ const Article = ({ text, lang, linkTo }) => (
         overrides: {
           a: { component: HelpLink, props: { linkTo } },
           pre: Pre,
+          code: Code,
           table: Table
         }
       }}

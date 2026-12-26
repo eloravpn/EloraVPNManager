@@ -32,6 +32,11 @@ test('Persian is right-to-left and code stays left-to-right', () => {
   expect(container.querySelector('pre')).toHaveAttribute('dir', 'ltr');
 });
 
+test('a command inside a Persian sentence keeps its slash in front', () => {
+  show('برای ربات `/start` بفرستید.', 'fa');
+  expect(screen.getByText('/start')).toHaveAttribute('dir', 'ltr');
+});
+
 test('raw HTML is not rendered', () => {
   const { container } = show('text <img src="x" onerror="alert(1)"> end');
   expect(container.querySelector('img')).toBeNull();
