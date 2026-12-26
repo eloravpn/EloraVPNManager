@@ -8,7 +8,6 @@ from unittest.mock import MagicMock, patch
 
 from sqlalchemy.orm import sessionmaker
 
-from src.admins.directory import AlertKind
 from src import config
 from src.accounts.models import Account
 from src.commerce import service as commerce_service
@@ -201,9 +200,9 @@ class CompletionNoticeTest(DiscountTestCase):
         order_jobs.process_paid_orders()
         self.assertEqual(len(self.completion()), 1)
 
-    # ---- privacy: the admin copy -----------------------------------------
+    # ---- privacy ---------------------------------------------------------
 
-    def test_admin_copy_has_no_link_but_the_customer_message_does(self):
+    def test_only_the_customer_gets_the_message_with_the_link(self):
         account = self.account(enable=False)
         self.order(account=account)
         order_jobs.process_paid_orders()
@@ -223,22 +222,7 @@ class CompletionNoticeTest(DiscountTestCase):
         self.assertEqual(len(customer), 1)
         self.assertIn(account.uuid, customer[0]["message"])
         self.assertIsNotNone(customer[0]["keyboard"])
-        admin_texts = [c.kwargs["message"] for c in admin.call_args_list]
-        self.assertTrue(any(DONE in t for t in admin_texts))
-        self.assertFalse(any(account.uuid in t or BASE in t for t in admin_texts))
-        self.assertEqual(
-            {c.kwargs["kind"] for c in admin.call_args_list}, {AlertKind.messages}
-        )
-
-    def test_admin_copy_hides_the_link_after_the_base_url_changed(self):
-        account = self.account(enable=False)
-        self.order(account=account)
-        order_jobs.process_paid_orders()
-        (notice,) = self.completion()
-        with patch.object(config, "SUBSCRIPTION_BASE_URL", "https://new.example.org/s"):
-            hidden = notification_jobs._without_subscription_link(notice.message)
-        self.assertNotIn(account.uuid, hidden)
-        self.assertIn("<code>1</code>", hidden)  # the order id stays
+        admin.assert_not_called()
 
     def test_failed_insert_leaves_the_link_out_of_output_and_log(self):
         account = self.account()

@@ -36,7 +36,7 @@ If you lost a phone, or used a computer that is not yours, press **Sign out ever
 | **Help language** | The language of these help pages. |
 | **First page** | The page that opens after you sign in. |
 | **Rows per table** | How many rows a table shows at first: 10, 20 or 30. |
-| **Bot alerts** | Which messages the bot sends you: **Payment receipts**, **Customer messages**, **System problems**. They need a [linked Telegram](link-telegram.md). |
+| **Bot alerts** | Which messages the bot sends you: **Payment receipts**, **System problems**. They need a [linked Telegram](link-telegram.md). |
 
 3. Press **Save**.
 

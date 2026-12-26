@@ -31,7 +31,9 @@ finish() {
   code=$?
   trap - EXIT
   if [ "$code" -ne 0 ]; then
-    echo "--- FAILED, last output and log lines:"
+    echo "--- FAILED, programs that hold ports:"
+    ss -tulpn || true
+    echo "--- last output and log lines:"
     tail -n 40 "$work/output" "$ELORA_HOME/last-run.log" "$ELORA_HOME/migrate.state" 2>/dev/null || true
     journalctl -u "$service" -n 40 --no-pager || true
     for container in $(in_project container --all) "$service-cdn"; do
@@ -109,6 +111,8 @@ UVICORN_HOST=0.0.0.0
 UVICORN_PORT = $port
 SQLALCHEMY_DATABASE_URL = "postgresql+psycopg2://$database:secret@localhost:$old_port/$database"
 SUBSCRIPTION_BASE_URL=http://$domain:$port/api/sub
+# not every hour: it adds rows while the test counts them
+CLUB_CAMPAIGN_RUN_CRON="0 0 29 2 *"
 SETTINGS
 chmod 600 "$old/.env"
 echo '__version__ = "1.27.3"' >"$old/version.py" # install.sh writes it

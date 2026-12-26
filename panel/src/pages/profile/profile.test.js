@@ -44,7 +44,7 @@ test('the profile tab sends only its own fields', async () => {
 test('preferences are saved without the profile, and used at once', async () => {
   await show('Preferences');
   await userEvent.click(screen.getByLabelText('Gregorian'));
-  await userEvent.click(screen.getByLabelText('Customer messages'));
+  await userEvent.click(screen.getByLabelText('Payment receipts'));
   await click('Save');
   await waitFor(() =>
     expect(put).toHaveBeenCalledWith('admin/me', {
@@ -53,8 +53,7 @@ test('preferences are saved without the profile, and used at once', async () => 
       language: 'fa',
       start_page: 'dashboard',
       rows_per_page: 10,
-      alert_receipts: true,
-      alert_messages: false,
+      alert_receipts: false,
       alert_system: true
     })
   );

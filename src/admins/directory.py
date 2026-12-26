@@ -61,6 +61,17 @@ def username_of(telegram_id: Optional[int]) -> Optional[str]:
         return row.username if row is not None else None
 
 
+def log_name(telegram_id: Optional[int]) -> Optional[str]:
+    """The name of this admin in the activity log. None for anyone else."""
+    if not telegram_id or telegram_id < 0:
+        return None
+    with GetDB() as db:
+        row = _find(db, telegram_id)
+        if row is not None:
+            return row.username
+        return str(telegram_id) if _is_setting_admin(db, telegram_id) else None
+
+
 def _linked(db: Session) -> List[AdminAccount]:
     return (
         db.query(AdminAccount)

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 import src.hosts.service as service
+from src.activity.service import record_now
 from src.admins.schemas import Admin
 from src.database import get_db
 from src.hosts.check import HostCheck, check_host, customer_addresses
@@ -113,6 +114,17 @@ def delete_all_inbound_clients(
     try:
         with XUI(host=HostConnection.from_orm(db_host)) as xui:
             deleted = xui.api.remove_inbound_clients(db_inbound.key)
+        record_now(
+            "inbound.clients_deleted",
+            db=db,
+            result="ok" if deleted else "failed",
+            summary=(
+                f"All clients of inbound {db_inbound.remark} deleted"
+                if deleted
+                else f"Clients of inbound {db_inbound.remark} not deleted"
+            ),
+            details={"inbound_id": inbound_id, "host_id": db_host.id},
+        )
         if not deleted:
             return {
                 "result": "ERROR",
@@ -138,6 +150,17 @@ def delete_all_inbound_clients(
 
         logger.error(
             f"Failed to delete clients on host '{db_host.name}' (Inbound ID: {inbound_id}): {error_type}: {error_message}"
+        )
+        record_now(
+            "inbound.clients_deleted",
+            db=db,
+            result="failed",
+            summary=f"Clients of inbound {db_inbound.remark} not deleted",
+            details={
+                "inbound_id": inbound_id,
+                "host_id": db_host.id,
+                "reason": error_type,
+            },
         )
 
         return {

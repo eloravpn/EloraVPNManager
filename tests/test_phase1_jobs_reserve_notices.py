@@ -138,7 +138,6 @@ class ReserveNoticesTest(DiscountTestCase):
         self.assertIn(RESERVE, rows[0].message)
         self.assertNotIn(RENEW, rows[0].message)
         self.assertIn("&lt;Gold&gt;", rows[0].message)
-        self.assertTrue(rows[0].send_to_admin)
         self.assertFalse(self.db.get(Account, account.id).enable)
 
     def test_data_expiry_tells_a_reserve_holder_the_reserve_is_starting(self):
@@ -158,4 +157,3 @@ class ReserveNoticesTest(DiscountTestCase):
         for row in rows:
             self.assertIn(RENEW, row.message)
             self.assertNotIn(RESERVE, row.message)
-            self.assertTrue(row.send_to_admin)

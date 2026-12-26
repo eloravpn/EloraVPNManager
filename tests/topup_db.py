@@ -7,11 +7,15 @@ cannot create.
 
 from sqlalchemy import create_engine
 
+import src.activity.models as activity_models
 import src.commerce.models as commerce_models
 import src.topup.audit as audit_models
 import src.topup.flow as flow_models
 import src.users.models as user_models
-from src.database import Base
+from src.database import Base, SessionLocal
+
+# What a test forgets to replace must not reach the database named in .env.
+SessionLocal.configure(bind=create_engine("sqlite://"))
 
 TOPUP_TABLES = [
     user_models.User.__table__,
@@ -20,6 +24,7 @@ TOPUP_TABLES = [
     commerce_models.Transaction.__table__,
     flow_models.FlowState.__table__,
     audit_models.BonusAuditLog.__table__,
+    activity_models.ActivityLog.__table__,
 ]
 
 

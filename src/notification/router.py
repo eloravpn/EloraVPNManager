@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 import src.accounts.service as account_service
 import src.notification.service as notification_service
 import src.users.service as user_service
+from src.activity.service import record
 from src.admins.schemas import Admin
 from src.database import get_db
 from src.exc import EloraApplicationError
@@ -77,6 +78,13 @@ def bulk_send_notification(
     db: Session = Depends(get_db),
     admin: Admin = Depends(Admin.get_current),
 ):
+    if user_ids:
+        record(
+            db,
+            "notification.created",
+            summary=f"Notification created for {len(user_ids)} customers",
+            details={"count": len(user_ids)},
+        )
     try:
         notification_service.create_bulk_notification(
             db=db,
@@ -113,6 +121,13 @@ def add_notification(
         if not db_account:
             raise HTTPException(status_code=404, detail="Account not found")
 
+    record(
+        db,
+        "notification.created",
+        user_id=db_user.id,
+        account_id=db_account.id if db_account else None,
+        summary="Notification created",
+    )
     try:
         db_notification = notification_service.create_notification(
             db=db,

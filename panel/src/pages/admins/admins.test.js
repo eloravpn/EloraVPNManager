@@ -216,3 +216,13 @@ test('a payment says who approved or rejected it', () => {
   expect(verifyState({ ...topup, status: 'CANCELED' }).main).toBe('Rejected by sara');
   expect(verifyState({ ...topup, status: 'PAID' }).main).toBe('Approved by sara');
 });
+
+test('a reversed payment keeps the name of who approved it', () => {
+  const reversed = { verify: true, verified_by: null, status: 'CANCELED', reversed: true };
+  expect(verifyState({ ...reversed, reviewed_by: 'sara' })).toEqual({
+    main: 'Approved by sara',
+    sub: 'Reversed'
+  });
+  // nobody is saved as the one who approved it, so there is no name to show
+  expect(verifyState({ ...reversed, reviewed_by: null }).main).toBe('Not confirmed');
+});

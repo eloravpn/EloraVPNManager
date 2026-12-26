@@ -86,6 +86,7 @@ class FreeServiceTest(unittest.TestCase):
                 send_message_to_admin=MagicMock(),
             ),
         ):
+            self.admin = utils.send_message_to_admin
             handlers.get_test_service(message)
             self.alerts = [
                 c.kwargs.get("kind", AlertKind.system)
@@ -97,12 +98,18 @@ class FreeServiceTest(unittest.TestCase):
     def test_each_outcome_has_its_own_reply(self):
         self.assertEqual(self.press(0), messages.GET_TEST_SERVICE_UNAVAILABLE)
         self.assertEqual(self.press(3), messages.GET_TEST_SERVICE_SUCCESS)
-        self.assertEqual(self.alerts, [AlertKind.messages])
+        self.assertEqual(self.alerts, [])
         self.assertEqual(
             self.press(3, error=RuntimeError("x")), messages.GET_TEST_SERVICE_FAILED
         )
         self.assertEqual(self.alerts, [AlertKind.system])
         self.assertIn("سرویس رایگان گرفته‌اید", self.press(3, allowed=False))
+
+    def test_the_admin_hears_only_of_a_failed_one(self):
+        self.press(3)
+        self.admin.assert_not_called()
+        self.press(3, error=RuntimeError("x"))
+        self.admin.assert_called_once()
 
 
 class NothingForSaleTest(unittest.TestCase):
@@ -161,6 +168,7 @@ class NoticeTitleTest(unittest.TestCase):
             used_traffic_percent=85,
             expired_at=datetime(2020, 1, 1),
             disabled_by_ban=False,
+            user_id=1,
             user=SimpleNamespace(id=1, full_name="x", banned=False),
         )
 
@@ -199,6 +207,7 @@ class NoticeTitleTest(unittest.TestCase):
             )
         with patch.multiple(
             account_jobs,
+            record=MagicMock(),
             GetDB=self.db_returning(account),
             update_account_status=MagicMock(),
             get_reserved_order=MagicMock(return_value=None),

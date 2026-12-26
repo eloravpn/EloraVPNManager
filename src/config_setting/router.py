@@ -12,6 +12,7 @@ from ..admins import audit
 from ..admins.router import client_address
 from ..admins.schemas import Admin
 from ..database import get_db
+from ..activity.settings import SETTING_KEYS as ACTIVITY_KEYS
 from ..referral.settings import SETTING_KEYS as REFERRAL_KEYS
 
 router = APIRouter()
@@ -45,8 +46,8 @@ async def list_configs(
     db: Session = Depends(get_db), admin: Admin = Depends(Admin.get_owner)
 ):
     """List all configurations"""
-    # referral keys have their own endpoint; the settings tabs post back what this lists
-    hidden = {OLD_ADMIN_KEY, *REFERRAL_KEYS.values()}
+    # the other keys have their own endpoints; the settings tabs post back what this lists
+    hidden = {OLD_ADMIN_KEY, *REFERRAL_KEYS.values(), *ACTIVITY_KEYS.values()}
     return [s for s in get_all_setting(db) if s.key not in hidden]
 
 

@@ -15,7 +15,6 @@ const FIELDS = [
   'start_page',
   'rows_per_page',
   'alert_receipts',
-  'alert_messages',
   'alert_system'
 ];
 
@@ -62,7 +61,6 @@ const Preferences = () => {
       <Stack component="fieldset" sx={{ border: 0, p: 0, m: 0 }}>
         <FormLabel component="legend">Bot alerts</FormLabel>
         <CheckBox name="alert_receipts" label="Payment receipts" />
-        <CheckBox name="alert_messages" label="Customer messages" />
         <CheckBox name="alert_system" label="System problems" />
       </Stack>
     </SaveForm>

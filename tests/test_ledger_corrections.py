@@ -335,10 +335,10 @@ class RefusalTest(LedgerCase):
     def test_an_old_paid_order_without_a_service_can_be_completed(self):
         self.db.add(Order(id=9, user_id=1, total=0, status=OrderStatus.paid))
         self.db.commit()
-        self.assertIn("9", ledger_jobs.ledger_report(self.db))
+        self.assertIn("9", ledger_jobs.ledger_report(self.db)[0])
         order = commerce.complete_order(self.db, self.db.get(Order, 9))
         self.assertEqual(order.status, OrderStatus.completed)
-        self.assertEqual(ledger_jobs.ledger_report(self.db), "")
+        self.assertEqual(ledger_jobs.ledger_report(self.db)[0], "")
 
     def test_the_discount_stays_between_zero_and_the_price(self):
         with self.assertRaises(ValidationError):
@@ -452,7 +452,7 @@ class DailyCheckTest(LedgerCase):
         self.credit(5000)
         self.db.query(User).update({"balance": 9000})
         self.db.commit()
-        report = ledger_jobs.ledger_report(self.db)
+        report, _ = ledger_jobs.ledger_report(self.db)
         self.assertIn("9,000", report)
         self.assertIn("5,000", report)
         self.assertEqual(self.balance(), 9000)

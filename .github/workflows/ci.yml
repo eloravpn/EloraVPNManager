@@ -74,7 +74,7 @@ jobs:
           psql "$SERVER/postgres" -c 'CREATE DATABASE fresh'
           export SQLALCHEMY_DATABASE_URL="$SERVER/fresh"
           alembic upgrade head
-          alembic current | grep -F ' (head)'
+          alembic current | grep -F '(head)'
 
       # needs row locks, which SQLite does not have
       - name: Two owners cannot remove each other
@@ -87,7 +87,7 @@ jobs:
           export SQLALCHEMY_DATABASE_URL="$SERVER/upgraded"
           alembic upgrade "$release_head"
           alembic upgrade head
-          alembic current | grep -F ' (head)'
+          alembic current | grep -F '(head)'
 
       - name: Fill the links from old configs
         run: |
@@ -178,7 +178,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # The server command. It needs Docker, systemd, SSH and ports 80 and 443.
+  # The server command. It needs Docker, systemd and SSH.
   server:
     runs-on: ubuntu-latest
     env:
@@ -208,7 +208,7 @@ jobs:
 
       - name: Install, back up and restore
         if: steps.changes.outputs.found
-        run: sudo deploy/tests/server_test.sh "$IMAGE"
+        run: deploy/tests/in_box.sh "$IMAGE" server_test.sh
 
       - name: Follow the installation guide on a clean Debian
         if: steps.changes.outputs.found
@@ -220,7 +220,7 @@ jobs:
 
   # Moves a server that was installed with install.sh into Docker.
   move:
-    runs-on: ubuntu-22.04 # has PostgreSQL, and builds of Python 3.9 for the old version
+    runs-on: ubuntu-latest
     env:
       IMAGE: elora:ci
     steps:
@@ -238,18 +238,13 @@ jobs:
             echo 'found=true' >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        if: steps.changes.outputs.found
-        with:
-          python-version: '3.9'
-
       - name: Build
         if: steps.changes.outputs.found
         run: docker build --quiet --tag "$IMAGE" --build-arg VERSION="ci-$GITHUB_RUN_NUMBER" .
 
       - name: Move an old installation
         if: steps.changes.outputs.found
-        run: sudo OLD_PYTHON="$(command -v python)" deploy/tests/migrate_test.sh "$IMAGE"
+        run: deploy/tests/in_box.sh "$IMAGE" migrate_test.sh
 
   # A report, not a gate: some known advisories need Pydantic v2 or have no fix.
   audit:

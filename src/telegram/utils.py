@@ -18,6 +18,8 @@ import src.commerce.service as commerce_service
 import src.users.service as user_service
 from src.referral.service import invited_count, register_referral
 from src import config
+from src.activity.bot import failed, refused
+from src.activity.service import record_now
 from src.discount import service as discount_service
 from src.discount.exc import DiscountRefused
 from src.exc import EloraApplicationError
@@ -63,13 +65,13 @@ def send_message_to_admin(
     keyboard=None,
     disable_notification: bool = False,
     kind: AlertKind = AlertKind.system,
-):
-    """Send to every admin who wants this kind of alert.
+) -> bool:
+    """Send to every admin who wants this kind of alert. True when one of them got it.
 
     Raises only when nobody got it and trying again may help.
     """
     if not bot:
-        return
+        return False
     sent, lost = False, None
     for chat_id in directory.recipients(kind):
         try:
@@ -89,6 +91,7 @@ def send_message_to_admin(
             lost = error
     if lost is not None and not sent:
         raise lost
+    return sent
 
 
 def service_detail(account):
@@ -330,6 +333,20 @@ def check_channel(channel: str, chat_id: int) -> Optional[bool]:
         return None
 
 
+def purchase_refused(
+    chat_id: int, account_id: int, service_id: int, reason: str
+) -> None:
+    refused(reason)
+    record_now(
+        "order.refused",
+        telegram_id=chat_id,
+        account_id=account_id or None,
+        result="refused",
+        summary=f"Purchase of service {service_id} refused, {reason}",
+        details={"reason": reason, "service_id": service_id},
+    )
+
+
 def place_paid_order(
     chat_id: int, account_id: int, service_id: int, shown: Optional[int] = None
 ) -> Order:
@@ -339,6 +356,26 @@ def place_paid_order(
     saved code is tried; a refused code gives way to the full price, and an order
     that would cost more than `shown` is refused (PriceChangedError).
     """
+    try:
+        return _place_paid_order(chat_id, account_id, service_id, shown)
+    except EloraApplicationError as error:
+        purchase_refused(chat_id, account_id, service_id, type(error).__name__)
+        raise
+    except Exception as error:
+        failed(error)
+        reason = type(error).__name__
+        record_now(
+            "order.failed",
+            telegram_id=chat_id,
+            account_id=account_id or None,
+            result="failed",
+            summary=f"Purchase of service {service_id} failed, {reason}",
+            details={"reason": reason, "service_id": service_id},
+        )
+        raise
+
+
+def _place_paid_order(chat_id, account_id, service_id, shown) -> Order:
     if account_id > 0 and is_free_plan(service_id):
         raise FreeServiceRenewalError()  # a forged button must not renew for free
     code_id = channel = None

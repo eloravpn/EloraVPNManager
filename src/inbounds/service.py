@@ -5,6 +5,8 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy.orm.attributes import flag_modified
 
+from src.activity.changes import diff, snapshot
+from src.activity.service import record
 from src.hosts.models import Host
 from src.inbounds.links import link_search
 from src.inbounds.models import Inbound, InboundLink
@@ -29,6 +31,28 @@ InboundSortingOptions = Enum(
 )
 
 
+def _record_inbound(
+    db: Session, action: str, row: Inbound, details: Optional[dict] = None
+) -> None:
+    record(
+        db,
+        action,
+        summary=f"Inbound {row.remark} {action.split('.')[1]}",
+        details={"inbound_id": row.id, **(details or {})},
+    )
+
+
+def _record_link(
+    db: Session, action: str, row: InboundLink, details: Optional[dict] = None
+) -> None:
+    record(
+        db,
+        action,
+        summary=f"Link {row.remark} {action.split('.')[1]}",
+        details={"link_id": row.id, "inbound_id": row.inbound_id, **(details or {})},
+    )
+
+
 def create_inbound(db: Session, db_host: Host, inbound: InboundCreate):
     db_inbound = Inbound(
         remark=inbound.remark,
@@ -49,12 +73,15 @@ def create_inbound(db: Session, db_host: Host, inbound: InboundCreate):
     )
 
     db.add(db_inbound)
+    db.flush()
+    _record_inbound(db, "inbound.created", db_inbound)
     db.commit()
     db.refresh(db_inbound)
     return db_inbound
 
 
 def update_inbound(db: Session, db_inbound: Inbound, modify: InboundModify):
+    before = snapshot("inbound", db_inbound)
     if (db_inbound.host_id, db_inbound.key) != (modify.host_id, modify.key):
         # these describe another x-ui inbound
         for name in ("settings", "missing_since", "other_protocol"):
@@ -68,7 +95,9 @@ def update_inbound(db: Session, db_inbound: Inbound, modify: InboundModify):
     db_inbound.enable = modify.enable
     db_inbound.flow = modify.flow
     db_inbound.type = modify.type
-
+    changes = diff("inbound", before, db_inbound)
+    if changes:
+        _record_inbound(db, "inbound.edited", db_inbound, changes)
     db.commit()
     db.refresh(db_inbound)
 
@@ -122,6 +151,7 @@ def get_inbounds(
 
 
 def remove_inbound(db: Session, db_inbound: Inbound):
+    _record_inbound(db, "inbound.deleted", db_inbound)
     db.delete(db_inbound)
     db.commit()
     return db_inbound
@@ -131,18 +161,28 @@ def get_inbound(db: Session, inbound_id: int):
     return db.query(Inbound).filter(Inbound.id == inbound_id).first()
 
 
-def create_link(db: Session, link: InboundLinkCreate):
+def create_link(
+    db: Session, link: InboundLinkCreate, copy_of: Optional[InboundLink] = None
+):
     db_link = InboundLink(**link.dict())
     db.add(db_link)
+    db.flush()
+    if copy_of:
+        _record_link(db, "inbound_link.copied", db_link, {"copy_of": copy_of.id})
+    else:
+        _record_link(db, "inbound_link.created", db_link)
     db.commit()
     db.refresh(db_link)
     return db_link
 
 
 def update_link(db: Session, db_link: InboundLink, modify: InboundLinkModify):
+    before = snapshot("inbound_link", db_link)
     for name, value in modify.dict(exclude={"id"}).items():
         setattr(db_link, name, value)
-
+    changes = diff("inbound_link", before, db_link)
+    if changes:
+        _record_link(db, "inbound_link.edited", db_link, changes)
     db.commit()
     db.refresh(db_link)
     return db_link
@@ -159,10 +199,11 @@ def copy_link(db: Session, db_link: InboundLink):
     values["remark"] = (db_link.remark or "")[:longest] + ending
     values["enable"] = bool(db_link.enable)
     values["develop"] = True
-    return create_link(db, InboundLinkCreate(**values))
+    return create_link(db, InboundLinkCreate(**values), copy_of=db_link)
 
 
 def remove_link(db: Session, db_link: InboundLink):
+    _record_link(db, "inbound_link.deleted", db_link)
     db.delete(db_link)
     db.commit()
 

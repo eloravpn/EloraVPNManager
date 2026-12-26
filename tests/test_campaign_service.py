@@ -235,7 +235,6 @@ class TestCampaignService(unittest.TestCase):
         self.assertEqual(campaign.total_recipients, rows.count())
         for n in rows:
             self.assertTrue(n.approve)
-            self.assertFalse(n.send_to_admin)
             self.assertEqual(n.status, NotificationStatus.pending)
         ali = rows.filter(Notification.user_id == self.users[0].id).one()
         self.assertEqual(ali.message, "Hi Ali")

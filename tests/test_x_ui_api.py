@@ -722,7 +722,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
         self.assertIn("host DE-1: Our words", logs.output[0])
 
     def test_router_delete_all_clients_success_and_failure(self):
-        fake_inbound = SimpleNamespace(id=5, key=7, host_id=1)
+        fake_inbound = SimpleNamespace(id=5, key=7, host_id=1, remark="r")
         fake_host = _make_db_host()
         fake_api = MagicMock()
         fake_api.remove_inbound_clients.return_value = True
@@ -738,6 +738,7 @@ class TestMiddlewareRouterAndAccountJobs(unittest.TestCase):
             ),
             patch.object(middleware_router.service, "get_host", return_value=fake_host),
             patch.object(middleware_router, "XUI", return_value=fake_xui),
+            patch.object(middleware_router, "record_now"),
         ):
             ok_res = middleware_router.delete_all_inbound_clients(
                 inbound_id=5, db=MagicMock(), admin=MagicMock()
