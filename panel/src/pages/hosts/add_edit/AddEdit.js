@@ -369,12 +369,7 @@ const AddEdit = ({ refrence, initial, createRow, editRow }) => {
             <Select name="host_zone_id" label="Zone" options={hostZones} isLoading={isLoading} />
           </Grid>
           <Grid item xs={12} md={6}>
-            <TextField
-              name="domain"
-              label="Panel address"
-              placeholder="panel.example.com"
-              helperText="A domain or an IP address"
-            />
+            <TextField name="domain" label="Panel address" helperText="A domain or an IP address" />
           </Grid>
           <Grid item xs={12} sm={6} md={3}>
             <TextField name="port" label="Port" />
