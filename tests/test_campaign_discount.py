@@ -227,11 +227,10 @@ class TestCampaignDiscount(DiscountTestCase):
         self.db.commit()
         codes_before = self.db.query(DiscountCode).count()
         for offer, expected in ((shared, "NOW_RUZ-20"), (personal, "SAMPLE-CODE")):
-            with (
-                patch.object(campaign_service.utils, "bot") as bot,
-                patch.object(campaign_service, "TELEGRAM_ADMIN_ID", 1),
-            ):
-                result = send_test(data(discount_offer_id=offer.id), db=self.db)
+            with patch.object(campaign_service.utils, "bot") as bot:
+                result = send_test(
+                    data(discount_offer_id=offer.id), db=self.db, chat_id=1
+                )
             self.assertIsNone(result)
             text = bot.send_message.call_args.kwargs["text"]
             self.assertIn(f"your code: {expected}", text)

@@ -2,7 +2,7 @@
 
 The database runs in Docker. The backend and the panel run directly, so they reload when you save a file.
 
-You need Docker Desktop, Python 3.9, Node.js 18 and yarn 1.
+You need Docker Desktop, Python 3.13, Node.js 18 and yarn 1.
 
 **Never use real bot tokens or a copy of live data here.** Elora would answer real customers and change accounts on real servers.
 
@@ -23,6 +23,8 @@ You need Docker Desktop, Python 3.9, Node.js 18 and yarn 1.
    pip install -r requirements.txt
    ```
 
+   Use Python 3.13 for this: `python --version` shows yours. If your `.venv` is from an older Python, delete it and create it again.
+
    On Linux and macOS, `psycopg2` is compiled during the installation. It needs a C compiler and the PostgreSQL client headers (`libpq-dev` on Debian and Ubuntu).
 
 3. Copy `.env.example` to `.env`, then set these lines in it:
@@ -34,7 +36,7 @@ You need Docker Desktop, Python 3.9, Node.js 18 and yarn 1.
    SQLALCHEMY_DATABASE_URL="postgresql://elora:elora@localhost:5433/elora_dev"
    ```
 
-   An empty password, or `admin`, turns the admin login off. Without a `JWT_SECRET_KEY`, every reload logs you out.
+   These create the first owner at the first start. With an empty password, or `admin`, nobody is created and nobody can log in. Without a `JWT_SECRET_KEY`, every reload logs you out.
 
 4. Create the tables.
 
@@ -60,6 +62,8 @@ cd panel && yarn start      # panel, http://localhost:3000
 
 Open `http://localhost:3000` and log in as `admin` with the password from `.env`. The panel expects the backend on port 8000.
 
+Changing the password in `.env` later does nothing. If you forgot the one you set in the panel, run `python -m src.admins.reset_owner admin`: it prints a new temporary password.
+
 After pulling new code, run `alembic upgrade head` again.
 
 ## Useful commands
@@ -68,11 +72,12 @@ After pulling new code, run `alembic upgrade head` again.
 |---|---|
 | Stop the database, keep its data | `docker compose -f deploy/compose.dev.yaml stop` |
 | Delete the development data and start again | `docker compose -f deploy/compose.dev.yaml down --volumes` |
-| Start without scheduled jobs and bots | set `ELORA_CHECK_MODE = 1` in `.env` |
+| Start without scheduled jobs and bots | set `ELORA_CHECK_MODE = 1` in `.env`. The Docker stack ignores it there: set `ELORA_CHECK_MODE=1` in its `compose.env` |
 | Build the image that servers run | `docker build -t elora:dev .` |
 | Test that image with the whole stack (Linux, macOS or WSL) | `deploy/tests/smoke.sh elora:dev` |
 | Test installing, backing up and restoring with it, as root on a throwaway Linux machine | `sudo deploy/tests/server_test.sh elora:dev` |
 | Test updates and recovery with it, on the same kind of machine, with systemd | `sudo deploy/tests/update_test.sh elora:dev` |
+| Test moving a server that was installed with `install.sh`, with PostgreSQL too | `sudo OLD_PYTHON=python3.9 deploy/tests/migrate_test.sh elora:dev` |
 | Test the deploy key; creates and removes the user `elora-deploy` | `sudo deploy/tests/deploy_key_test.sh` |
 | Follow the installation guide on a clean Debian, in a privileged container | `deploy/tests/install_guide_test.sh elora:dev` |
 | Test the release steps; the second needs Docker | `scripts/tests/release_test.sh` and `scripts/tests/release_image_test.sh` |
@@ -81,7 +86,7 @@ To run the same checks as GitHub before pushing, see [the checks](../.claude/ski
 
 ## From a change to production
 
-1. Work on a branch and open a pull request to `main`. GitHub runs all checks. They also start the image with a real database and update a test server with it.
+1. Work on a branch and open a pull request to `main`. GitHub runs all checks. They also start the image with a real database, update a test server with it, and move an old installation into Docker.
 2. Merge when the checks pass. `main` is always ready to be released.
 3. Push a version tag. GitHub builds and tests the image and prepares a draft release.
 4. The owner approves. The release becomes public, and the owner's server is updated first if that is switched on.
@@ -98,7 +103,7 @@ git push origin refs/tags/v1.28.0
 
 The first line of `message.txt` is a title. What follows after an empty line appears in the release as "Before you update".
 
-**Never publish a release by hand on GitHub's page.** It would have no file for `install.sh`, and every server that installs or updates with it would fail.
+**Never publish a release by hand on GitHub's page.** It would have no tested image, and `sudo elora update` would not find it.
 
 What GitHub does then ([release.yml](../.github/workflows/release.yml), with the steps in [release.sh](../scripts/release.sh)):
 
@@ -112,7 +117,7 @@ What GitHub does then ([release.yml](../.github/workflows/release.yml), with the
 | Moves `latest` and makes the release public | "Re-run failed jobs" |
 
 - To continue a failed run, use **Re-run failed jobs**. The image is never built twice: a second try uses the one that exists.
-- Edit the notes of the draft while it waits. Do not add files to it: `install.sh` downloads the first one.
+- Edit the notes of the draft while it waits. A second run does not change them.
 - Approve or reject a release before you push the next tag. Only one can wait.
 - `v1.28.0-rc.1` is a pre-release. It goes through the same steps, but never reaches the server, and `latest` does not move.
 - Never move or reuse a tag. Make the next version.

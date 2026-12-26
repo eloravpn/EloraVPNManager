@@ -15,6 +15,45 @@
       ]
     },
     {
+      "path": "operators/how-to/manage-admins",
+      "audience": "operators",
+      "type": "how-to",
+      "title": {
+        "en": "Manage admins",
+        "fa": "مدیریت مدیران"
+      },
+      "covers": [
+        "src/admins/",
+        "panel/src/pages/admins/"
+      ]
+    },
+    {
+      "path": "operators/how-to/my-profile",
+      "audience": "operators",
+      "type": "how-to",
+      "title": {
+        "en": "Use your profile",
+        "fa": "استفاده از پروفایل"
+      },
+      "covers": [
+        "src/admins/",
+        "panel/src/pages/profile/"
+      ]
+    },
+    {
+      "path": "operators/how-to/link-telegram",
+      "audience": "operators",
+      "type": "how-to",
+      "title": {
+        "en": "Link your Telegram",
+        "fa": "اتصال تلگرام"
+      },
+      "covers": [
+        "src/admins/",
+        "panel/src/pages/profile/"
+      ]
+    },
+    {
       "path": "customers/top-up",
       "audience": "customers",
       "type": "guide",
@@ -75,14 +114,6 @@
     }
   ],
   "pending": [
-    {
-      "path": "install.sh",
-      "page": "operators/getting-started/install-and-update"
-    },
-    {
-      "path": "src/admins/",
-      "page": "operators/getting-started/first-setup"
-    },
     {
       "path": "panel/src/pages/login/",
       "page": "operators/getting-started/first-setup"

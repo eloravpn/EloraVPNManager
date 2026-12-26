@@ -17,6 +17,7 @@ import Menu from '../menu';
 import LoadError from './LoadError';
 import { menuItems, renderCell } from './cells';
 import Tooltip from 'components/tooltip';
+import { DEFAULT_ZONE, preferences } from 'utils/preferences';
 
 const style = {
   boxShadow:
@@ -49,6 +50,16 @@ const style = {
   }
 };
 const rowPerPage = [10, 20, 30];
+
+// Outside Tehran a time carries its zone, such as "GMT+5:30".
+const ZONE_LABEL_WIDTH = 64;
+const withRoomForZone = (column) => {
+  if (!column.field.endsWith('_at') || preferences().time_zone === DEFAULT_ZONE) return column;
+  return column.width
+    ? { ...column, width: column.width + ZONE_LABEL_WIDTH }
+    : { ...column, minWidth: (column.minWidth ?? 130) + ZONE_LABEL_WIDTH };
+};
+
 const CustomGrid = forwardRef(
   (
     {
@@ -65,6 +76,7 @@ const CustomGrid = forwardRef(
       tabsName,
       tabs,
       searchChildren,
+      noSearch,
       onRowsChange
     },
     ref
@@ -115,7 +127,7 @@ const CustomGrid = forwardRef(
     const [rowsState, setRowsState] = useState(0);
     const [paginationModel, setPaginationModel] = useState({
       page: 0,
-      pageSize: 10,
+      pageSize: preferences().rows_per_page,
       offset: 0
     });
 
@@ -195,7 +207,7 @@ const CustomGrid = forwardRef(
       loading: isLoading,
       initialState: {
         pagination: {
-          paginationModel: { pageSize: 10, page: 0 }
+          paginationModel: { pageSize: preferences().rows_per_page, page: 0 }
         }
       }
     };
@@ -230,7 +242,8 @@ const CustomGrid = forwardRef(
                 tabs,
                 filters,
                 setFilters,
-                searchChildren
+                searchChildren,
+                noSearch
               }
             }}
             sx={style}
@@ -242,7 +255,7 @@ const CustomGrid = forwardRef(
                 headerClassName: 'super-app-theme--header',
                 align: 'left'
               },
-              ...columns.map((item) => ({
+              ...columns.map(withRoomForZone).map((item) => ({
                 ...item,
                 ...(item?.width ? { width: item?.width } : { flex: item?.flex ?? 1 }),
                 headerClassName: 'super-app-theme--header',

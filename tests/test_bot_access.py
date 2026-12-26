@@ -18,6 +18,7 @@ from src.commerce import router as commerce_router
 from src.commerce.schemas import PaymentCreate
 from src.database import Base
 from src.telegram import utils
+from tests.topup_db import make_engine
 
 User = user_models.User
 
@@ -25,6 +26,7 @@ HANDLERS = [
     "src.telegram.user.user_handlers",
     "src.telegram.admin.admin_handlers",
     "src.telegram.topup.handlers",
+    "src.telegram.admin.link_handlers",
 ]
 
 
@@ -74,7 +76,7 @@ class BotAccessTest(unittest.TestCase):
             )
         self.db.commit()
 
-        self.bot, self.filters, (self.user, _, self.topup) = load_handlers()
+        self.bot, self.filters, (self.user, _, self.topup, _) = load_handlers()
         patcher = patch.object(utils, "GetDB", lambda: contextlib.nullcontext(self.db))
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -122,6 +124,8 @@ class BotAccessTest(unittest.TestCase):
             self.assertIs(self.filters[name].get("is_admin"), True, name)
 
     def pick(self, account_id):
+        db = sessionmaker(bind=make_engine())()
+        self.addCleanup(db.close)
         with (
             patch.object(
                 utils,
@@ -135,7 +139,8 @@ class BotAccessTest(unittest.TestCase):
                     )
                 ],
             ),
-            patch.object(utils, "add_or_get_user"),
+            patch.object(utils, "add_or_get_user", return_value=SimpleNamespace(id=1)),
+            patch.object(self.topup, "GetDB", lambda: contextlib.nullcontext(db)),
             patch.object(self.topup.flow, "set_step") as set_step,
             patch.object(self.topup, "messenger") as messenger,
             patch.object(self.topup.messages, "account_details"),
@@ -150,7 +155,7 @@ class BotAccessTest(unittest.TestCase):
 
 class BuyServiceTest(unittest.TestCase):
     def buy(self, service_id, test_allowed=True):
-        bot, _, (user, _, _) = load_handlers()
+        bot, _, (user, _, _, _) = load_handlers()
         call = SimpleNamespace(
             id="c",
             data=f"buy_service_step_2:{service_id}:0",

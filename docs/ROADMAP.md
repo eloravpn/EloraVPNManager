@@ -32,8 +32,8 @@ Spec: [Docker and full CI/CD](superpowers/specs/2026-12-24-docker-cicd-design.md
 
 | Stage | Outcome | Findings | Status |
 |---|---|---|---|
-| 1 | Failing code or migrations cannot be merged | C-01, C-03, C-09, C-10 | In progress |
-| 2 | The project runs in Docker | C-08 | Not started |
-| 3 | One approval deploys a tested release, with backup and recovery | C-02, C-04 to C-07 | Not started |
-| 4 | The live server runs on Docker | | Not started |
-| 5 | `install.sh` and the zip are gone | | Not started |
+| 1 | Failing code or migrations cannot be merged | C-01, C-03, C-09, C-10 | Released in v1.28.0 |
+| 2 | The project runs in Docker | C-08 | Released in v1.28.0 |
+| 3 | One approval deploys a tested release, with backup and recovery | C-02, C-04 to C-07 | Released in v1.28.0. Deployment is switched off until the server's secrets are set |
+| 4 | The live server runs on Docker | | Done on 2026-12-25 |
+| 5 | `install.sh` and the zip are gone | | In the version after v1.28.0 |

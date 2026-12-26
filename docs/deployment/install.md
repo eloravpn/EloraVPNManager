@@ -1,6 +1,6 @@
 # Install Elora on a new server
 
-Elora, its database and the web server run in Docker. This works from version 1.28.0. A server that was installed with `install.sh` keeps using `install.sh` for now: do not follow this guide on it.
+Elora, its database and the web server run in Docker. This works from version 1.28.0. Do not follow this guide on a server that was installed with `install.sh`: it starts with an empty database. [Move that server into Docker](migrate-to-docker.md) instead.
 
 ## You need
 
@@ -21,7 +21,7 @@ curl -fsSL https://get.docker.com | sudo sh
 Get the server files. They come out of the Elora image.
 
 ```bash
-sudo docker run --rm --user 0 -v /opt/elora:/out ghcr.io/eloravpn/eloravpnmanager:latest server-files
+sudo docker run --rm --user 0 -v /opt/elora:/out ghcr.io/naderjafari/eloravpnmanager:latest server-files
 ```
 
 Install, with your own domain:
@@ -31,6 +31,8 @@ sudo /opt/elora/elora install --domain panel.example.com
 ```
 
 At the end it prints the panel's address, the user `admin` and a password. **The password is shown only once.** It is also in `/opt/elora/.env`.
+
+Sign in and change this password: press your name at the bottom of the menu, then **Security**. The login in `.env` only creates this first owner, so changing it there later does nothing. Give other people their own login on the **Admins** page.
 
 The first certificate can take a minute. If the panel does not open:
 
@@ -60,10 +62,30 @@ Everything is in `/opt/elora`.
 | File | What it is |
 |---|---|
 | `.env` | Elora's settings. Settings saved in the panel win over these. After a change: `sudo docker restart elora-elora-1` |
-| `compose.env` | Version, domain, port, time zone and database password. `compose.env.example` explains each line. Do not change the time zone later: expiry dates are stored in local time |
+| `compose.env` | Version, domain, port, time zone and database password. `compose.env.example` explains each line. Do not change the time zone later: expiry dates are stored in local time. A change needs [new containers](#apply-a-change-in-composeenv) |
 | `backups/` | See [Backups](backups.md) |
 | `last-run.log` | Details of the last updates and restores |
+| `certificate/`, `config.json` | Only on some servers that were moved into Docker: the certificate for a CDN, and changes to the web panel's own configuration. Updates keep them |
+| `migrate.state`, `old-version-off` | Only on servers that were moved. They keep the old version off: do not delete them before the [clean-up](migrate-to-docker.md#7-clean-up-after-two-weeks-or-more) |
 | the rest | Belongs to Elora. Every update replaces it |
+
+### Apply a change in `compose.env`
+
+`docker restart` does not apply it. This creates the containers again. Elora is offline for a moment, and the data stays.
+
+```bash
+cd /opt/elora
+sudo docker compose --env-file compose.env -f compose.yaml -f compose.https.yaml up -d --wait
+```
+
+Before `up`, name the files that fit this server. **If you leave one out, its port or certificate is gone until you repeat the command with it.**
+
+| File | When |
+|---|---|
+| `-f compose.https.yaml` | `ELORA_SITES` has a domain with automatic HTTPS. Leave it out when every address starts with `http://` or `https://:` |
+| `-f compose.port.yaml` | `ELORA_PORT` is not empty |
+| `-f compose.certificate.yaml` | `ELORA_SITES` has `https://:` and a port |
+| `-f compose.config.yaml` | `/opt/elora/config.json` exists |
 
 ## Useful commands
 
@@ -72,6 +94,7 @@ Everything is in `/opt/elora`.
 | See version and health | `sudo elora status` |
 | Read the last messages | `sudo elora logs` |
 | Follow Elora's messages | `sudo elora logs --follow elora` |
+| Get in when no owner can sign in. Prints a new temporary password for this user | `sudo elora reset-owner admin` |
 | See all commands | `elora help` |
 
 Next: [Update and roll back](update-and-roll-back.md).

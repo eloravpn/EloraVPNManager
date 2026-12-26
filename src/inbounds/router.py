@@ -20,7 +20,7 @@ router = APIRouter()
 def add_inbound(
     inbound: InboundCreate,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_host = host_service.get_host(db, inbound.host_id)
     if not db_host:
@@ -39,7 +39,7 @@ def modify_inbound(
     inbound_id: int,
     inbound: InboundModify,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_inbound = service.get_inbound(db, inbound_id)
     if not db_inbound:
@@ -52,7 +52,7 @@ def modify_inbound(
 def get_inbound(
     inbound_id: int,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_inbound = service.get_inbound(db, inbound_id)
     if not db_inbound:
@@ -65,7 +65,7 @@ def get_inbound(
 def delete_inbound(
     inbound_id: int,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     db_inbound = service.get_inbound(db, inbound_id)
     if not db_inbound:
@@ -84,7 +84,7 @@ def get_inbounds(
     host_id: int = 0,
     q: str = None,
     db: Session = Depends(get_db),
-    admin: Admin = Depends(Admin.get_current),
+    admin: Admin = Depends(Admin.get_owner),
 ):
     if sort is not None:
         opts = sort.strip(",").split(",")

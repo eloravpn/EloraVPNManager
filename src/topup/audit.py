@@ -11,6 +11,7 @@ class BonusAuditLog(Base):
     __tablename__ = "bonus_audit_log"
     id = Column(Integer, primary_key=True, index=True)
     admin_id = Column(BigInteger, nullable=False)
+    admin_username = Column(String(128), nullable=True)
     entity = Column(String(32), nullable=False)
     entity_id = Column(Integer, nullable=False)
     action = Column(String(32), nullable=False)
